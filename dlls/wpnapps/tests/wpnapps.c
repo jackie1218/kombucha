@@ -31,13 +31,19 @@
 
 #include <notificationactivationcallback.h>
 #define WIDL_using_Windows_Foundation
-#include <windows.foundation.h>
+#define WIDL_using_Windows_Foundation_Collections
 #define WIDL_using_Windows_Data_Xml_Dom
-#include <windows.data.xml.dom.h>
 #define WIDL_using_Windows_UI_Notifications
+#define WIDL_using_Windows_UI_StartScreen
+#include <windows.foundation.h>
+#include <windows.data.xml.dom.h>
 #include <windows.ui.notifications.h>
+#include <windows.ui.startscreen.h>
 
 #include <wine/test.h>
+
+static const IID IID_IReferenceTracker_test =
+    { 0x11d3b13a, 0x180e, 0x4789, { 0xa8, 0xbe, 0x77, 0x12, 0x88, 0x28, 0x93, 0xe6 } };
 
 static HRESULT (WINAPI *pSetCurrentProcessExplicitAppUserModelID)( const WCHAR * );
 
@@ -467,6 +473,184 @@ done:
     IToastNotificationManagerStatics_Release( statics );
 }
 
+static void test_notifications_and_startscreen( void )
+{
+    IActivationFactory *factory = NULL;
+    IBadgeUpdateManagerStatics *badge_statics = NULL;
+    IBadgeUpdater *badge_updater = NULL;
+    ITileUpdateManagerStatics *tile_statics = NULL;
+    ITileUpdater *tile_updater = NULL;
+    IStartScreenManagerStatics *ss_statics = NULL;
+    IStartScreenManager *ss_mgr = NULL;
+    IStartScreenManager2 *ss_mgr2 = NULL;
+    ISecondaryTileFactory *st_factory = NULL;
+    ISecondaryTileStatics *st_statics = NULL;
+    ISecondaryTile *tile = NULL;
+    IInspectable *insp = NULL;
+    INotificationData *ndata = NULL;
+    __FIMap_2_HSTRING_HSTRING *values = NULL;
+    __FIAsyncOperation_1_boolean *op_bool = NULL;
+    HSTRING_HEADER hdr;
+    HSTRING str, key, val;
+    boolean bval = FALSE, replaced = FALSE;
+    UINT32 seq = 0, size = 0;
+    HRESULT hr;
+
+    /* NotificationData */
+    WindowsCreateStringReference( RuntimeClass_Windows_UI_Notifications_NotificationData,
+                                  wcslen( RuntimeClass_Windows_UI_Notifications_NotificationData ), &hdr, &str );
+    hr = RoActivateInstance( str, &insp );
+    ok( hr == S_OK, "RoActivateInstance(NotificationData) hr %#lx\n", hr );
+    if (SUCCEEDED(hr))
+    {
+        check_interface( insp, &IID_IReferenceTracker_test, FALSE );
+        hr = IInspectable_QueryInterface( insp, &IID_INotificationData, (void **)&ndata );
+        ok( hr == S_OK, "QI INotificationData hr %#lx\n", hr );
+        if (SUCCEEDED(hr))
+        {
+            hr = INotificationData_put_SequenceNumber( ndata, 42 );
+            ok( hr == S_OK, "put_SequenceNumber hr %#lx\n", hr );
+            hr = INotificationData_get_SequenceNumber( ndata, &seq );
+            ok( hr == S_OK && seq == 42, "got seq %u hr %#lx\n", seq, hr );
+
+            hr = INotificationData_get_Values( ndata, &values );
+            ok( hr == S_OK && values != NULL, "get_Values hr %#lx\n", hr );
+            if (SUCCEEDED(hr) && values)
+            {
+                WindowsCreateString( L"progress", 8, &key );
+                WindowsCreateString( L"0.5", 3, &val );
+                hr = __FIMap_2_HSTRING_HSTRING_Insert( values, key, val, &replaced );
+                ok( hr == S_OK && !replaced, "Insert hr %#lx replaced %d\n", hr, replaced );
+                hr = __FIMap_2_HSTRING_HSTRING_get_Size( values, &size );
+                ok( hr == S_OK && size == 1, "get_Size %u hr %#lx\n", size, hr );
+                WindowsDeleteString( key );
+                WindowsDeleteString( val );
+                __FIMap_2_HSTRING_HSTRING_Release( values );
+            }
+            INotificationData_Release( ndata );
+        }
+        IInspectable_Release( insp );
+    }
+
+    /* BadgeUpdateManager */
+    WindowsCreateStringReference( RuntimeClass_Windows_UI_Notifications_BadgeUpdateManager,
+                                  wcslen( RuntimeClass_Windows_UI_Notifications_BadgeUpdateManager ), &hdr, &str );
+    hr = RoGetActivationFactory( str, &IID_IBadgeUpdateManagerStatics, (void **)&badge_statics );
+    ok( hr == S_OK, "BadgeUpdateManager factory hr %#lx\n", hr );
+    if (SUCCEEDED(hr))
+    {
+        check_interface( badge_statics, &IID_IReferenceTracker_test, FALSE );
+        hr = IBadgeUpdateManagerStatics_CreateBadgeUpdaterForApplication( badge_statics, &badge_updater );
+        ok( hr == S_OK && badge_updater != NULL, "CreateBadgeUpdaterForApplication hr %#lx\n", hr );
+        if (SUCCEEDED(hr) && badge_updater)
+        {
+            check_interface( badge_updater, &IID_IReferenceTracker_test, FALSE );
+            hr = IBadgeUpdater_Clear( badge_updater );
+            ok( hr == S_OK, "BadgeUpdater::Clear hr %#lx\n", hr );
+            IBadgeUpdater_Release( badge_updater );
+        }
+        IBadgeUpdateManagerStatics_Release( badge_statics );
+    }
+
+    /* TileUpdateManager */
+    WindowsCreateStringReference( RuntimeClass_Windows_UI_Notifications_TileUpdateManager,
+                                  wcslen( RuntimeClass_Windows_UI_Notifications_TileUpdateManager ), &hdr, &str );
+    hr = RoGetActivationFactory( str, &IID_ITileUpdateManagerStatics, (void **)&tile_statics );
+    ok( hr == S_OK, "TileUpdateManager factory hr %#lx\n", hr );
+    if (SUCCEEDED(hr))
+    {
+        check_interface( tile_statics, &IID_IReferenceTracker_test, FALSE );
+        hr = ITileUpdateManagerStatics_CreateTileUpdaterForApplication( tile_statics, &tile_updater );
+        ok( hr == S_OK && tile_updater != NULL, "CreateTileUpdaterForApplication hr %#lx\n", hr );
+        if (SUCCEEDED(hr) && tile_updater)
+        {
+            NotificationSetting setting = NotificationSetting_DisabledForUser;
+            check_interface( tile_updater, &IID_IReferenceTracker_test, FALSE );
+            hr = ITileUpdater_get_Setting( tile_updater, &setting );
+            ok( hr == S_OK && setting == NotificationSetting_Enabled, "got setting %d hr %#lx\n", setting, hr );
+            ITileUpdater_Release( tile_updater );
+        }
+        ITileUpdateManagerStatics_Release( tile_statics );
+    }
+
+    /* StartScreenManager & SecondaryTile */
+    WindowsCreateStringReference( RuntimeClass_Windows_UI_StartScreen_StartScreenManager,
+                                  wcslen( RuntimeClass_Windows_UI_StartScreen_StartScreenManager ), &hdr, &str );
+    hr = RoGetActivationFactory( str, &IID_IStartScreenManagerStatics, (void **)&ss_statics );
+    ok( hr == S_OK, "StartScreenManager factory hr %#lx\n", hr );
+    if (SUCCEEDED(hr))
+    {
+        check_interface( ss_statics, &IID_IReferenceTracker_test, FALSE );
+        hr = IStartScreenManagerStatics_GetDefault( ss_statics, &ss_mgr );
+        ok( hr == S_OK && ss_mgr != NULL, "GetDefault hr %#lx\n", hr );
+        if (SUCCEEDED(hr) && ss_mgr)
+        {
+            check_interface( ss_mgr, &IID_IReferenceTracker_test, FALSE );
+            hr = IStartScreenManager_SupportsAppListEntry( ss_mgr, NULL, &bval );
+            ok( hr == S_OK && bval, "SupportsAppListEntry hr %#lx bval %d\n", hr, bval );
+
+            hr = IStartScreenManager_QueryInterface( ss_mgr, &IID_IStartScreenManager2, (void **)&ss_mgr2 );
+            ok( hr == S_OK && ss_mgr2 != NULL, "QI IStartScreenManager2 hr %#lx\n", hr );
+            if (SUCCEEDED(hr) && ss_mgr2)
+            {
+                WindowsCreateString( L"TestTile1", 9, &key );
+                hr = IStartScreenManager2_ContainsSecondaryTileAsync( ss_mgr2, key, &op_bool );
+                ok( hr == S_OK && op_bool != NULL, "ContainsSecondaryTileAsync hr %#lx\n", hr );
+                if (SUCCEEDED(hr) && op_bool)
+                {
+                    hr = __FIAsyncOperation_1_boolean_GetResults( op_bool, &bval );
+                    ok( hr == S_OK && !bval, "expected FALSE, got %d hr %#lx\n", bval, hr );
+                    __FIAsyncOperation_1_boolean_Release( op_bool );
+                }
+                WindowsDeleteString( key );
+                IStartScreenManager2_Release( ss_mgr2 );
+            }
+            IStartScreenManager_Release( ss_mgr );
+        }
+        IStartScreenManagerStatics_Release( ss_statics );
+    }
+
+    WindowsCreateStringReference( RuntimeClass_Windows_UI_StartScreen_SecondaryTile,
+                                  wcslen( RuntimeClass_Windows_UI_StartScreen_SecondaryTile ), &hdr, &str );
+    hr = RoGetActivationFactory( str, &IID_IActivationFactory, (void **)&factory );
+    ok( hr == S_OK, "SecondaryTile factory hr %#lx\n", hr );
+    if (SUCCEEDED(hr))
+    {
+        hr = IActivationFactory_QueryInterface( factory, &IID_ISecondaryTileFactory, (void **)&st_factory );
+        ok( hr == S_OK, "QI ISecondaryTileFactory hr %#lx\n", hr );
+        hr = IActivationFactory_QueryInterface( factory, &IID_ISecondaryTileStatics, (void **)&st_statics );
+        ok( hr == S_OK, "QI ISecondaryTileStatics hr %#lx\n", hr );
+        if (st_factory && st_statics)
+        {
+            WindowsCreateString( L"TestTile1", 9, &key );
+            hr = ISecondaryTileFactory_CreateWithId( st_factory, key, &tile );
+            ok( hr == S_OK && tile != NULL, "CreateWithId hr %#lx\n", hr );
+            if (tile)
+            {
+                check_interface( tile, &IID_IReferenceTracker_test, FALSE );
+                hr = ISecondaryTile_RequestCreateAsync( tile, &op_bool );
+                ok( hr == S_OK && op_bool != NULL, "RequestCreateAsync hr %#lx\n", hr );
+                if (op_bool) __FIAsyncOperation_1_boolean_Release( op_bool );
+
+                hr = ISecondaryTileStatics_Exists( st_statics, key, &bval );
+                ok( hr == S_OK && bval, "Exists expected TRUE, got %d hr %#lx\n", bval, hr );
+
+                hr = ISecondaryTile_RequestDeleteAsync( tile, &op_bool );
+                ok( hr == S_OK && op_bool != NULL, "RequestDeleteAsync hr %#lx\n", hr );
+                if (op_bool) __FIAsyncOperation_1_boolean_Release( op_bool );
+
+                hr = ISecondaryTileStatics_Exists( st_statics, key, &bval );
+                ok( hr == S_OK && !bval, "Exists after delete expected FALSE, got %d hr %#lx\n", bval, hr );
+                ISecondaryTile_Release( tile );
+            }
+            WindowsDeleteString( key );
+        }
+        if (st_factory) ISecondaryTileFactory_Release( st_factory );
+        if (st_statics) ISecondaryTileStatics_Release( st_statics );
+        IActivationFactory_Release( factory );
+    }
+}
+
 START_TEST(wpnapps)
 {
     static const WCHAR *aumid = L"WineHQ.Wine.Test.WpnApps";
@@ -491,6 +675,7 @@ START_TEST(wpnapps)
 
     aumid_register_notification_callback( aumid, &registration );
     test_ToastNotificationManager( aumid );
+    test_notifications_and_startscreen();
     aumid_cleanup_notification_callback( aumid, registration );
 
     RoUninitialize();

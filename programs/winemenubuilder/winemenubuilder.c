@@ -1004,7 +1004,7 @@ end:
 
 static HRESULT open_default_icon(IStream **ppStream)
 {
-    return open_module_icon(L"user32", -(INT_PTR)IDI_WINLOGO, ppStream);
+    return open_module_icon(L"user32.dll", -(INT_PTR)IDI_WINLOGO, ppStream);
 }
 
 static HRESULT open_icon(LPCWSTR filename, int index, BOOL bWait, IStream **ppStream, ICONDIRENTRY **ppIconDirEntries, int *numEntries)
@@ -2009,6 +2009,14 @@ static WCHAR *get_special_mime_type(LPCWSTR extension)
 {
     if (!wcsicmp(extension, L".lnk"))
         return xwcsdup(L"application/x-ms-shortcut");
+    if (!wcsicmp(extension, L".msixbundle"))
+        return xwcsdup(L"application/msixbundle");
+    if (!wcsicmp(extension, L".msix"))
+        return xwcsdup(L"application/msix");
+    if (!wcsicmp(extension, L".appxbundle"))
+        return xwcsdup(L"application/appxbundle");
+    if (!wcsicmp(extension, L".appx"))
+        return xwcsdup(L"application/appx");
     return NULL;
 }
 

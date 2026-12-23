@@ -145,6 +145,7 @@ enum class_reg_data_origin
 {
     CLASS_REG_ACTCTX,
     CLASS_REG_REGISTRY,
+    CLASS_REG_DLLPATH,
 };
 
 struct class_reg_data
@@ -159,8 +160,13 @@ struct class_reg_data
             HANDLE hactctx;
         } actctx;
         HKEY hkey;
+        const WCHAR *dll_path;
     } u;
 };
+
+BOOL combase_pkg_lookup_local_server(REFCLSID clsid, WCHAR *out_path, DWORD out_len);
+BOOL combase_pkg_lookup_inproc_server(REFCLSID clsid, WCHAR *out_path, DWORD out_len);
+BOOL combase_pkg_lookup_ps_clsid(REFIID iid, CLSID *out_clsid);
 
 HRESULT enter_apartment(struct tlsdata *data, DWORD model);
 void leave_apartment(struct tlsdata *data);
@@ -282,3 +288,10 @@ HRESULT ipid_get_dispatch_params(const IPID *ipid, struct apartment **stub_apt,
 HRESULT ipid_get_dest_context(const IPID *ipid, MSHCTX *dest_context, void **dest_context_data);
 HRESULT start_apartment_remote_unknown(struct apartment *apt);
 void get_process_secret(GUID *process_secret);
+
+extern const CLSID CLSID_WinRTPSFactoryBuffer;
+extern const CLSID CLSID_UniversalMarshaler;
+BOOL winrt_is_builtin_ps_iid(REFIID riid);
+BOOL winrt_universal_has_iid(REFIID riid);
+HRESULT winrt_psfactory_get_class_object(REFIID riid, void **obj);
+BOOL proxy_manager_get_server_pid(IUnknown *unk, DWORD *pid);

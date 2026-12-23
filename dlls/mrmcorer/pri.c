@@ -18,6 +18,7 @@
  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
  */
 
+#include <wctype.h>
 #include "private.h"
 #include "wine/debug.h"
 
@@ -186,6 +187,7 @@ void pri_loaded_file_free(struct pri_loaded_file *file)
             free(rm->items[i].candidates);
         }
         free(rm->items);
+        free(rm->item_buckets);
     }
     free(file->maps);
     free(file->file_path);
@@ -734,22 +736,76 @@ static HRESULT attach_qset_qualifiers(const struct parsed_decn *decn, UINT16 qse
     return S_OK;
 }
 
-static HRESULT resmap_add_item_candidate(struct pri_resource_map *rm, const WCHAR *item_name,
-                                         struct pri_candidate *cand_in)
+static UINT32 resmap_hash_ci(const WCHAR *s)
 {
-    struct pri_named_resource *item = NULL;
+    UINT32 h = 2166136261u;
+    for (; *s; s++)
+    {
+        WCHAR c = *s;
+        if (c >= L'A' && c <= L'Z') c += L'a' - L'A';
+        else if (c >= 0x80) c = towlower(c);
+        h ^= (UINT32)c;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static HRESULT resmap_rehash(struct pri_resource_map *rm, UINT32 new_cap)
+{
+    UINT32 *buckets = malloc(new_cap * sizeof(*buckets));
+    UINT32 mask = new_cap - 1;
     UINT32 i;
+
+    if (!buckets) return E_OUTOFMEMORY;
+    memset(buckets, 0xFF, new_cap * sizeof(*buckets));
 
     for (i = 0; i < rm->num_items; i++)
     {
-        if (!_wcsicmp(rm->items[i].name, item_name))
-        {
-            item = &rm->items[i];
-            break;
-        }
+        UINT32 slot = resmap_hash_ci(rm->items[i].name) & mask;
+        while (buckets[slot] != 0xFFFFFFFFu)
+            slot = (slot + 1) & mask;
+        buckets[slot] = i;
     }
+
+    free(rm->item_buckets);
+    rm->item_buckets = buckets;
+    rm->item_bucket_cap = new_cap;
+    return S_OK;
+}
+
+static struct pri_named_resource *resmap_find_item(struct pri_resource_map *rm, const WCHAR *item_name)
+{
+    UINT32 mask, slot;
+
+    if (!rm->item_buckets || !rm->item_bucket_cap) return NULL;
+    mask = rm->item_bucket_cap - 1;
+    slot = resmap_hash_ci(item_name) & mask;
+    while (rm->item_buckets[slot] != 0xFFFFFFFFu)
+    {
+        UINT32 idx = rm->item_buckets[slot];
+        if (!_wcsicmp(rm->items[idx].name, item_name))
+            return &rm->items[idx];
+        slot = (slot + 1) & mask;
+    }
+    return NULL;
+}
+
+static HRESULT resmap_add_item_candidate(struct pri_resource_map *rm, const WCHAR *item_name,
+                                         struct pri_candidate *cand_in)
+{
+    struct pri_named_resource *item;
+
+    item = resmap_find_item(rm, item_name);
     if (!item)
     {
+        UINT32 idx, mask, slot;
+
+        if (!rm->item_bucket_cap || (UINT64)(rm->num_items + 1) * 10 >= (UINT64)rm->item_bucket_cap * 7)
+        {
+            UINT32 ncap = rm->item_bucket_cap ? rm->item_bucket_cap * 2 : 64;
+            HRESULT hr = resmap_rehash(rm, ncap);
+            if (FAILED(hr)) return hr;
+        }
         if (rm->num_items == rm->cap_items)
         {
             UINT32 ncap = rm->cap_items ? rm->cap_items * 2 : 16;
@@ -758,10 +814,17 @@ static HRESULT resmap_add_item_candidate(struct pri_resource_map *rm, const WCHA
             rm->items = narr;
             rm->cap_items = ncap;
         }
-        item = &rm->items[rm->num_items];
+        idx = rm->num_items;
+        item = &rm->items[idx];
         memset(item, 0, sizeof(*item));
         if (!(item->name = wcsdup(item_name))) return E_OUTOFMEMORY;
         rm->num_items++;
+
+        mask = rm->item_bucket_cap - 1;
+        slot = resmap_hash_ci(item->name) & mask;
+        while (rm->item_buckets[slot] != 0xFFFFFFFFu)
+            slot = (slot + 1) & mask;
+        rm->item_buckets[slot] = idx;
     }
 
     if (item->num_candidates == item->cap_candidates)
@@ -1395,8 +1458,121 @@ void mrm_store_destroy(struct mrm_store *store)
     for (i = 0; i < store->num_files; i++)
         pri_loaded_file_free(store->files[i]);
     free(store->files);
+    for (i = 0; i < store->num_pkg_roots; i++)
+    {
+        free(store->pkg_roots[i].name);
+        free(store->pkg_roots[i].full_name);
+        free(store->pkg_roots[i].root_dir);
+    }
+    free(store->pkg_roots);
     free(store->primary_map_name);
     memset(store, 0, sizeof(*store));
+}
+
+HRESULT mrm_store_register_package_root(struct mrm_store *store, const WCHAR *name,
+                                        const WCHAR *full_name, const WCHAR *root_dir)
+{
+    UINT32 i;
+    if (!store || !root_dir || !root_dir[0]) return E_INVALIDARG;
+
+    AcquireSRWLockExclusive(&store->lock);
+    for (i = 0; i < store->num_pkg_roots; i++)
+    {
+        if (name && name[0] && store->pkg_roots[i].name && !_wcsicmp(store->pkg_roots[i].name, name))
+        {
+            WCHAR *ndir = wcsdup(root_dir);
+            if (!ndir) { ReleaseSRWLockExclusive(&store->lock); return E_OUTOFMEMORY; }
+            free(store->pkg_roots[i].root_dir);
+            store->pkg_roots[i].root_dir = ndir;
+            if (full_name && full_name[0] && (!store->pkg_roots[i].full_name || !store->pkg_roots[i].full_name[0]))
+            {
+                WCHAR *nfull = wcsdup(full_name);
+                if (nfull) { free(store->pkg_roots[i].full_name); store->pkg_roots[i].full_name = nfull; }
+            }
+            ReleaseSRWLockExclusive(&store->lock);
+            return S_OK;
+        }
+    }
+
+    if (store->num_pkg_roots == store->cap_pkg_roots)
+    {
+        UINT32 ncap = store->cap_pkg_roots ? store->cap_pkg_roots * 2 : 8;
+        struct mrm_package_root *narr = realloc(store->pkg_roots, ncap * sizeof(*narr));
+        if (!narr) { ReleaseSRWLockExclusive(&store->lock); return E_OUTOFMEMORY; }
+        store->pkg_roots = narr;
+        store->cap_pkg_roots = ncap;
+    }
+
+    {
+        struct mrm_package_root *pr = &store->pkg_roots[store->num_pkg_roots];
+        memset(pr, 0, sizeof(*pr));
+        pr->name = name ? wcsdup(name) : wcsdup(L"");
+        pr->full_name = full_name ? wcsdup(full_name) : wcsdup(L"");
+        pr->root_dir = wcsdup(root_dir);
+        if (!pr->name || !pr->full_name || !pr->root_dir)
+        {
+            free(pr->name);
+            free(pr->full_name);
+            free(pr->root_dir);
+            ReleaseSRWLockExclusive(&store->lock);
+            return E_OUTOFMEMORY;
+        }
+        store->num_pkg_roots++;
+    }
+    ReleaseSRWLockExclusive(&store->lock);
+    return S_OK;
+}
+
+BOOL mrm_store_find_package_root(struct mrm_store *store, const WCHAR *map_name,
+                                 WCHAR *out_dir, UINT32 cap)
+{
+    UINT32 i, f, m;
+    const WCHAR *target;
+
+    if (!store || !out_dir || !cap) return FALSE;
+    out_dir[0] = 0;
+
+    AcquireSRWLockShared(&store->lock);
+    target = (map_name && map_name[0]) ? map_name : store->primary_map_name;
+
+    if (target && target[0])
+    {
+        for (i = 0; i < store->num_pkg_roots; i++)
+        {
+            if ((store->pkg_roots[i].name && !_wcsicmp(store->pkg_roots[i].name, target)) ||
+                (store->pkg_roots[i].full_name && !_wcsicmp(store->pkg_roots[i].full_name, target)))
+            {
+                lstrcpynW(out_dir, store->pkg_roots[i].root_dir, cap);
+                ReleaseSRWLockShared(&store->lock);
+                return out_dir[0] != 0;
+            }
+        }
+    }
+    else if (store->num_pkg_roots > 0)
+    {
+        lstrcpynW(out_dir, store->pkg_roots[0].root_dir, cap);
+        ReleaseSRWLockShared(&store->lock);
+        return out_dir[0] != 0;
+    }
+
+    /* Fallback: match pri_dir of any loaded PRI file whose map simple_name matches */
+    for (f = 0; f < store->num_files; f++)
+    {
+        struct pri_loaded_file *lf = store->files[f];
+        if (!lf->pri_dir || !lf->pri_dir[0]) continue;
+        for (m = 0; m < lf->num_maps; m++)
+        {
+            if (!target || !target[0] || !_wcsicmp(lf->maps[m].simple_name, target))
+            {
+                lstrcpynW(out_dir, lf->pri_dir, cap);
+                ReleaseSRWLockShared(&store->lock);
+                return out_dir[0] != 0;
+            }
+        }
+    }
+
+    ReleaseSRWLockShared(&store->lock);
+    return FALSE;
 }
 
 HRESULT mrm_store_load_file(struct mrm_store *store, const WCHAR *file_path)
@@ -1872,6 +2048,42 @@ BOOL mrm_parse_resource_uri(const WCHAR *input, WCHAR **out_pkg, WCHAR **out_map
         }
     }
 
+    if (!_wcsnicmp(uri, L"ms-appx://", 10) || !_wcsnicmp(uri, L"ms-appx-web://", 14))
+    {
+        const WCHAR *auth = uri + (!_wcsnicmp(uri, L"ms-appx-web://", 14) ? 14 : 10);
+        const WCHAR *slash = wcschr(auth, L'/');
+        const WCHAR *path, *end;
+        size_t plen;
+
+        if (!slash) goto fail;
+        if (slash > auth && out_map)
+        {
+            size_t mlen = (size_t)(slash - auth);
+            *out_map = malloc((mlen + 1) * sizeof(WCHAR));
+            if (!*out_map) goto fail;
+            memcpy(*out_map, auth, mlen * sizeof(WCHAR));
+            (*out_map)[mlen] = 0;
+        }
+        path = slash + 1;
+        while (*path == L'/' || *path == L'\\') path++;
+        end = path;
+        while (*end && *end != L'?' && *end != L'#') end++;
+        plen = (size_t)(end - path);
+        if (!plen) goto fail;
+        if (out_path)
+        {
+            WCHAR *c;
+            *out_path = malloc((6 + plen + 1) * sizeof(WCHAR));
+            if (!*out_path) goto fail;
+            memcpy(*out_path, L"Files/", 6 * sizeof(WCHAR));
+            memcpy(*out_path + 6, path, plen * sizeof(WCHAR));
+            (*out_path)[6 + plen] = 0;
+            for (c = *out_path; *c; c++) if (*c == L'\\') *c = L'/';
+        }
+        free(inner);
+        return TRUE;
+    }
+
     if (!_wcsnicmp(uri, L"ms-resource:", 12))
     {
         const WCHAR *p = uri + 12;
@@ -1965,7 +2177,7 @@ HRESULT mrm_store_collect_candidates(struct mrm_store *store, const WCHAR *map_n
 {
     struct pri_candidate *arr = NULL;
     UINT32 count = 0, cap = 0;
-    UINT32 f, m, i, c;
+    UINT32 f, m, c;
     BOOL map_found = FALSE;
     const WCHAR *resolved_map = NULL;
 
@@ -1988,32 +2200,21 @@ HRESULT mrm_store_collect_candidates(struct mrm_store *store, const WCHAR *map_n
         for (m = 0; m < lf->num_maps; m++)
         {
             struct pri_resource_map *rm = &lf->maps[m];
+            struct pri_named_resource *item;
             if (!map_matches_name(store, rm, map_name)) continue;
             map_found = TRUE;
             if (!resolved_map) resolved_map = rm->simple_name;
 
-            for (i = 0; i < rm->num_items; i++)
+            item = resmap_find_item(rm, resource_path);
+            if (item)
             {
-                if (!_wcsicmp(rm->items[i].name, resource_path))
+                for (c = 0; c < item->num_candidates; c++)
                 {
-                    for (c = 0; c < rm->items[i].num_candidates; c++)
+                    if (count == cap)
                     {
-                        if (count == cap)
-                        {
-                            UINT32 ncap = cap ? cap * 2 : 4;
-                            struct pri_candidate *narr = realloc(arr, ncap * sizeof(*narr));
-                            if (!narr)
-                            {
-                                UINT32 k;
-                                for (k = 0; k < count; k++) pri_candidate_free_fields(&arr[k]);
-                                free(arr);
-                                ReleaseSRWLockShared(&store->lock);
-                                return E_OUTOFMEMORY;
-                            }
-                            arr = narr;
-                            cap = ncap;
-                        }
-                        if (FAILED(pri_candidate_clone(&rm->items[i].candidates[c], &arr[count])))
+                        UINT32 ncap = cap ? cap * 2 : 4;
+                        struct pri_candidate *narr = realloc(arr, ncap * sizeof(*narr));
+                        if (!narr)
                         {
                             UINT32 k;
                             for (k = 0; k < count; k++) pri_candidate_free_fields(&arr[k]);
@@ -2021,9 +2222,19 @@ HRESULT mrm_store_collect_candidates(struct mrm_store *store, const WCHAR *map_n
                             ReleaseSRWLockShared(&store->lock);
                             return E_OUTOFMEMORY;
                         }
-                        arr[count].decl_order = count;
-                        count++;
+                        arr = narr;
+                        cap = ncap;
                     }
+                    if (FAILED(pri_candidate_clone(&item->candidates[c], &arr[count])))
+                    {
+                        UINT32 k;
+                        for (k = 0; k < count; k++) pri_candidate_free_fields(&arr[k]);
+                        free(arr);
+                        ReleaseSRWLockShared(&store->lock);
+                        return E_OUTOFMEMORY;
+                    }
+                    arr[count].decl_order = count;
+                    count++;
                 }
             }
         }

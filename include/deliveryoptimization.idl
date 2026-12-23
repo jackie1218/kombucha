@@ -1,0 +1,178 @@
+/*
+ * Delivery Optimization COM interfaces
+ *
+ * Copyright 2026 Kombucha contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+import "oaidl.idl";
+import "ocidl.idl";
+
+cpp_quote("#define DO_E_NO_SERVICE                         ((HRESULT)0x80D01001)")
+cpp_quote("#define DO_E_DOWNLOAD_NO_PROGRESS               ((HRESULT)0x80D02002)")
+cpp_quote("#define DO_E_JOB_NOT_FOUND                      ((HRESULT)0x80D02003)")
+cpp_quote("#define DO_E_JOB_EMPTY                          ((HRESULT)0x80D02004)")
+cpp_quote("#define DO_E_LOCAL_PATH_NOT_SET                 ((HRESULT)0x80D02005)")
+cpp_quote("#define DO_E_FILE_NOT_AVAILABLE                 ((HRESULT)0x80D02008)")
+cpp_quote("#define DO_E_UNKNOWN_PROPERTY_ID                ((HRESULT)0x80D02011)")
+cpp_quote("#define DO_E_READ_ONLY_PROPERTY                 ((HRESULT)0x80D02012)")
+cpp_quote("#define DO_E_INVALID_STATE                      ((HRESULT)0x80D02013)")
+cpp_quote("#define DO_E_ERROR_INFORMATION_UNAVAILABLE      ((HRESULT)0x80D02014)")
+cpp_quote("#define DO_E_NO_DOWNLOAD_EXTINFO                ((HRESULT)0x80D02015)")
+cpp_quote("#define DO_E_BLOCKED_BY_COST_TRANSFER_POLICY    ((HRESULT)0x80D03801)")
+cpp_quote("#define DO_E_BLOCKED_BY_CELLULAR_POLICY         ((HRESULT)0x80D03803)")
+cpp_quote("#define DO_E_HTTP_STATUS_FIRST                  ((HRESULT)0x80D05000)")
+cpp_quote("#define DO_E_HTTP_STATUS_400                    ((HRESULT)0x80D05190)")
+cpp_quote("#define DO_E_HTTP_STATUS_403                    ((HRESULT)0x80D05193)")
+cpp_quote("#define DO_E_HTTP_STATUS_404                    ((HRESULT)0x80D05194)")
+cpp_quote("#define DO_E_HTTP_STATUS_500                    ((HRESULT)0x80D051F4)")
+cpp_quote("#define DO_E_HTTP_STATUS_503                    ((HRESULT)0x80D051F7)")
+
+typedef struct _DO_DOWNLOAD_RANGE
+{
+    UINT64 Offset;
+    UINT64 Length;
+} DO_DOWNLOAD_RANGE;
+
+typedef struct _DO_DOWNLOAD_RANGES_INFO
+{
+    UINT RangeCount;
+    [size_is(RangeCount)] DO_DOWNLOAD_RANGE Ranges[];
+} DO_DOWNLOAD_RANGES_INFO;
+
+typedef enum _DODownloadState
+{
+    DODownloadState_Created = 0,
+    DODownloadState_Transferring = 1,
+    DODownloadState_Transferred = 2,
+    DODownloadState_Finalized = 3,
+    DODownloadState_Aborted = 4,
+    DODownloadState_Paused = 5
+} DODownloadState;
+
+typedef struct _DO_DOWNLOAD_STATUS
+{
+    UINT64 BytesTotal;
+    UINT64 BytesTransferred;
+    DODownloadState State;
+    HRESULT Error;
+    HRESULT ExtendedError;
+} DO_DOWNLOAD_STATUS;
+
+typedef enum _DODownloadCostPolicy
+{
+    DODownloadCostPolicy_Always = 0,
+    DODownloadCostPolicy_Unrestricted = 1,
+    DODownloadCostPolicy_Standard = 2,
+    DODownloadCostPolicy_NoRoaming = 3,
+    DODownloadCostPolicy_NoSurcharge = 4,
+    DODownloadCostPolicy_NoCellular = 5
+} DODownloadCostPolicy;
+
+typedef enum _DODownloadProperty
+{
+    DODownloadProperty_Id = 0,
+    DODownloadProperty_Uri = 1,
+    DODownloadProperty_ContentId = 2,
+    DODownloadProperty_DisplayName = 3,
+    DODownloadProperty_LocalPath = 4,
+    DODownloadProperty_HttpCustomHeaders = 5,
+    DODownloadProperty_CostPolicy = 6,
+    DODownloadProperty_SecurityFlags = 7,
+    DODownloadProperty_CallbackFreqPercent = 8,
+    DODownloadProperty_CallbackFreqSeconds = 9,
+    DODownloadProperty_NoProgressTimeoutSeconds = 10,
+    DODownloadProperty_UseForegroundPriority = 11,
+    DODownloadProperty_BlockingMode = 12,
+    DODownloadProperty_CallbackInterface = 13,
+    DODownloadProperty_StreamInterface = 14,
+    DODownloadProperty_SecurityContext = 15,
+    DODownloadProperty_NetworkToken = 16,
+    DODownloadProperty_CorrelationVector = 17,
+    DODownloadProperty_DecryptionInfo = 18,
+    DODownloadProperty_IntegrityCheckInfo = 19,
+    DODownloadProperty_IntegrityCheckMandatory = 20,
+    DODownloadProperty_TotalSizeBytes = 21,
+    DODownloadProperty_DisallowOnCellular = 22,
+    DODownloadProperty_HttpCustomAuthHeaders = 23,
+    DODownloadProperty_HttpAllowSecureToNonSecureRedirect = 24,
+    DODownloadProperty_NonVolatile = 25,
+    DODownloadProperty_HttpRedirectionTarget = 26,
+    DODownloadProperty_HttpResponseHeaders = 27,
+    DODownloadProperty_HttpServerIP = 28,
+    DODownloadProperty_HttpStatusCode = 29
+} DODownloadProperty;
+
+typedef struct _DO_DOWNLOAD_ENUM_CATEGORY
+{
+    DODownloadProperty Property;
+    LPCWSTR Value;
+} DO_DOWNLOAD_ENUM_CATEGORY;
+
+[
+    object,
+    uuid(FBBD7FC0-C147-4727-A38D-827EF071EE77),
+    pointer_default(unique)
+]
+interface IDODownload : IUnknown
+{
+    HRESULT Start([in, unique] const DO_DOWNLOAD_RANGES_INFO *ranges);
+    HRESULT Pause();
+    HRESULT Abort();
+    HRESULT Finalize();
+    HRESULT GetStatus([out] DO_DOWNLOAD_STATUS *status);
+    HRESULT GetProperty([in] DODownloadProperty propId, [out] VARIANT *propVal);
+    HRESULT SetProperty([in] DODownloadProperty propId, [in] const VARIANT *propVal);
+}
+
+[
+    object,
+    uuid(D166E8E3-A90E-4392-8E87-05E996D3747D),
+    pointer_default(unique)
+]
+interface IDODownloadStatusCallback : IUnknown
+{
+    HRESULT OnStatusChange([in] IDODownload *download, [in] const DO_DOWNLOAD_STATUS *status);
+}
+
+[
+    object,
+    uuid(400E2D4A-1431-4C1A-A748-39CA472CFDB1),
+    pointer_default(unique)
+]
+interface IDOManager : IUnknown
+{
+    HRESULT CreateDownload([out] IDODownload **download);
+    HRESULT EnumDownloads([in, unique] const DO_DOWNLOAD_ENUM_CATEGORY *category,
+                          [out] IEnumUnknown **ppEnum);
+}
+
+[
+    uuid(E96331F5-8C6A-42E1-A157-833D185B73FA),
+    version(1.0)
+]
+library DeliveryOptimization
+{
+    [
+        uuid(5B99FA76-721C-423C-ADAC-56D03C8A8007)
+    ]
+    coclass DeliveryOptimization
+    {
+        [default] interface IDOManager;
+    };
+};
+
+cpp_quote("#define DO_LENGTH_TO_EOF ((UINT64)-1)")

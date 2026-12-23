@@ -2,6 +2,7 @@
  * Background Intelligent Transfer Service (BITS) 5.0 interface
  *
  * Copyright 2020 Aaron Hill
+ * Copyright 2026 Kombucha Contributors
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -16,7 +17,6 @@
  * You should have received a copy of the GNU Lesser General Public
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
- *
  */
 
 #ifndef DO_NO_IMPORTS
@@ -25,35 +25,115 @@ import "bits1_5.idl";
 import "bits2_0.idl";
 import "bits2_5.idl";
 import "bits3_0.idl";
+import "bits4_0.idl";
 #endif
 
-cpp_quote("#define BITS_COST_STATE_TRANSFER_ALWAYS 0x800000ff")
+cpp_quote("#define BITS_COST_STATE_UNRESTRICTED          0x00000001")
+cpp_quote("#define BITS_COST_STATE_CAPPED_USAGE_UNKNOWN  0x00000002")
+cpp_quote("#define BITS_COST_STATE_BELOW_CAP             0x00000004")
+cpp_quote("#define BITS_COST_STATE_NEAR_CAP              0x00000008")
+cpp_quote("#define BITS_COST_STATE_OVERCAP_CHARGED       0x00000010")
+cpp_quote("#define BITS_COST_STATE_OVERCAP_THROTTLED     0x00000020")
+cpp_quote("#define BITS_COST_STATE_USAGE_BASED           0x00000040")
+cpp_quote("#define BITS_COST_STATE_ROAMING               0x00000080")
+cpp_quote("#define BITS_COST_STATE_RESERVED              0x40000000")
+cpp_quote("#define BITS_COST_OPTION_IGNORE_CONGESTION    0x80000000")
+cpp_quote("#define BITS_COST_STATE_TRANSFER_NOT_ROAMING  (BITS_COST_OPTION_IGNORE_CONGESTION | BITS_COST_STATE_USAGE_BASED | BITS_COST_STATE_OVERCAP_THROTTLED | BITS_COST_STATE_OVERCAP_CHARGED | BITS_COST_STATE_NEAR_CAP | BITS_COST_STATE_BELOW_CAP | BITS_COST_STATE_CAPPED_USAGE_UNKNOWN | BITS_COST_STATE_UNRESTRICTED)")
+cpp_quote("#define BITS_COST_STATE_TRANSFER_NO_SURCHARGE (BITS_COST_OPTION_IGNORE_CONGESTION | BITS_COST_STATE_USAGE_BASED | BITS_COST_STATE_OVERCAP_THROTTLED | BITS_COST_STATE_NEAR_CAP | BITS_COST_STATE_BELOW_CAP | BITS_COST_STATE_CAPPED_USAGE_UNKNOWN | BITS_COST_STATE_UNRESTRICTED)")
+cpp_quote("#define BITS_COST_STATE_TRANSFER_STANDARD     (BITS_COST_OPTION_IGNORE_CONGESTION | BITS_COST_STATE_USAGE_BASED | BITS_COST_STATE_OVERCAP_THROTTLED | BITS_COST_STATE_BELOW_CAP | BITS_COST_STATE_CAPPED_USAGE_UNKNOWN | BITS_COST_STATE_UNRESTRICTED)")
+cpp_quote("#define BITS_COST_STATE_TRANSFER_UNRESTRICTED (BITS_COST_OPTION_IGNORE_CONGESTION | BITS_COST_STATE_OVERCAP_THROTTLED | BITS_COST_STATE_UNRESTRICTED)")
+cpp_quote("#define BITS_COST_STATE_TRANSFER_ALWAYS       0x800000ff")
+
+typedef enum
+{
+    BITS_JOB_TRANSFER_POLICY_ALWAYS       = 0x800000ff,
+    BITS_JOB_TRANSFER_POLICY_NOT_ROAMING  = 0x8000007f,
+    BITS_JOB_TRANSFER_POLICY_NO_SURCHARGE = 0x8000006f,
+    BITS_JOB_TRANSFER_POLICY_STANDARD     = 0x80000067,
+    BITS_JOB_TRANSFER_POLICY_UNRESTRICTED = 0x80000021
+} BITS_JOB_TRANSFER_POLICY;
+
+typedef enum
+{
+    BITS_JOB_PROPERTY_ID_COST_FLAGS = 1,
+    BITS_JOB_PROPERTY_NOTIFICATION_CLSID = 2,
+    BITS_JOB_PROPERTY_DYNAMIC_CONTENT = 3,
+    BITS_JOB_PROPERTY_HIGH_PERFORMANCE = 4,
+    BITS_JOB_PROPERTY_MAX_DOWNLOAD_SIZE = 5,
+    BITS_JOB_PROPERTY_USE_STORED_CREDENTIALS = 7,
+    BITS_JOB_PROPERTY_MINIMUM_NOTIFICATION_INTERVAL_MS = 9,
+    BITS_JOB_PROPERTY_ON_DEMAND_MODE = 10
+} BITS_JOB_PROPERTY_ID;
+
+typedef [switch_type(BITS_JOB_PROPERTY_ID)] union _BITS_JOB_PROPERTY_VALUE
+{
+    [case(BITS_JOB_PROPERTY_ID_COST_FLAGS,
+          BITS_JOB_PROPERTY_MINIMUM_NOTIFICATION_INTERVAL_MS)]
+        DWORD Dword;
+    [case(BITS_JOB_PROPERTY_NOTIFICATION_CLSID)]
+        GUID ClsID;
+    [case(BITS_JOB_PROPERTY_DYNAMIC_CONTENT,
+          BITS_JOB_PROPERTY_HIGH_PERFORMANCE,
+          BITS_JOB_PROPERTY_ON_DEMAND_MODE)]
+        BOOL Enable;
+    [case(BITS_JOB_PROPERTY_MAX_DOWNLOAD_SIZE)]
+        UINT64 Uint64;
+    [case(BITS_JOB_PROPERTY_USE_STORED_CREDENTIALS)]
+        BG_AUTH_TARGET Target;
+} BITS_JOB_PROPERTY_VALUE;
+
+typedef enum
+{
+    BITS_FILE_PROPERTY_ID_HTTP_RESPONSE_HEADERS = 1
+} BITS_FILE_PROPERTY_ID;
+
+typedef [switch_type(BITS_FILE_PROPERTY_ID)] union _BITS_FILE_PROPERTY_VALUE
+{
+    [case(BITS_FILE_PROPERTY_ID_HTTP_RESPONSE_HEADERS)]
+        LPWSTR String;
+} BITS_FILE_PROPERTY_VALUE;
 
 [
     uuid(e847030c-bbba-4657-af6d-484aa42bf1fe),
     odl
 ]
-interface IBackgroundCopyJob5: IBackgroundCopyJob4
+interface IBackgroundCopyJob5 : IBackgroundCopyJob4
 {
-    typedef enum {
-        BITS_JOB_PROPERTY_ID_COST_FLAGS = 1,
-        BITS_JOB_PROPERTY_NOTIFICATION_CLSID = 2,
-        BITS_JOB_PROPERTY_DYNAMIC_CONTENT = 3,
-        BITS_JOB_PROPERTY_HIGH_PERFORMANCE = 4,
-        BITS_JOB_PROPERTY_MAX_DOWNLOAD_SIZE = 5,
-        BITS_JOB_PROPERTY_USE_STORED_CREDENTIALS = 7,
-        BITS_JOB_PROPERTY_MINIMUM_NOTIFICATION_INTERVAL_MS = 9,
-        BITS_JOB_PROPERTY_ON_DEMAND_MODE = 10,
-    } BITS_JOB_PROPERTY_ID;
+    HRESULT SetProperty([in] BITS_JOB_PROPERTY_ID PropertyId,
+                        [in, switch_is(PropertyId)] BITS_JOB_PROPERTY_VALUE PropertyValue);
+    HRESULT GetProperty([in] BITS_JOB_PROPERTY_ID PropertyId,
+                        [out, switch_is(PropertyId)] BITS_JOB_PROPERTY_VALUE *PropertyValue);
+}
 
-    typedef union _BITS_JOB_PROPERTY_VALUE {
-        DWORD Dword;
-        GUID ClsID;
-        BOOL Enable;
-        UINT64 Uint64;
-        BG_AUTH_TARGET Target;
-    } BITS_JOB_PROPERTY_VALUE;
+[
+    uuid(85c1657f-dafc-40e8-8834-df18ea25717e),
+    odl
+]
+interface IBackgroundCopyFile5 : IBackgroundCopyFile4
+{
+    HRESULT SetProperty([in] BITS_FILE_PROPERTY_ID PropertyId,
+                        [in, switch_is(PropertyId)] BITS_FILE_PROPERTY_VALUE PropertyValue);
+    HRESULT GetProperty([in] BITS_FILE_PROPERTY_ID PropertyId,
+                        [out, switch_is(PropertyId)] BITS_FILE_PROPERTY_VALUE *PropertyValue);
+}
 
-    HRESULT SetProperty(BITS_JOB_PROPERTY_ID id, BITS_JOB_PROPERTY_VALUE value);
-    HRESULT GetProperty(BITS_JOB_PROPERTY_ID id, [out, ref] BITS_JOB_PROPERTY_VALUE *value);
+[
+    uuid(1ecca34b-e88a-44e3-8d6a-8921bde9e452),
+    lcid(0x0000),
+    version(1.0)
+]
+library BackgroundCopyManager5_0
+{
+    [
+        uuid(1ecca34c-e88a-44e3-8d6a-8921bde9e452)
+    ]
+    coclass BackgroundCopyManager5_0
+    {
+        [default] interface IBackgroundCopyManager;
+    };
+
+    interface IBackgroundCopyCallback2;
+    interface IBackgroundCopyJob5;
+    interface IBackgroundCopyFile5;
+    interface IBitsTokenOptions;
 }

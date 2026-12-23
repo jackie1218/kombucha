@@ -4549,6 +4549,116 @@ struct fd_desc
 @END
 
 
+/* Connect to a named ALPC connection port */
+@REQ(alpc_connect_port)
+    obj_handle_t        rootdir;        /* optional root directory handle */
+    obj_handle_t        reply_event;    /* manual-reset event signaled on accept/refuse/disconnect */
+    obj_handle_t        send_handle;    /* optional handle passed in ALPC_HANDLE_ATTR */
+    unsigned int        attributes;     /* object attributes flags */
+    unsigned int        flags;          /* port attribute flags */
+    unsigned int        handle_flags;   /* ALPC_HANDLE_ATTR flags */
+    unsigned int        handle_access;  /* ALPC_HANDLE_ATTR desired access */
+    unsigned int        name_len;       /* byte length of UTF-16 port name prefix in data */
+    unsigned int        valid_attrs;    /* ALPC_MESSAGE_ATTRIBUTES.ValidAttributes */
+    mem_size_t          max_msg_len;    /* client port max message length */
+    VARARG(data,bytes);                 /* [port_name (name_len bytes)][connect_msg payload] */
+@REPLY
+    obj_handle_t        handle;         /* client communication port handle */
+    unsigned int        msg_id;         /* assigned connection message id */
+@END
+
+
+/* Accept or refuse a pending ALPC connection request */
+@REQ(alpc_accept_connect_port)
+    obj_handle_t        conn_port;      /* server connection port handle */
+    obj_handle_t        send_handle;    /* optional handle passed in reply */
+    unsigned int        flags;          /* port attribute flags */
+    unsigned int        msg_id;         /* MessageId of the CONNECTION_REQUEST */
+    unsigned int        accept;         /* non-zero to accept, zero to refuse */
+    unsigned int        handle_flags;   /* ALPC_HANDLE_ATTR flags */
+    unsigned int        handle_access;  /* ALPC_HANDLE_ATTR desired access */
+    unsigned int        valid_attrs;    /* ALPC_MESSAGE_ATTRIBUTES.ValidAttributes */
+    client_ptr_t        port_context;   /* opaque server port context */
+    mem_size_t          max_msg_len;    /* server comm port max message length */
+    VARARG(data,bytes);                 /* optional reply payload */
+@REPLY
+    obj_handle_t        handle;         /* server communication port handle (0 if refused) */
+@END
+
+
+/* Send an ALPC message (request, datagram, or reply) */
+@REQ(alpc_send_message)
+    obj_handle_t        port;           /* port handle */
+    obj_handle_t        reply_event;    /* optional event signaled when sync reply arrives */
+    obj_handle_t        send_handle;    /* optional handle passed in ALPC_HANDLE_ATTR */
+    unsigned int        flags;          /* ALPC_MSGFLG_* */
+    unsigned int        type_info;      /* low16: ALPC_MESSAGE_TYPE_*, high16: DataInfoOffset */
+    unsigned int        msg_id;         /* reply MessageId (or 0 for new request) */
+    unsigned int        callback_id;    /* CallbackId */
+    unsigned int        handle_flags;   /* ALPC_HANDLE_ATTR flags */
+    unsigned int        handle_access;  /* ALPC_HANDLE_ATTR desired access */
+    unsigned int        valid_attrs;    /* ALPC_MESSAGE_ATTRIBUTES.ValidAttributes */
+    client_ptr_t        msg_context;    /* ALPC_CONTEXT_ATTR.MessageContext */
+    VARARG(data,bytes);                 /* message payload */
+@REPLY
+    unsigned int        msg_id;         /* assigned MessageId */
+    unsigned int        sequence;       /* assigned Sequence */
+@END
+
+
+/* Receive an ALPC message (or sync/connect reply) */
+@REQ(alpc_recv_message)
+    obj_handle_t        port;           /* port handle */
+    unsigned int        sync_msg_id;    /* non-zero to fetch specific sync/connect reply */
+    unsigned int        is_connect;     /* non-zero if fetching connect reply */
+    unsigned int        alloc_attrs;    /* ALPC_MESSAGE_ATTRIBUTES.AllocatedAttributes */
+@REPLY
+    unsigned int        type_info;      /* low16: ALPC_MESSAGE_TYPE_*, high16: DataInfoOffset */
+    unsigned int        msg_id;         /* MessageId */
+    unsigned int        callback_id;    /* CallbackId */
+    unsigned int        sequence;       /* Sequence */
+    process_id_t        client_pid;     /* sender process id */
+    thread_id_t         client_tid;     /* sender thread id */
+    unsigned int        valid_attrs;    /* valid attributes mask */
+    obj_handle_t        recv_handle;    /* duplicated handle in receiver process */
+    unsigned int        handle_flags;   /* ALPC_HANDLE_ATTR flags */
+    unsigned int        total_data_len; /* payload length (set even on STATUS_BUFFER_TOO_SMALL) */
+    client_ptr_t        port_context;   /* ALPC_CONTEXT_ATTR.PortContext */
+    client_ptr_t        msg_context;    /* ALPC_CONTEXT_ATTR.MessageContext */
+    VARARG(data,bytes);                 /* message payload */
+@END
+
+
+/* Disconnect an ALPC port */
+@REQ(alpc_disconnect_port)
+    obj_handle_t        port;           /* port handle */
+    unsigned int        flags;          /* disconnect flags */
+@END
+
+
+/* Set ALPC port information (e.g. associate completion port) */
+@REQ(alpc_set_port_info)
+    obj_handle_t        port;           /* port handle */
+    obj_handle_t        comp_port;      /* IO completion port handle */
+    unsigned int        info_class;     /* ALPC_PORT_INFORMATION_CLASS */
+    unsigned int        flags;          /* optional flags */
+    apc_param_t         comp_key;       /* IO completion key */
+    client_ptr_t        port_context;   /* optional port context */
+@END
+
+
+/* Query ALPC port information */
+@REQ(alpc_query_port_info)
+    obj_handle_t        port;           /* port handle */
+    unsigned int        info_class;     /* ALPC_PORT_INFORMATION_CLASS */
+@REPLY
+    unsigned int        flags;          /* port flags */
+    unsigned int        sequence;       /* current sequence number */
+    client_ptr_t        port_context;   /* port context */
+    mem_size_t          max_msg_len;    /* max message length */
+@END
+
+
 /* Validate process handle access for VM operations */
 @REQ(check_vm_access)
     obj_handle_t process;       /* process handle */

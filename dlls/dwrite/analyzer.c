@@ -1306,6 +1306,10 @@ static HRESULT analyze_linebreaks(IDWriteTextAnalysisSource *source, UINT32 posi
     return S_OK;
 }
 
+static const GUID IID_IDWriteTextAnalyzerInternal = {0xb7e6163e, 0x7f46, 0x43b4, {0x84, 0xb3, 0xe4, 0xe6, 0x24, 0x9c, 0x36, 0x5e}};
+
+static IUnknown textanalyzer_internal;
+
 static HRESULT WINAPI dwritetextanalyzer_QueryInterface(IDWriteTextAnalyzer2 *iface, REFIID riid, void **obj)
 {
     TRACE("%s, %p.\n", debugstr_guid(riid), obj);
@@ -1316,6 +1320,12 @@ static HRESULT WINAPI dwritetextanalyzer_QueryInterface(IDWriteTextAnalyzer2 *if
         IsEqualIID(riid, &IID_IUnknown))
     {
         *obj = iface;
+        return S_OK;
+    }
+    if (IsEqualIID(riid, &IID_IDWriteTextAnalyzerInternal))
+    {
+        FIXME("returning stub IDWriteTextAnalyzerInternal (%s).\n", debugstr_guid(riid));
+        *obj = &textanalyzer_internal;
         return S_OK;
     }
 
@@ -2358,6 +2368,58 @@ static const IDWriteTextAnalyzer2Vtbl textanalyzervtbl =
 
 static IDWriteTextAnalyzer2 textanalyzer = { &textanalyzervtbl };
 
+static HRESULT WINAPI textanalyzer_internal_QueryInterface(IUnknown *iface, REFIID riid, void **obj)
+{
+    return dwritetextanalyzer_QueryInterface(&textanalyzer, riid, obj);
+}
+
+static ULONG WINAPI textanalyzer_internal_AddRef(IUnknown *iface)
+{
+    return 2;
+}
+
+static ULONG WINAPI textanalyzer_internal_Release(IUnknown *iface)
+{
+    return 1;
+}
+
+#define DEFINE_TA_INTERNAL_STUB(n) \
+static HRESULT WINAPI textanalyzer_internal_slot##n(IUnknown *iface, void *a1, void *a2, void *a3, void *a4) \
+{ \
+    FIXME("slot %u stub: %p, %p, %p, %p, %p.\n", n, iface, a1, a2, a3, a4); \
+    return S_OK; \
+}
+
+DEFINE_TA_INTERNAL_STUB(3)  DEFINE_TA_INTERNAL_STUB(4)  DEFINE_TA_INTERNAL_STUB(5)  DEFINE_TA_INTERNAL_STUB(6)
+DEFINE_TA_INTERNAL_STUB(7)  DEFINE_TA_INTERNAL_STUB(8)  DEFINE_TA_INTERNAL_STUB(9)  DEFINE_TA_INTERNAL_STUB(10)
+DEFINE_TA_INTERNAL_STUB(11) DEFINE_TA_INTERNAL_STUB(12) DEFINE_TA_INTERNAL_STUB(13) DEFINE_TA_INTERNAL_STUB(14)
+DEFINE_TA_INTERNAL_STUB(15) DEFINE_TA_INTERNAL_STUB(16) DEFINE_TA_INTERNAL_STUB(17) DEFINE_TA_INTERNAL_STUB(18)
+DEFINE_TA_INTERNAL_STUB(19) DEFINE_TA_INTERNAL_STUB(20) DEFINE_TA_INTERNAL_STUB(21) DEFINE_TA_INTERNAL_STUB(22)
+DEFINE_TA_INTERNAL_STUB(23) DEFINE_TA_INTERNAL_STUB(24) DEFINE_TA_INTERNAL_STUB(25) DEFINE_TA_INTERNAL_STUB(26)
+DEFINE_TA_INTERNAL_STUB(27) DEFINE_TA_INTERNAL_STUB(28) DEFINE_TA_INTERNAL_STUB(29) DEFINE_TA_INTERNAL_STUB(30)
+DEFINE_TA_INTERNAL_STUB(31) DEFINE_TA_INTERNAL_STUB(32) DEFINE_TA_INTERNAL_STUB(33) DEFINE_TA_INTERNAL_STUB(34)
+DEFINE_TA_INTERNAL_STUB(35) DEFINE_TA_INTERNAL_STUB(36) DEFINE_TA_INTERNAL_STUB(37) DEFINE_TA_INTERNAL_STUB(38)
+DEFINE_TA_INTERNAL_STUB(39)
+
+static const void * const textanalyzer_internal_vtbl[] =
+{
+    textanalyzer_internal_QueryInterface,
+    textanalyzer_internal_AddRef,
+    textanalyzer_internal_Release,
+    textanalyzer_internal_slot3,  textanalyzer_internal_slot4,  textanalyzer_internal_slot5,  textanalyzer_internal_slot6,
+    textanalyzer_internal_slot7,  textanalyzer_internal_slot8,  textanalyzer_internal_slot9,  textanalyzer_internal_slot10,
+    textanalyzer_internal_slot11, textanalyzer_internal_slot12, textanalyzer_internal_slot13, textanalyzer_internal_slot14,
+    textanalyzer_internal_slot15, textanalyzer_internal_slot16, textanalyzer_internal_slot17, textanalyzer_internal_slot18,
+    textanalyzer_internal_slot19, textanalyzer_internal_slot20, textanalyzer_internal_slot21, textanalyzer_internal_slot22,
+    textanalyzer_internal_slot23, textanalyzer_internal_slot24, textanalyzer_internal_slot25, textanalyzer_internal_slot26,
+    textanalyzer_internal_slot27, textanalyzer_internal_slot28, textanalyzer_internal_slot29, textanalyzer_internal_slot30,
+    textanalyzer_internal_slot31, textanalyzer_internal_slot32, textanalyzer_internal_slot33, textanalyzer_internal_slot34,
+    textanalyzer_internal_slot35, textanalyzer_internal_slot36, textanalyzer_internal_slot37, textanalyzer_internal_slot38,
+    textanalyzer_internal_slot39,
+};
+
+static IUnknown textanalyzer_internal = { (IUnknownVtbl *)textanalyzer_internal_vtbl };
+
 IDWriteTextAnalyzer2 *get_text_analyzer(void)
 {
     return &textanalyzer;
@@ -2676,10 +2738,77 @@ static HRESULT WINAPI fontfallback1_MapCharacters(IDWriteFontFallback1 *iface, I
     DWRITE_FONT_AXIS_VALUE const *axis_values, UINT32 values_count, UINT32 *mapped_length, FLOAT *scale,
     IDWriteFontFace5 **ret_fontface)
 {
-    FIXME("%p, %p, %u, %u, %p, %s, %p, %u, %p, %p, %p.\n", iface, source, position, length, basecollection,
+    DWRITE_FONT_WEIGHT weight = DWRITE_FONT_WEIGHT_NORMAL;
+    DWRITE_FONT_STYLE style = DWRITE_FONT_STYLE_NORMAL;
+    DWRITE_FONT_STRETCH stretch = DWRITE_FONT_STRETCH_NORMAL;
+    IDWriteFont *font = NULL;
+    UINT32 i;
+    HRESULT hr;
+
+    TRACE("%p, %p, %u, %u, %p, %s, %p, %u, %p, %p, %p.\n", iface, source, position, length, basecollection,
             debugstr_w(basefamily), axis_values, values_count, mapped_length, scale, ret_fontface);
 
-    return E_NOTIMPL;
+    if (mapped_length) *mapped_length = 0;
+    if (scale) *scale = 1.0f;
+    if (ret_fontface) *ret_fontface = NULL;
+
+    if (!source || !mapped_length || !scale || !ret_fontface || (values_count && !axis_values))
+        return E_INVALIDARG;
+
+    for (i = 0; i < values_count; ++i)
+    {
+        switch (axis_values[i].axisTag)
+        {
+        case DWRITE_FONT_AXIS_TAG_WEIGHT:
+        {
+            float v = axis_values[i].value;
+            if (v < 1.0f) v = 1.0f;
+            if (v > (float)DWRITE_FONT_WEIGHT_ULTRA_BLACK) v = (float)DWRITE_FONT_WEIGHT_ULTRA_BLACK;
+            weight = (DWRITE_FONT_WEIGHT)(UINT32)v;
+            break;
+        }
+        case DWRITE_FONT_AXIS_TAG_WIDTH:
+        {
+            float w = axis_values[i].value;
+            if (w <= 56.25f) stretch = DWRITE_FONT_STRETCH_ULTRA_CONDENSED;
+            else if (w <= 68.75f) stretch = DWRITE_FONT_STRETCH_EXTRA_CONDENSED;
+            else if (w <= 81.25f) stretch = DWRITE_FONT_STRETCH_CONDENSED;
+            else if (w <= 93.75f) stretch = DWRITE_FONT_STRETCH_SEMI_CONDENSED;
+            else if (w <= 106.25f) stretch = DWRITE_FONT_STRETCH_NORMAL;
+            else if (w <= 118.75f) stretch = DWRITE_FONT_STRETCH_SEMI_EXPANDED;
+            else if (w <= 137.5f) stretch = DWRITE_FONT_STRETCH_EXPANDED;
+            else if (w <= 175.0f) stretch = DWRITE_FONT_STRETCH_EXTRA_EXPANDED;
+            else stretch = DWRITE_FONT_STRETCH_ULTRA_EXPANDED;
+            break;
+        }
+        case DWRITE_FONT_AXIS_TAG_ITALIC:
+            if (axis_values[i].value >= 1.0f)
+                style = DWRITE_FONT_STYLE_ITALIC;
+            break;
+        case DWRITE_FONT_AXIS_TAG_SLANT:
+            if (axis_values[i].value != 0.0f && style == DWRITE_FONT_STYLE_NORMAL)
+                style = DWRITE_FONT_STYLE_OBLIQUE;
+            break;
+        default:
+            break;
+        }
+    }
+
+    hr = fontfallback_MapCharacters(iface, source, position, length, basecollection, basefamily,
+            weight, style, stretch, mapped_length, &font, scale);
+    if (SUCCEEDED(hr) && font)
+    {
+        IDWriteFontFace *fontface = NULL;
+        hr = IDWriteFont_CreateFontFace(font, &fontface);
+        IDWriteFont_Release(font);
+        if (SUCCEEDED(hr))
+        {
+            hr = IDWriteFontFace_QueryInterface(fontface, &IID_IDWriteFontFace5, (void **)ret_fontface);
+            IDWriteFontFace_Release(fontface);
+        }
+    }
+
+    return hr;
 }
 
 static const IDWriteFontFallback1Vtbl fontfallbackvtbl =
@@ -2901,9 +3030,47 @@ failed:
 
 static HRESULT WINAPI fontfallbackbuilder_AddMappings(IDWriteFontFallbackBuilder *iface, IDWriteFontFallback *fallback)
 {
-    FIXME("%p, %p stub.\n", iface, fallback);
+    struct dwrite_fontfallback *src;
+    const struct fallback_data *src_data;
+    const struct fallback_locale *locale;
+    HRESULT hr = S_OK;
 
-    return E_NOTIMPL;
+    TRACE("%p, %p.\n", iface, fallback);
+
+    if (!fallback)
+        return E_INVALIDARG;
+
+    if (fallback->lpVtbl != (const IDWriteFontFallbackVtbl *)&fontfallbackvtbl
+            && fallback->lpVtbl != (const IDWriteFontFallbackVtbl *)&customfontfallbackvtbl)
+    {
+        WARN("Unsupported foreign IDWriteFontFallback implementation %p.\n", fallback);
+        return E_INVALIDARG;
+    }
+
+    src = impl_from_IDWriteFontFallback1((IDWriteFontFallback1 *)fallback);
+    src_data = (src->data.count == ~0u) ? &system_fallback : &src->data;
+
+    LIST_FOR_EACH_ENTRY(locale, &src_data->locales, struct fallback_locale, entry)
+    {
+        size_t r;
+        for (r = 0; r + 1 < locale->ranges.count; r += 2)
+        {
+            size_t idx;
+            for (idx = locale->ranges.data[r]; idx <= locale->ranges.data[r + 1] && idx < src_data->count; ++idx)
+            {
+                const struct fallback_mapping *m = &src_data->mappings[idx];
+                if (!m->ranges || !m->ranges_count || !m->families || !m->families_count)
+                    continue;
+                hr = fontfallbackbuilder_AddMapping(iface, m->ranges, m->ranges_count,
+                        (const WCHAR **)m->families, m->families_count, m->collection,
+                        locale->name, NULL, m->scale);
+                if (FAILED(hr))
+                    return hr;
+            }
+        }
+    }
+
+    return S_OK;
 }
 
 static HRESULT fallbackbuilder_init_fallback_data(const struct dwrite_fontfallback_builder *builder,

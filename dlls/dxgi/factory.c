@@ -325,14 +325,52 @@ static HRESULT STDMETHODCALLTYPE dxgi_factory_CreateSwapChainForHwnd(IWineDXGIFa
     return DXGI_ERROR_UNSUPPORTED;
 }
 
+static HWND dxgi_create_composition_hwnd(const DXGI_SWAP_CHAIN_DESC1 *desc)
+{
+    int w = (desc && desc->Width) ? (int)desc->Width : 1;
+    int h = (desc && desc->Height) ? (int)desc->Height : 1;
+    return CreateWindowExW(0, L"STATIC", L"DXGI composition window", WS_POPUP,
+            0, 0, w, h, NULL, NULL, NULL, NULL);
+}
+
 static HRESULT STDMETHODCALLTYPE dxgi_factory_CreateSwapChainForCoreWindow(IWineDXGIFactory *iface,
         IUnknown *device, IUnknown *window, const DXGI_SWAP_CHAIN_DESC1 *desc,
         IDXGIOutput *output, IDXGISwapChain1 **swapchain)
 {
-    FIXME("iface %p, device %p, window %p, desc %p, output %p, swapchain %p stub!\n",
+    static const GUID IID_ICoreWindowInterop_local =
+            {0x45d64a29, 0xa63e, 0x4cb6, {0xb4, 0x98, 0x57, 0x81, 0xd2, 0x98, 0xcb, 0x4f}};
+    IUnknown *interop = NULL;
+    HWND hwnd = NULL;
+    DXGI_SWAP_CHAIN_DESC1 local_desc;
+
+    TRACE("iface %p, device %p, window %p, desc %p, output %p, swapchain %p.\n",
             iface, device, window, desc, output, swapchain);
 
-    return E_NOTIMPL;
+    if (!device || !window || !desc || !swapchain)
+        return DXGI_ERROR_INVALID_CALL;
+
+    if (SUCCEEDED(IUnknown_QueryInterface(window, &IID_ICoreWindowInterop_local, (void **)&interop)) && interop)
+    {
+        typedef HRESULT (STDMETHODCALLTYPE *pfn_get_hwnd)(IUnknown *, HWND *);
+        void **vtbl = *(void ***)interop;
+        ((pfn_get_hwnd)vtbl[3])(interop, &hwnd);
+        IUnknown_Release(interop);
+    }
+    if (!hwnd || !IsWindow(hwnd))
+        hwnd = dxgi_create_composition_hwnd(desc);
+    if (!hwnd)
+        return E_FAIL;
+
+    local_desc = *desc;
+    if (!local_desc.Width || !local_desc.Height)
+    {
+        RECT rc = {0};
+        GetClientRect(hwnd, &rc);
+        if (!local_desc.Width) local_desc.Width = (rc.right > rc.left) ? (UINT)(rc.right - rc.left) : 1;
+        if (!local_desc.Height) local_desc.Height = (rc.bottom > rc.top) ? (UINT)(rc.bottom - rc.top) : 1;
+    }
+
+    return dxgi_factory_CreateSwapChainForHwnd(iface, device, hwnd, &local_desc, NULL, output, swapchain);
 }
 
 static HRESULT STDMETHODCALLTYPE dxgi_factory_GetSharedResourceAdapterLuid(IWineDXGIFactory *iface,
@@ -349,7 +387,11 @@ static HRESULT STDMETHODCALLTYPE dxgi_factory_RegisterOcclusionStatusWindow(IWin
     FIXME("iface %p, window %p, message %#x, cookie %p stub!\n",
             iface, window, message, cookie);
 
-    return E_NOTIMPL;
+    if (!window || !cookie)
+        return E_INVALIDARG;
+
+    *cookie = 1;
+    return S_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE dxgi_factory_RegisterStereoStatusEvent(IWineDXGIFactory *iface,
@@ -357,7 +399,11 @@ static HRESULT STDMETHODCALLTYPE dxgi_factory_RegisterStereoStatusEvent(IWineDXG
 {
     FIXME("iface %p, event %p, cookie %p stub!\n", iface, event, cookie);
 
-    return E_NOTIMPL;
+    if (!event || !cookie)
+        return E_INVALIDARG;
+
+    *cookie = 1;
+    return S_OK;
 }
 
 static void STDMETHODCALLTYPE dxgi_factory_UnregisterStereoStatus(IWineDXGIFactory *iface, DWORD cookie)
@@ -371,7 +417,11 @@ static HRESULT STDMETHODCALLTYPE dxgi_factory_RegisterStereoStatusWindow(IWineDX
     FIXME("iface %p, window %p, message %#x, cookie %p stub!\n",
             iface, window, message, cookie);
 
-    return E_NOTIMPL;
+    if (!window || !cookie)
+        return E_INVALIDARG;
+
+    *cookie = 1;
+    return S_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE dxgi_factory_RegisterOcclusionStatusEvent(IWineDXGIFactory *iface,
@@ -379,7 +429,11 @@ static HRESULT STDMETHODCALLTYPE dxgi_factory_RegisterOcclusionStatusEvent(IWine
 {
     FIXME("iface %p, event %p, cookie %p stub!\n", iface, event, cookie);
 
-    return E_NOTIMPL;
+    if (!event || !cookie)
+        return E_INVALIDARG;
+
+    *cookie = 1;
+    return S_OK;
 }
 
 static void STDMETHODCALLTYPE dxgi_factory_UnregisterOcclusionStatus(IWineDXGIFactory *iface, DWORD cookie)
@@ -390,10 +444,23 @@ static void STDMETHODCALLTYPE dxgi_factory_UnregisterOcclusionStatus(IWineDXGIFa
 static HRESULT STDMETHODCALLTYPE dxgi_factory_CreateSwapChainForComposition(IWineDXGIFactory *iface,
         IUnknown *device, const DXGI_SWAP_CHAIN_DESC1 *desc, IDXGIOutput *output, IDXGISwapChain1 **swapchain)
 {
-    FIXME("iface %p, device %p, desc %p, output %p, swapchain %p stub!\n",
+    DXGI_SWAP_CHAIN_DESC1 local_desc;
+    HWND hwnd;
+
+    TRACE("iface %p, device %p, desc %p, output %p, swapchain %p.\n",
             iface, device, desc, output, swapchain);
 
-    return E_NOTIMPL;
+    if (!device || !desc || !swapchain)
+        return DXGI_ERROR_INVALID_CALL;
+    if (!desc->Width || !desc->Height)
+        return DXGI_ERROR_INVALID_CALL;
+
+    hwnd = dxgi_create_composition_hwnd(desc);
+    if (!hwnd)
+        return E_FAIL;
+
+    local_desc = *desc;
+    return dxgi_factory_CreateSwapChainForHwnd(iface, device, hwnd, &local_desc, NULL, output, swapchain);
 }
 
 static UINT STDMETHODCALLTYPE dxgi_factory_GetCreationFlags(IWineDXGIFactory *iface)
@@ -510,7 +577,11 @@ static HRESULT STDMETHODCALLTYPE dxgi_factory_RegisterAdaptersChangedEvent(IWine
 {
     FIXME("iface %p, event %p, cookie %p stub!\n", iface, event, cookie);
 
-    return E_NOTIMPL;
+    if (!event || !cookie)
+        return E_INVALIDARG;
+
+    *cookie = 1;
+    return S_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE dxgi_factory_UnregisterAdaptersChangedEvent(IWineDXGIFactory *iface,
@@ -518,7 +589,7 @@ static HRESULT STDMETHODCALLTYPE dxgi_factory_UnregisterAdaptersChangedEvent(IWi
 {
     FIXME("iface %p, cookie %#lx stub!\n", iface, cookie);
 
-    return E_NOTIMPL;
+    return S_OK;
 }
 
 static const struct IWineDXGIFactoryVtbl dxgi_factory_vtbl =

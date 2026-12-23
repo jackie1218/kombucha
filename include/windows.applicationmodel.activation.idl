@@ -46,9 +46,14 @@ namespace Windows.ApplicationModel.Activation {
 
     interface IActivatedEventArgs;
     interface IBackgroundActivatedEventArgs;
+    interface ILaunchActivatedEventArgs;
+    interface IProtocolActivatedEventArgs;
+    interface IProtocolActivatedEventArgsWithCallerPackageFamilyNameAndData;
     interface ISplashScreen;
 
     runtimeclass BackgroundActivatedEventArgs;
+    runtimeclass LaunchActivatedEventArgs;
+    runtimeclass ProtocolActivatedEventArgs;
     runtimeclass SplashScreen;
 
     declare {
@@ -178,12 +183,65 @@ namespace Windows.ApplicationModel.Activation {
     }
 
     [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(fbc93e26-a14a-4b4f-82b0-33bed920af52)
+    ]
+    interface ILaunchActivatedEventArgs : IInspectable
+        requires Windows.ApplicationModel.Activation.IActivatedEventArgs
+    {
+        [propget] HRESULT Arguments([out, retval] HSTRING *value);
+        [propget] HRESULT TileId([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(6095f4dd-b7c0-46ab-81fe-d90f36d00d24)
+    ]
+    interface IProtocolActivatedEventArgs : IInspectable
+        requires Windows.ApplicationModel.Activation.IActivatedEventArgs
+    {
+        [propget] HRESULT Uri([out, retval] Windows.Foundation.Uri **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(d84a0c12-5c8f-438c-83cb-c28fcc0b2fdb)
+    ]
+    interface IProtocolActivatedEventArgsWithCallerPackageFamilyNameAndData : IInspectable
+        requires Windows.ApplicationModel.Activation.IActivatedEventArgs
+    {
+        [propget] HRESULT CallerPackageFamilyName([out, retval] HSTRING *value);
+        [propget] HRESULT Data([out, retval] Windows.Foundation.Collections.ValueSet **value);
+    }
+
+    [
         contract(Windows.Foundation.UniversalApiContract, 3.0),
         marshaling_behavior(agile)
     ]
     runtimeclass BackgroundActivatedEventArgs
     {
         [default] interface Windows.ApplicationModel.Activation.IBackgroundActivatedEventArgs;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass LaunchActivatedEventArgs
+    {
+        [default] interface Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs;
+        interface Windows.ApplicationModel.Activation.IActivatedEventArgs;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass ProtocolActivatedEventArgs
+    {
+        [default] interface Windows.ApplicationModel.Activation.IProtocolActivatedEventArgs;
+        interface Windows.ApplicationModel.Activation.IActivatedEventArgs;
+        interface Windows.ApplicationModel.Activation.IProtocolActivatedEventArgsWithCallerPackageFamilyNameAndData;
     }
 
     [

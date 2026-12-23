@@ -4,7 +4,11 @@ DELAYIMPORTS = mrmcorer
 
 SOURCES = \
 	appinfo.c \
+	appinstance.c \
 	classes.idl \
 	designmode.c \
+	fulltrust.c \
 	main.c \
-	package.c
+	package.c \
+	package_catalog.c \
+	startuptask.c

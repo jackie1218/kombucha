@@ -1,0 +1,90 @@
+/*
+ * Copyright (C) 2026 Wine Project
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.graphics.effects.idl";
+
+namespace Windows.UI.Composition.Effects {
+    typedef enum SceneLightingEffectReflectanceModel SceneLightingEffectReflectanceModel;
+
+    interface ISceneLightingEffect;
+    interface ISceneLightingEffect2;
+
+    runtimeclass SceneLightingEffect;
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0)
+    ]
+    enum SceneLightingEffectReflectanceModel
+    {
+        BlinnPhong                = 0,
+        PhysicallyBasedBlinnPhong = 1,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.UI.Composition.Effects.SceneLightingEffect),
+        uuid(91bb5e52-95d1-4f8b-9a5a-6408b24b8c6a)
+    ]
+    interface ISceneLightingEffect : IInspectable
+    {
+        [propget] HRESULT AmbientAmount([out, retval] FLOAT *value);
+        [propput] HRESULT AmbientAmount([in] FLOAT value);
+        [propget] HRESULT DiffuseAmount([out, retval] FLOAT *value);
+        [propput] HRESULT DiffuseAmount([in] FLOAT value);
+        [propget] HRESULT NormalMapSource([out, retval] Windows.Graphics.Effects.IGraphicsEffectSource **value);
+        [propput] HRESULT NormalMapSource([in] Windows.Graphics.Effects.IGraphicsEffectSource *value);
+        [propget] HRESULT SpecularAmount([out, retval] FLOAT *value);
+        [propput] HRESULT SpecularAmount([in] FLOAT value);
+        [propget] HRESULT SpecularShine([out, retval] FLOAT *value);
+        [propput] HRESULT SpecularShine([in] FLOAT value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.UI.Composition.Effects.SceneLightingEffect),
+        uuid(9e270e81-72f0-4c5c-95f8-8a6e0024f409)
+    ]
+    interface ISceneLightingEffect2 : IInspectable
+    {
+        [propget] HRESULT ReflectanceModel([out, retval] Windows.UI.Composition.Effects.SceneLightingEffectReflectanceModel *value);
+        [propput] HRESULT ReflectanceModel([in] Windows.UI.Composition.Effects.SceneLightingEffectReflectanceModel value);
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 3.0),
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass SceneLightingEffect
+    {
+        [default] interface Windows.UI.Composition.Effects.ISceneLightingEffect;
+        [contract(Windows.Foundation.UniversalApiContract, 5.0)] interface Windows.UI.Composition.Effects.ISceneLightingEffect2;
+        interface Windows.Graphics.Effects.IGraphicsEffect;
+        interface Windows.Graphics.Effects.IGraphicsEffectSource;
+    }
+}

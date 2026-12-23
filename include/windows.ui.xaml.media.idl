@@ -1,0 +1,1125 @@
+/*
+ * Copyright 2026 Kombucha contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.storage.streams.idl";
+import "windows.ui.idl";
+import "windows.ui.composition.idl";
+import "windows.ui.xaml.interop.idl";
+import "windows.ui.xaml.idl";
+
+namespace Windows.UI.Xaml.Controls.Primitives {
+    interface IPopup;
+}
+
+namespace Windows.UI.Xaml.Media {
+    typedef enum AcrylicBackgroundSource AcrylicBackgroundSource;
+    typedef enum AlignmentX AlignmentX;
+    typedef enum AlignmentY AlignmentY;
+    typedef enum BrushMappingMode BrushMappingMode;
+    typedef enum ColorInterpolationMode ColorInterpolationMode;
+    typedef enum FillRule FillRule;
+    typedef enum GradientSpreadMethod GradientSpreadMethod;
+    typedef enum LoadedImageSourceLoadStatus LoadedImageSourceLoadStatus;
+    typedef enum PenLineCap PenLineCap;
+    typedef enum PenLineJoin PenLineJoin;
+    typedef enum Stretch Stretch;
+    typedef struct Matrix Matrix;
+
+    interface IAcrylicBrush;
+    interface IAcrylicBrush2;
+    interface IAcrylicBrushFactory;
+    interface IAcrylicBrushStatics;
+    interface IAcrylicBrushStatics2;
+    interface IBrush;
+    interface IBrushFactory;
+    interface IBrushOverrides2;
+    interface IBrushStatics;
+    interface ICacheMode;
+    interface ICompositeTransform;
+    interface ICompositeTransformStatics;
+    interface ICompositionTarget;
+    interface ICompositionTargetStatics;
+    interface ICompositionTargetStatics3;
+    interface IEllipseGeometry;
+    interface IFontFamily;
+    interface IFontFamilyFactory;
+    interface IFontFamilyStatics2;
+    interface IGeneralTransform;
+    interface IGeneralTransformFactory;
+    interface IGeneralTransformOverrides;
+    interface IGeometry;
+    interface IGeometryFactory;
+    interface IGeometryGroup;
+    interface IGeometryStatics;
+    interface IGradientBrush;
+    interface IGradientBrushFactory;
+    interface IGradientBrushStatics;
+    interface IGradientStop;
+    interface IGradientStopStatics;
+    interface IImageBrush;
+    interface IImageBrushStatics;
+    interface IImageSource;
+    interface IImageSourceFactory;
+    interface ILineGeometry;
+    interface ILinearGradientBrush;
+    interface ILinearGradientBrushFactory;
+    interface ILinearGradientBrushStatics;
+    interface ILoadedImageSourceLoadCompletedEventArgs;
+    interface ILoadedImageSurface;
+    interface ILoadedImageSurfaceStatics;
+    interface IMatrixTransform;
+    interface IMatrixTransformStatics;
+    interface IPathFigure;
+    interface IPathGeometry;
+    interface IPathGeometryStatics;
+    interface IProjection;
+    interface IRectangleGeometry;
+    interface IRectangleGeometryStatics;
+    interface IRenderedEventArgs;
+    interface IRotateTransform;
+    interface IRotateTransformStatics;
+    interface IScaleTransform;
+    interface IScaleTransformStatics;
+    interface IShadow;
+    interface IShadowFactory;
+    interface ISolidColorBrush;
+    interface ISolidColorBrushFactory;
+    interface ISolidColorBrushStatics;
+    interface IThemeShadow;
+    interface IThemeShadowFactory;
+    interface ITileBrush;
+    interface ITileBrushFactory;
+    interface ITileBrushStatics;
+    interface ITransform;
+    interface ITransformFactory;
+    interface ITranslateTransform;
+    interface ITranslateTransformStatics;
+    interface IVisualTreeHelper;
+    interface IVisualTreeHelperStatics;
+    interface IVisualTreeHelperStatics2;
+    interface IVisualTreeHelperStatics3;
+    interface IXamlCompositionBrushBase;
+    interface IXamlCompositionBrushBaseFactory;
+    interface IXamlCompositionBrushBaseOverrides;
+    interface IXamlCompositionBrushBaseProtected;
+    interface IXamlCompositionBrushBaseStatics;
+    interface IXamlLight;
+    interface IXamlLightFactory;
+    interface IXamlLightOverrides;
+    interface IXamlLightProtected;
+    interface IXamlLightStatics;
+
+    runtimeclass AcrylicBrush;
+    runtimeclass Brush;
+    runtimeclass CacheMode;
+    runtimeclass CompositeTransform;
+    runtimeclass CompositionTarget;
+    runtimeclass DoubleCollection;
+    runtimeclass EllipseGeometry;
+    runtimeclass FontFamily;
+    runtimeclass GeneralTransform;
+    runtimeclass Geometry;
+    runtimeclass GeometryGroup;
+    runtimeclass GradientBrush;
+    runtimeclass GradientStop;
+    runtimeclass GradientStopCollection;
+    runtimeclass ImageBrush;
+    runtimeclass ImageSource;
+    runtimeclass LineGeometry;
+    runtimeclass LinearGradientBrush;
+    runtimeclass LoadedImageSourceLoadCompletedEventArgs;
+    runtimeclass LoadedImageSurface;
+    runtimeclass MatrixTransform;
+    runtimeclass PathFigure;
+    runtimeclass PathFigureCollection;
+    runtimeclass PathGeometry;
+    runtimeclass Projection;
+    runtimeclass RectangleGeometry;
+    runtimeclass RenderedEventArgs;
+    runtimeclass RotateTransform;
+    runtimeclass ScaleTransform;
+    runtimeclass Shadow;
+    runtimeclass SolidColorBrush;
+    runtimeclass ThemeShadow;
+    runtimeclass TileBrush;
+    runtimeclass Transform;
+    runtimeclass TranslateTransform;
+    runtimeclass VisualTreeHelper;
+    runtimeclass XamlCompositionBrushBase;
+    runtimeclass XamlLight;
+
+    declare {
+        interface Windows.Foundation.Collections.IIterator<DOUBLE>;
+        interface Windows.Foundation.Collections.IIterable<DOUBLE>;
+        interface Windows.Foundation.Collections.IVectorView<DOUBLE>;
+        interface Windows.Foundation.Collections.IVector<DOUBLE>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.Media.GradientStop *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Media.GradientStop *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.Media.GradientStop *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Media.GradientStop *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.Media.PathFigure *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Media.PathFigure *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.Media.PathFigure *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Media.PathFigure *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.Media.XamlLight *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Media.XamlLight *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.Media.XamlLight *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Media.XamlLight *>;
+        interface Windows.Foundation.EventHandler<Windows.UI.Xaml.Media.RenderedEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.Media.LoadedImageSurface *, Windows.UI.Xaml.Media.LoadedImageSourceLoadCompletedEventArgs *>;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum Stretch { None = 0, Fill = 1, Uniform = 2, UniformToFill = 3 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum AlignmentX { Left = 0, Center = 1, Right = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum AlignmentY { Top = 0, Center = 1, Bottom = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum BrushMappingMode { Absolute = 0, RelativeToBoundingBox = 1 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum ColorInterpolationMode { ScRgbLinearInterpolation = 0, SRgbLinearInterpolation = 1 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum GradientSpreadMethod { Pad = 0, Reflect = 1, Repeat = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum FillRule { EvenOdd = 0, Nonzero = 1 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum PenLineCap { Flat = 0, Square = 1, Round = 2, Triangle = 3 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum PenLineJoin { Miter = 0, Bevel = 1, Round = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0)]
+    enum AcrylicBackgroundSource { HostBackdrop = 0, Backdrop = 1 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0)]
+    enum LoadedImageSourceLoadStatus { Success = 0, NetworkError = 1, InvalidFormat = 2, Other = 3 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    struct Matrix
+    {
+        DOUBLE M11;
+        DOUBLE M12;
+        DOUBLE M21;
+        DOUBLE M22;
+        DOUBLE OffsetX;
+        DOUBLE OffsetY;
+    };
+
+    /* Brushes */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Brush), uuid(8806a321-1e06-422c-a1cc-01696559e021)]
+    interface IBrush : IInspectable
+    {
+        [propget] HRESULT Opacity([out, retval] DOUBLE *value);
+        [propput] HRESULT Opacity([in] DOUBLE value);
+        [propget] HRESULT Transform([out, retval] Windows.UI.Xaml.Media.Transform **value);
+        [propput] HRESULT Transform([in] Windows.UI.Xaml.Media.Transform *value);
+        [propget] HRESULT RelativeTransform([out, retval] Windows.UI.Xaml.Media.Transform **value);
+        [propput] HRESULT RelativeTransform([in] Windows.UI.Xaml.Media.Transform *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Brush), uuid(399658a2-14fb-4b8f-83e6-6e3dab12069b)]
+    interface IBrushFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Media.Brush **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Brush), uuid(e70c3102-0225-47f5-b22e-0467619f6a22)]
+    interface IBrushStatics : IInspectable
+    {
+        [propget] HRESULT OpacityProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT TransformProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT RelativeTransformProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Media.Brush), uuid(d092b151-d83b-5a81-a71e-a1c7f8ad6963)]
+    interface IBrushOverrides2 : IInspectable
+    {
+        HRESULT PopulatePropertyInfoOverride([in] HSTRING property_name, [in] Windows.UI.Composition.IAnimationPropertyInfo *animation_property_info);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.SolidColorBrush), uuid(9d850850-66f3-48df-9a8f-824bd5e070af)]
+    interface ISolidColorBrush : IInspectable
+    {
+        [propget] HRESULT Color([out, retval] Windows.UI.Color *value);
+        [propput] HRESULT Color([in] Windows.UI.Color value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.SolidColorBrush), uuid(d935ce0c-86f5-4da6-8a27-b1619ef7f92b)]
+    interface ISolidColorBrushFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithColor([in] Windows.UI.Color color, [out, retval] Windows.UI.Xaml.Media.SolidColorBrush **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.SolidColorBrush), uuid(e1a65efa-2b23-41ba-b9ba-7094ec8e4e9f)]
+    interface ISolidColorBrushStatics : IInspectable
+    {
+        [propget] HRESULT ColorProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.GradientStop), uuid(665f44fe-2e59-4c4a-ab53-076a100ccd81)]
+    interface IGradientStop : IInspectable
+    {
+        [propget] HRESULT Color([out, retval] Windows.UI.Color *value);
+        [propput] HRESULT Color([in] Windows.UI.Color value);
+        [propget] HRESULT Offset([out, retval] DOUBLE *value);
+        [propput] HRESULT Offset([in] DOUBLE value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.GradientStop), uuid(602a6d75-6193-4fe5-8e82-c7c6f6febafd)]
+    interface IGradientStopStatics : IInspectable
+    {
+        [propget] HRESULT ColorProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT OffsetProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.GradientBrush), uuid(2166e69f-935a-4191-8e3c-1c8dfdfcdc78)]
+    interface IGradientBrush : IInspectable
+    {
+        [propget] HRESULT SpreadMethod([out, retval] Windows.UI.Xaml.Media.GradientSpreadMethod *value);
+        [propput] HRESULT SpreadMethod([in] Windows.UI.Xaml.Media.GradientSpreadMethod value);
+        [propget] HRESULT MappingMode([out, retval] Windows.UI.Xaml.Media.BrushMappingMode *value);
+        [propput] HRESULT MappingMode([in] Windows.UI.Xaml.Media.BrushMappingMode value);
+        [propget] HRESULT ColorInterpolationMode([out, retval] Windows.UI.Xaml.Media.ColorInterpolationMode *value);
+        [propput] HRESULT ColorInterpolationMode([in] Windows.UI.Xaml.Media.ColorInterpolationMode value);
+        [propget] HRESULT GradientStops([out, retval] Windows.UI.Xaml.Media.GradientStopCollection **value);
+        [propput] HRESULT GradientStops([in] Windows.UI.Xaml.Media.GradientStopCollection *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.GradientBrush), uuid(ed4779ca-45bd-4131-b625-be86e07c6112)]
+    interface IGradientBrushFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Media.GradientBrush **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.GradientBrush), uuid(961661f9-8bb4-4e6c-b923-b5d787e0f1a9)]
+    interface IGradientBrushStatics : IInspectable
+    {
+        [propget] HRESULT SpreadMethodProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT MappingModeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ColorInterpolationModeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT GradientStopsProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.LinearGradientBrush), uuid(8e96d16b-bb84-4c6f-9dbf-9d6c5c6d9c39)]
+    interface ILinearGradientBrush : IInspectable
+    {
+        [propget] HRESULT StartPoint([out, retval] Windows.Foundation.Point *value);
+        [propput] HRESULT StartPoint([in] Windows.Foundation.Point value);
+        [propget] HRESULT EndPoint([out, retval] Windows.Foundation.Point *value);
+        [propput] HRESULT EndPoint([in] Windows.Foundation.Point value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.LinearGradientBrush), uuid(0ae0861c-1e7a-4fed-9857-ea8caa798490)]
+    interface ILinearGradientBrushFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithGradientStopCollectionAndAngle([in] Windows.UI.Xaml.Media.GradientStopCollection *stops, [in] DOUBLE angle, [out, retval] Windows.UI.Xaml.Media.LinearGradientBrush **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.LinearGradientBrush), uuid(7af6e504-2dc3-40e3-be0b-b314c13cb991)]
+    interface ILinearGradientBrushStatics : IInspectable
+    {
+        [propget] HRESULT StartPointProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT EndPointProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.TileBrush), uuid(c201cf06-cd84-48a5-9607-664d7361cd61)]
+    interface ITileBrush : IInspectable
+    {
+        [propget] HRESULT AlignmentX([out, retval] Windows.UI.Xaml.Media.AlignmentX *value);
+        [propput] HRESULT AlignmentX([in] Windows.UI.Xaml.Media.AlignmentX value);
+        [propget] HRESULT AlignmentY([out, retval] Windows.UI.Xaml.Media.AlignmentY *value);
+        [propput] HRESULT AlignmentY([in] Windows.UI.Xaml.Media.AlignmentY value);
+        [propget] HRESULT Stretch([out, retval] Windows.UI.Xaml.Media.Stretch *value);
+        [propput] HRESULT Stretch([in] Windows.UI.Xaml.Media.Stretch value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.TileBrush), uuid(aa159f7c-ed6a-4fb3-b014-b5c7e379a4de)]
+    interface ITileBrushFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Media.TileBrush **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.TileBrush), uuid(3497c25b-b562-4e68-8435-2399f6eb94d5)]
+    interface ITileBrushStatics : IInspectable
+    {
+        [propget] HRESULT AlignmentXProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT AlignmentYProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT StretchProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.ImageBrush), uuid(9fd11377-c12a-4493-bf7d-f3a8ad74b554)]
+    interface IImageBrush : IInspectable
+    {
+        [propget] HRESULT ImageSource([out, retval] Windows.UI.Xaml.Media.ImageSource **value);
+        [propput] HRESULT ImageSource([in] Windows.UI.Xaml.Media.ImageSource *value);
+        [eventadd] HRESULT ImageFailed([in] Windows.UI.Xaml.ExceptionRoutedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT ImageFailed([in] EventRegistrationToken token);
+        [eventadd] HRESULT ImageOpened([in] Windows.UI.Xaml.RoutedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT ImageOpened([in] EventRegistrationToken token);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.ImageBrush), uuid(1255b1b2-dd18-42e5-892c-eae30c305b8c)]
+    interface IImageBrushStatics : IInspectable
+    {
+        [propget] HRESULT ImageSourceProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Media.XamlCompositionBrushBase), uuid(03e432d9-b35c-4a79-811c-c5652004da0e)]
+    interface IXamlCompositionBrushBase : IInspectable
+    {
+        [propget] HRESULT FallbackColor([out, retval] Windows.UI.Color *value);
+        [propput] HRESULT FallbackColor([in] Windows.UI.Color value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Media.XamlCompositionBrushBase), uuid(394f0823-2451-4ed8-bd24-488149b3428d)]
+    interface IXamlCompositionBrushBaseFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Media.XamlCompositionBrushBase **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Media.XamlCompositionBrushBase), uuid(4fd49b06-061a-441f-b97a-adfbd41ae681)]
+    interface IXamlCompositionBrushBaseStatics : IInspectable
+    {
+        [propget] HRESULT FallbackColorProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Media.XamlCompositionBrushBase), uuid(d19127f1-38b4-4ea1-8f33-849629a4c9c1)]
+    interface IXamlCompositionBrushBaseOverrides : IInspectable
+    {
+        HRESULT OnConnected();
+        HRESULT OnDisconnected();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Media.XamlCompositionBrushBase), uuid(1513f3d8-0457-4e1c-ad77-11c1d9879743)]
+    interface IXamlCompositionBrushBaseProtected : IInspectable
+    {
+        [propget] HRESULT CompositionBrush([out, retval] Windows.UI.Composition.CompositionBrush **value);
+        [propput] HRESULT CompositionBrush([in] Windows.UI.Composition.CompositionBrush *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0), exclusiveto(Windows.UI.Xaml.Media.AcrylicBrush), uuid(79bbcf4e-cd66-4f1b-a8b6-cd6d2977c18d)]
+    interface IAcrylicBrush : IInspectable
+    {
+        [propget] HRESULT BackgroundSource([out, retval] Windows.UI.Xaml.Media.AcrylicBackgroundSource *value);
+        [propput] HRESULT BackgroundSource([in] Windows.UI.Xaml.Media.AcrylicBackgroundSource value);
+        [propget] HRESULT TintColor([out, retval] Windows.UI.Color *value);
+        [propput] HRESULT TintColor([in] Windows.UI.Color value);
+        [propget] HRESULT TintOpacity([out, retval] DOUBLE *value);
+        [propput] HRESULT TintOpacity([in] DOUBLE value);
+        [propget] HRESULT TintTransitionDuration([out, retval] Windows.Foundation.TimeSpan *value);
+        [propput] HRESULT TintTransitionDuration([in] Windows.Foundation.TimeSpan value);
+        [propget] HRESULT AlwaysUseFallback([out, retval] boolean *value);
+        [propput] HRESULT AlwaysUseFallback([in] boolean value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 8.0), exclusiveto(Windows.UI.Xaml.Media.AcrylicBrush), uuid(c9645383-b19e-5ac0-86ff-3d90506dbcda)]
+    interface IAcrylicBrush2 : IInspectable
+    {
+        [propget] HRESULT TintLuminosityOpacity([out, retval] Windows.Foundation.IReference<DOUBLE> **value);
+        [propput] HRESULT TintLuminosityOpacity([in] Windows.Foundation.IReference<DOUBLE> *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0), exclusiveto(Windows.UI.Xaml.Media.AcrylicBrush), uuid(81a32568-f6cc-4013-8363-928ae23b7a61)]
+    interface IAcrylicBrushFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Media.AcrylicBrush **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0), exclusiveto(Windows.UI.Xaml.Media.AcrylicBrush), uuid(2787fd79-a3da-423f-b81a-599147971523)]
+    interface IAcrylicBrushStatics : IInspectable
+    {
+        [propget] HRESULT BackgroundSourceProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT TintColorProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT TintOpacityProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT TintTransitionDurationProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT AlwaysUseFallbackProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 8.0), exclusiveto(Windows.UI.Xaml.Media.AcrylicBrush), uuid(129188a8-bf11-5bbc-8445-8c510e5926c0)]
+    interface IAcrylicBrushStatics2 : IInspectable
+    {
+        [propget] HRESULT TintLuminosityOpacityProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    /* ImageSource, FontFamily, Lights, Shadow */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.ImageSource), uuid(737ef309-ea41-4d96-a71c-98e98efcab07)]
+    interface IImageSource : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.ImageSource), uuid(297ec001-2540-4e5a-ab66-88035dd3ddb5)]
+    interface IImageSourceFactory : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.FontFamily), uuid(92467e64-d66a-4cf4-9322-3d23b3c0c361)]
+    interface IFontFamily : IInspectable
+    {
+        [propget] HRESULT Source([out, retval] HSTRING *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.FontFamily), uuid(d5603377-3dae-4dcd-af09-f9498e9ec659)]
+    interface IFontFamilyFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithName([in] HSTRING family_name, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Media.FontFamily **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.Media.FontFamily), uuid(52ad7af9-37e6-4297-a238-97fb6a408d9e)]
+    interface IFontFamilyStatics2 : IInspectable
+    {
+        [propget] HRESULT XamlAutoFontFamily([out, retval] Windows.UI.Xaml.Media.FontFamily **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.CacheMode), uuid(92c34e6f-a64d-4847-b152-c01d07e8c9e0)]
+    interface ICacheMode : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Projection), uuid(b66c2789-376b-45c7-b680-335d425c6b0e)]
+    interface IProjection : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 8.0), exclusiveto(Windows.UI.Xaml.Media.Shadow), uuid(99bc3c66-091f-545d-a316-5a9f5785d406)]
+    interface IShadow : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 8.0), exclusiveto(Windows.UI.Xaml.Media.Shadow), uuid(c42a377e-0190-5588-88a2-6388007e3d49)]
+    interface IShadowFactory : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 8.0), exclusiveto(Windows.UI.Xaml.Media.ThemeShadow), uuid(3eccad09-7985-5f39-8b62-6c10696dca6f)]
+    interface IThemeShadow : IInspectable
+    {
+        [propget] HRESULT Receivers([out, retval] Windows.Foundation.Collections.IVector<Windows.UI.Xaml.UIElement *> **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 8.0), exclusiveto(Windows.UI.Xaml.Media.ThemeShadow), uuid(2e71465d-0f67-590e-831b-7e5e2a32b778)]
+    interface IThemeShadowFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Media.ThemeShadow **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Media.XamlLight), uuid(0cc3fc1f-b327-4a18-9648-7c84db26ce22)]
+    interface IXamlLight : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Media.XamlLight), uuid(87ded768-3055-43b8-8ef6-798dc4c2329a)]
+    interface IXamlLightFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Media.XamlLight **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Media.XamlLight), uuid(b5ea9d69-b508-4e9c-bd27-6b044b5f78a0)]
+    interface IXamlLightStatics : IInspectable
+    {
+        HRESULT AddTargetElement([in] HSTRING light_id, [in] Windows.UI.Xaml.UIElement *element);
+        HRESULT RemoveTargetElement([in] HSTRING light_id, [in] Windows.UI.Xaml.UIElement *element);
+        HRESULT AddTargetBrush([in] HSTRING light_id, [in] Windows.UI.Xaml.Media.Brush *brush);
+        HRESULT RemoveTargetBrush([in] HSTRING light_id, [in] Windows.UI.Xaml.Media.Brush *brush);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Media.XamlLight), uuid(7c6296c7-0173-48e1-b73d-7fa216a9ac28)]
+    interface IXamlLightOverrides : IInspectable
+    {
+        HRESULT GetId([out, retval] HSTRING *result);
+        HRESULT OnConnected([in] Windows.UI.Xaml.UIElement *new_element);
+        HRESULT OnDisconnected([in] Windows.UI.Xaml.UIElement *old_element);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Media.XamlLight), uuid(5ecf220b-1252-43d0-9729-6ea692046838)]
+    interface IXamlLightProtected : IInspectable
+    {
+        [propget] HRESULT CompositionLight([out, retval] IInspectable **value);
+        [propput] HRESULT CompositionLight([in] IInspectable *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Media.LoadedImageSourceLoadCompletedEventArgs), uuid(ae8d1016-248c-4449-a14c-d919a39982c0)]
+    interface ILoadedImageSourceLoadCompletedEventArgs : IInspectable
+    {
+        [propget] HRESULT Status([out, retval] Windows.UI.Xaml.Media.LoadedImageSourceLoadStatus *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Media.LoadedImageSurface), uuid(050c8313-6737-45ba-8531-33094febef55)]
+    interface ILoadedImageSurface : IInspectable
+    {
+        [propget] HRESULT DecodedPhysicalSize([out, retval] Windows.Foundation.Size *value);
+        [propget] HRESULT DecodedSize([out, retval] Windows.Foundation.Size *value);
+        [propget] HRESULT NaturalSize([out, retval] Windows.Foundation.Size *value);
+        [eventadd] HRESULT LoadCompleted([in] Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.Media.LoadedImageSurface *, Windows.UI.Xaml.Media.LoadedImageSourceLoadCompletedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT LoadCompleted([in] EventRegistrationToken token);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Media.LoadedImageSurface), uuid(22b8edf6-84ad-40ab-937d-4871613e765d)]
+    interface ILoadedImageSurfaceStatics : IInspectable
+    {
+        [overload("StartLoadFromUri")] HRESULT StartLoadFromUriWithSize([in] Windows.Foundation.Uri *uri, [in] Windows.Foundation.Size desired_max_size, [out, retval] Windows.UI.Xaml.Media.LoadedImageSurface **result);
+        [overload("StartLoadFromUri")] HRESULT StartLoadFromUri([in] Windows.Foundation.Uri *uri, [out, retval] Windows.UI.Xaml.Media.LoadedImageSurface **result);
+        [overload("StartLoadFromStream")] HRESULT StartLoadFromStreamWithSize([in] Windows.Storage.Streams.IRandomAccessStream *stream, [in] Windows.Foundation.Size desired_max_size, [out, retval] Windows.UI.Xaml.Media.LoadedImageSurface **result);
+        [overload("StartLoadFromStream")] HRESULT StartLoadFromStream([in] Windows.Storage.Streams.IRandomAccessStream *stream, [out, retval] Windows.UI.Xaml.Media.LoadedImageSurface **result);
+    }
+
+    /* Transforms */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.GeneralTransform), uuid(a06798b7-a2ec-415f-ade2-eade9333f2c7)]
+    interface IGeneralTransform : IInspectable
+    {
+        [propget] HRESULT Inverse([out, retval] Windows.UI.Xaml.Media.GeneralTransform **value);
+        HRESULT TransformPoint([in] Windows.Foundation.Point point, [out, retval] Windows.Foundation.Point *result);
+        HRESULT TryTransform([in] Windows.Foundation.Point in_point, [out] Windows.Foundation.Point *out_point, [out, retval] boolean *result);
+        HRESULT TransformBounds([in] Windows.Foundation.Rect rect, [out, retval] Windows.Foundation.Rect *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.GeneralTransform), uuid(7a25c930-29c4-4e31-b6f9-dedd52e4df1b)]
+    interface IGeneralTransformFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Media.GeneralTransform **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.GeneralTransform), uuid(4f121083-24cf-4524-90ad-8a42b1c12783)]
+    interface IGeneralTransformOverrides : IInspectable
+    {
+        [propget] HRESULT InverseCore([out, retval] Windows.UI.Xaml.Media.GeneralTransform **value);
+        HRESULT TryTransformCore([in] Windows.Foundation.Point in_point, [out] Windows.Foundation.Point *out_point, [out, retval] boolean *result);
+        HRESULT TransformBoundsCore([in] Windows.Foundation.Rect rect, [out, retval] Windows.Foundation.Rect *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Transform), uuid(4df74078-bfd6-4ed1-9682-d2fd8bf2fe6f)]
+    interface ITransform : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Transform), uuid(1a955a66-7cf4-4320-b416-6181192fcc6d)]
+    interface ITransformFactory : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.CompositeTransform), uuid(c8a4385b-f24a-4701-a265-a78846f142b9)]
+    interface ICompositeTransform : IInspectable
+    {
+        [propget] HRESULT CenterX([out, retval] DOUBLE *value);
+        [propput] HRESULT CenterX([in] DOUBLE value);
+        [propget] HRESULT CenterY([out, retval] DOUBLE *value);
+        [propput] HRESULT CenterY([in] DOUBLE value);
+        [propget] HRESULT ScaleX([out, retval] DOUBLE *value);
+        [propput] HRESULT ScaleX([in] DOUBLE value);
+        [propget] HRESULT ScaleY([out, retval] DOUBLE *value);
+        [propput] HRESULT ScaleY([in] DOUBLE value);
+        [propget] HRESULT SkewX([out, retval] DOUBLE *value);
+        [propput] HRESULT SkewX([in] DOUBLE value);
+        [propget] HRESULT SkewY([out, retval] DOUBLE *value);
+        [propput] HRESULT SkewY([in] DOUBLE value);
+        [propget] HRESULT Rotation([out, retval] DOUBLE *value);
+        [propput] HRESULT Rotation([in] DOUBLE value);
+        [propget] HRESULT TranslateX([out, retval] DOUBLE *value);
+        [propput] HRESULT TranslateX([in] DOUBLE value);
+        [propget] HRESULT TranslateY([out, retval] DOUBLE *value);
+        [propput] HRESULT TranslateY([in] DOUBLE value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.CompositeTransform), uuid(2f190c08-8266-496f-9653-a18bd4f836aa)]
+    interface ICompositeTransformStatics : IInspectable
+    {
+        [propget] HRESULT CenterXProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT CenterYProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ScaleXProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ScaleYProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT SkewXProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT SkewYProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT RotationProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT TranslateXProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT TranslateYProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.TranslateTransform), uuid(c975905c-3c36-4229-817b-178f64c0e113)]
+    interface ITranslateTransform : IInspectable
+    {
+        [propget] HRESULT X([out, retval] DOUBLE *value);
+        [propput] HRESULT X([in] DOUBLE value);
+        [propget] HRESULT Y([out, retval] DOUBLE *value);
+        [propput] HRESULT Y([in] DOUBLE value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.TranslateTransform), uuid(f419aa91-e042-4111-9c2f-d201304123dd)]
+    interface ITranslateTransformStatics : IInspectable
+    {
+        [propget] HRESULT XProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT YProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.ScaleTransform), uuid(ed67f18d-936e-43ab-929a-e9cd0a511e52)]
+    interface IScaleTransform : IInspectable
+    {
+        [propget] HRESULT CenterX([out, retval] DOUBLE *value);
+        [propput] HRESULT CenterX([in] DOUBLE value);
+        [propget] HRESULT CenterY([out, retval] DOUBLE *value);
+        [propput] HRESULT CenterY([in] DOUBLE value);
+        [propget] HRESULT ScaleX([out, retval] DOUBLE *value);
+        [propput] HRESULT ScaleX([in] DOUBLE value);
+        [propget] HRESULT ScaleY([out, retval] DOUBLE *value);
+        [propput] HRESULT ScaleY([in] DOUBLE value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.ScaleTransform), uuid(9d9436f4-40a7-46dd-975a-07d337cd852e)]
+    interface IScaleTransformStatics : IInspectable
+    {
+        [propget] HRESULT CenterXProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT CenterYProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ScaleXProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ScaleYProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.RotateTransform), uuid(688ea9b9-1e4e-4596-86e3-428b27334faf)]
+    interface IRotateTransform : IInspectable
+    {
+        [propget] HRESULT CenterX([out, retval] DOUBLE *value);
+        [propput] HRESULT CenterX([in] DOUBLE value);
+        [propget] HRESULT CenterY([out, retval] DOUBLE *value);
+        [propput] HRESULT CenterY([in] DOUBLE value);
+        [propget] HRESULT Angle([out, retval] DOUBLE *value);
+        [propput] HRESULT Angle([in] DOUBLE value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.RotateTransform), uuid(a131eb8a-51a3-41b6-b9d3-a10e429054ab)]
+    interface IRotateTransformStatics : IInspectable
+    {
+        [propget] HRESULT CenterXProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT CenterYProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT AngleProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.MatrixTransform), uuid(edfdd551-5fed-45fc-ae62-92a4b6cf9707)]
+    interface IMatrixTransform : IInspectable
+    {
+        [propget] HRESULT Matrix([out, retval] Windows.UI.Xaml.Media.Matrix *value);
+        [propput] HRESULT Matrix([in] Windows.UI.Xaml.Media.Matrix value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.MatrixTransform), uuid(43e02e47-15b8-4758-bb97-7d52420acc5b)]
+    interface IMatrixTransformStatics : IInspectable
+    {
+        [propget] HRESULT MatrixProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    /* Geometry */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Geometry), uuid(fa123889-0acd-417b-b62d-5ca1bf4dfc0e)]
+    interface IGeometry : IInspectable
+    {
+        [propget] HRESULT Transform([out, retval] Windows.UI.Xaml.Media.Transform **value);
+        [propput] HRESULT Transform([in] Windows.UI.Xaml.Media.Transform *value);
+        [propget] HRESULT Bounds([out, retval] Windows.Foundation.Rect *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Geometry), uuid(f65daf23-d5fd-42f9-b32a-929c5a4b54e1)]
+    interface IGeometryFactory : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Geometry), uuid(7a70aa8c-0b06-465f-b637-9a47e5a70111)]
+    interface IGeometryStatics : IInspectable
+    {
+        [propget] HRESULT Empty([out, retval] Windows.UI.Xaml.Media.Geometry **value);
+        [propget] HRESULT StandardFlatteningTolerance([out, retval] DOUBLE *value);
+        [propget] HRESULT TransformProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.RectangleGeometry), uuid(a25a1f58-c575-4196-91cf-9fdfb10445c3)]
+    interface IRectangleGeometry : IInspectable
+    {
+        [propget] HRESULT Rect([out, retval] Windows.Foundation.Rect *value);
+        [propput] HRESULT Rect([in] Windows.Foundation.Rect value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.RectangleGeometry), uuid(377f8dba-7902-48e3-83be-7c8002a6653c)]
+    interface IRectangleGeometryStatics : IInspectable
+    {
+        [propget] HRESULT RectProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.PathFigure), uuid(5d87e29a-56c5-4e3f-9d90-2b093d2e8204)]
+    interface IPathFigure : IInspectable
+    {
+        [propget] HRESULT StartPoint([out, retval] Windows.Foundation.Point *value);
+        [propput] HRESULT StartPoint([in] Windows.Foundation.Point value);
+        [propget] HRESULT IsClosed([out, retval] boolean *value);
+        [propput] HRESULT IsClosed([in] boolean value);
+        [propget] HRESULT IsFilled([out, retval] boolean *value);
+        [propput] HRESULT IsFilled([in] boolean value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.PathGeometry), uuid(081b9df8-bae6-4bcb-813c-bde0e46dc8b7)]
+    interface IPathGeometry : IInspectable
+    {
+        [propget] HRESULT FillRule([out, retval] Windows.UI.Xaml.Media.FillRule *value);
+        [propput] HRESULT FillRule([in] Windows.UI.Xaml.Media.FillRule value);
+        [propget] HRESULT Figures([out, retval] Windows.UI.Xaml.Media.PathFigureCollection **value);
+        [propput] HRESULT Figures([in] Windows.UI.Xaml.Media.PathFigureCollection *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.PathGeometry), uuid(d9e58bba-2cba-4741-8f8d-3198cf5186b9)]
+    interface IPathGeometryStatics : IInspectable
+    {
+        [propget] HRESULT FillRuleProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT FiguresProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.EllipseGeometry), uuid(d60dd359-646a-43e1-8437-71a0e923508e)]
+    interface IEllipseGeometry : IInspectable
+    {
+        [propget] HRESULT Center([out, retval] Windows.Foundation.Point *value);
+        [propput] HRESULT Center([in] Windows.Foundation.Point value);
+        [propget] HRESULT RadiusX([out, retval] DOUBLE *value);
+        [propput] HRESULT RadiusX([in] DOUBLE value);
+        [propget] HRESULT RadiusY([out, retval] DOUBLE *value);
+        [propput] HRESULT RadiusY([in] DOUBLE value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.LineGeometry), uuid(21077242-3a9b-4191-a9c4-31d198a82302)]
+    interface ILineGeometry : IInspectable
+    {
+        [propget] HRESULT StartPoint([out, retval] Windows.Foundation.Point *value);
+        [propput] HRESULT StartPoint([in] Windows.Foundation.Point value);
+        [propget] HRESULT EndPoint([out, retval] Windows.Foundation.Point *value);
+        [propput] HRESULT EndPoint([in] Windows.Foundation.Point value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.GeometryGroup), uuid(42a31c6c-0d39-4810-965a-e39b08e31390)]
+    interface IGeometryGroup : IInspectable
+    {
+        [propget] HRESULT FillRule([out, retval] Windows.UI.Xaml.Media.FillRule *value);
+        [propput] HRESULT FillRule([in] Windows.UI.Xaml.Media.FillRule value);
+    }
+
+    /* VisualTreeHelper & CompositionTarget */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.VisualTreeHelper), uuid(24b935e3-52c7-4141-8bac-a73d06130569)]
+    interface IVisualTreeHelper : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.VisualTreeHelper), uuid(e75758c4-d25d-4b1d-971f-596f17f12baa)]
+    interface IVisualTreeHelperStatics : IInspectable
+    {
+        [overload("FindElementsInHostCoordinates")] HRESULT FindElementsInHostCoordinatesPoint([in] Windows.Foundation.Point intersecting_point, [in] Windows.UI.Xaml.UIElement *subtree, [out, retval] Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.UIElement *> **result);
+        [overload("FindElementsInHostCoordinates")] HRESULT FindElementsInHostCoordinatesRect([in] Windows.Foundation.Rect intersecting_rect, [in] Windows.UI.Xaml.UIElement *subtree, [out, retval] Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.UIElement *> **result);
+        [overload("FindElementsInHostCoordinates")] HRESULT FindAllElementsInHostCoordinatesPoint([in] Windows.Foundation.Point intersecting_point, [in] Windows.UI.Xaml.UIElement *subtree, [in] boolean include_all_elements, [out, retval] Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.UIElement *> **result);
+        [overload("FindElementsInHostCoordinates")] HRESULT FindAllElementsInHostCoordinatesRect([in] Windows.Foundation.Rect intersecting_rect, [in] Windows.UI.Xaml.UIElement *subtree, [in] boolean include_all_elements, [out, retval] Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.UIElement *> **result);
+        HRESULT GetChild([in] Windows.UI.Xaml.DependencyObject *reference, [in] INT32 child_index, [out, retval] Windows.UI.Xaml.DependencyObject **result);
+        HRESULT GetChildrenCount([in] Windows.UI.Xaml.DependencyObject *reference, [out, retval] INT32 *result);
+        HRESULT GetParent([in] Windows.UI.Xaml.DependencyObject *reference, [out, retval] Windows.UI.Xaml.DependencyObject **result);
+        HRESULT DisconnectChildrenRecursive([in] Windows.UI.Xaml.UIElement *element);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.VisualTreeHelper), uuid(07bcd176-869f-44a7-8797-2103a4c3e47a)]
+    interface IVisualTreeHelperStatics2 : IInspectable
+    {
+        HRESULT GetOpenPopups([in] Windows.UI.Xaml.Window *window, [out, retval] IInspectable **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 8.0), exclusiveto(Windows.UI.Xaml.Media.VisualTreeHelper), uuid(40420d50-ca16-57da-8aac-944c8af577fd)]
+    interface IVisualTreeHelperStatics3 : IInspectable
+    {
+        HRESULT GetOpenPopupsForXamlRoot([in] Windows.UI.Xaml.XamlRoot *xaml_root, [out, retval] IInspectable **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.RenderedEventArgs), uuid(bc1228d7-0b5c-414b-848f-79526c758c94)]
+    interface IRenderedEventArgs : IInspectable
+    {
+        [propget] HRESULT FrameDuration([out, retval] Windows.Foundation.TimeSpan *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.CompositionTarget), uuid(26cfbff0-713c-4bec-8803-e101f7b14ed3)]
+    interface ICompositionTarget : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.CompositionTarget), uuid(2b1af03d-1ed2-4b59-bd00-7594ee92832b)]
+    interface ICompositionTargetStatics : IInspectable
+    {
+        [eventadd] HRESULT Rendering([in] Windows.Foundation.EventHandler<IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Rendering([in] EventRegistrationToken token);
+        [eventadd] HRESULT SurfaceContentsLost([in] Windows.Foundation.EventHandler<IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT SurfaceContentsLost([in] EventRegistrationToken token);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.CompositionTarget), uuid(bc0a7cd9-6750-4708-994c-2028e0312ac8)]
+    interface ICompositionTargetStatics3 : IInspectable
+    {
+        [eventadd] HRESULT Rendered([in] Windows.Foundation.EventHandler<Windows.UI.Xaml.Media.RenderedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Rendered([in] EventRegistrationToken token);
+    }
+
+    /* Runtime Classes */
+    [composable(Windows.UI.Xaml.Media.IBrushFactory, protected, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.IBrushStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass Brush
+    {
+        [default] interface Windows.UI.Xaml.Media.IBrush;
+        [contract(Windows.Foundation.UniversalApiContract, 7.0)] interface Windows.UI.Xaml.Media.IBrushOverrides2;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), activatable(Windows.UI.Xaml.Media.ISolidColorBrushFactory, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.ISolidColorBrushStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass SolidColorBrush
+    {
+        [default] interface Windows.UI.Xaml.Media.ISolidColorBrush;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.IGradientStopStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass GradientStop
+    {
+        [default] interface Windows.UI.Xaml.Media.IGradientStop;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass GradientStopCollection
+    {
+        [default] interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Media.GradientStop *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Media.GradientStop *>;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass DoubleCollection
+    {
+        [default] interface Windows.Foundation.Collections.IVector<DOUBLE>;
+        interface Windows.Foundation.Collections.IIterable<DOUBLE>;
+    }
+
+    [composable(Windows.UI.Xaml.Media.IGradientBrushFactory, protected, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.IGradientBrushStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass GradientBrush
+    {
+        [default] interface Windows.UI.Xaml.Media.IGradientBrush;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), activatable(Windows.UI.Xaml.Media.ILinearGradientBrushFactory, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.ILinearGradientBrushStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass LinearGradientBrush
+    {
+        [default] interface Windows.UI.Xaml.Media.ILinearGradientBrush;
+    }
+
+    [composable(Windows.UI.Xaml.Media.ITileBrushFactory, protected, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.ITileBrushStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass TileBrush
+    {
+        [default] interface Windows.UI.Xaml.Media.ITileBrush;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.IImageBrushStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass ImageBrush
+    {
+        [default] interface Windows.UI.Xaml.Media.IImageBrush;
+    }
+
+    [composable(Windows.UI.Xaml.Media.IXamlCompositionBrushBaseFactory, protected, Windows.Foundation.UniversalApiContract, 4.0), contract(Windows.Foundation.UniversalApiContract, 4.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.IXamlCompositionBrushBaseStatics, Windows.Foundation.UniversalApiContract, 4.0), threading(both)]
+    runtimeclass XamlCompositionBrushBase
+    {
+        [default] interface Windows.UI.Xaml.Media.IXamlCompositionBrushBase;
+        interface Windows.UI.Xaml.Media.IXamlCompositionBrushBaseOverrides;
+        interface Windows.UI.Xaml.Media.IXamlCompositionBrushBaseProtected;
+    }
+
+    [composable(Windows.UI.Xaml.Media.IAcrylicBrushFactory, public, Windows.Foundation.UniversalApiContract, 5.0), contract(Windows.Foundation.UniversalApiContract, 5.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.IAcrylicBrushStatics, Windows.Foundation.UniversalApiContract, 5.0), static(Windows.UI.Xaml.Media.IAcrylicBrushStatics2, Windows.Foundation.UniversalApiContract, 8.0), threading(both)]
+    runtimeclass AcrylicBrush
+    {
+        [default] interface Windows.UI.Xaml.Media.IAcrylicBrush;
+        [contract(Windows.Foundation.UniversalApiContract, 8.0)] interface Windows.UI.Xaml.Media.IAcrylicBrush2;
+    }
+
+    [composable(Windows.UI.Xaml.Media.IImageSourceFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass ImageSource
+    {
+        [default] interface Windows.UI.Xaml.Media.IImageSource;
+    }
+
+    [composable(Windows.UI.Xaml.Media.IFontFamilyFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.IFontFamilyStatics2, Windows.Foundation.UniversalApiContract, 3.0), threading(both)]
+    runtimeclass FontFamily
+    {
+        [default] interface Windows.UI.Xaml.Media.IFontFamily;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass CacheMode
+    {
+        [default] interface Windows.UI.Xaml.Media.ICacheMode;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass Projection
+    {
+        [default] interface Windows.UI.Xaml.Media.IProjection;
+    }
+
+    [composable(Windows.UI.Xaml.Media.IShadowFactory, public, Windows.Foundation.UniversalApiContract, 8.0), contract(Windows.Foundation.UniversalApiContract, 8.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass Shadow
+    {
+        [default] interface Windows.UI.Xaml.Media.IShadow;
+    }
+
+    [composable(Windows.UI.Xaml.Media.IThemeShadowFactory, public, Windows.Foundation.UniversalApiContract, 8.0), contract(Windows.Foundation.UniversalApiContract, 8.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass ThemeShadow
+    {
+        [default] interface Windows.UI.Xaml.Media.IThemeShadow;
+    }
+
+    [composable(Windows.UI.Xaml.Media.IXamlLightFactory, public, Windows.Foundation.UniversalApiContract, 4.0), contract(Windows.Foundation.UniversalApiContract, 4.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.IXamlLightStatics, Windows.Foundation.UniversalApiContract, 4.0), threading(both)]
+    runtimeclass XamlLight
+    {
+        [default] interface Windows.UI.Xaml.Media.IXamlLight;
+        interface Windows.UI.Xaml.Media.IXamlLightOverrides;
+        interface Windows.UI.Xaml.Media.IXamlLightProtected;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), marshaling_behavior(agile)]
+    runtimeclass LoadedImageSourceLoadCompletedEventArgs
+    {
+        [default] interface Windows.UI.Xaml.Media.ILoadedImageSourceLoadCompletedEventArgs;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.ILoadedImageSurfaceStatics, Windows.Foundation.UniversalApiContract, 4.0), threading(both)]
+    runtimeclass LoadedImageSurface
+    {
+        [default] interface Windows.UI.Xaml.Media.ILoadedImageSurface;
+        interface Windows.Foundation.IClosable;
+        interface Windows.UI.Composition.ICompositionSurface;
+    }
+
+    [composable(Windows.UI.Xaml.Media.IGeneralTransformFactory, protected, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass GeneralTransform
+    {
+        [default] interface Windows.UI.Xaml.Media.IGeneralTransform;
+        interface Windows.UI.Xaml.Media.IGeneralTransformOverrides;
+    }
+
+    [composable(Windows.UI.Xaml.Media.ITransformFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass Transform
+    {
+        [default] interface Windows.UI.Xaml.Media.ITransform;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.ICompositeTransformStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass CompositeTransform
+    {
+        [default] interface Windows.UI.Xaml.Media.ICompositeTransform;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.ITranslateTransformStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass TranslateTransform
+    {
+        [default] interface Windows.UI.Xaml.Media.ITranslateTransform;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.IScaleTransformStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass ScaleTransform
+    {
+        [default] interface Windows.UI.Xaml.Media.IScaleTransform;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.IRotateTransformStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass RotateTransform
+    {
+        [default] interface Windows.UI.Xaml.Media.IRotateTransform;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.IMatrixTransformStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass MatrixTransform
+    {
+        [default] interface Windows.UI.Xaml.Media.IMatrixTransform;
+    }
+
+    [composable(Windows.UI.Xaml.Media.IGeometryFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.IGeometryStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass Geometry
+    {
+        [default] interface Windows.UI.Xaml.Media.IGeometry;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.IRectangleGeometryStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass RectangleGeometry
+    {
+        [default] interface Windows.UI.Xaml.Media.IRectangleGeometry;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass PathFigure
+    {
+        [default] interface Windows.UI.Xaml.Media.IPathFigure;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass PathFigureCollection
+    {
+        [default] interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Media.PathFigure *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Media.PathFigure *>;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.IPathGeometryStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass PathGeometry
+    {
+        [default] interface Windows.UI.Xaml.Media.IPathGeometry;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass EllipseGeometry
+    {
+        [default] interface Windows.UI.Xaml.Media.IEllipseGeometry;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass LineGeometry
+    {
+        [default] interface Windows.UI.Xaml.Media.ILineGeometry;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass GeometryGroup
+    {
+        [default] interface Windows.UI.Xaml.Media.IGeometryGroup;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.IVisualTreeHelperStatics, Windows.Foundation.UniversalApiContract, 1.0), static(Windows.UI.Xaml.Media.IVisualTreeHelperStatics2, Windows.Foundation.UniversalApiContract, 1.0), static(Windows.UI.Xaml.Media.IVisualTreeHelperStatics3, Windows.Foundation.UniversalApiContract, 8.0), threading(both)]
+    runtimeclass VisualTreeHelper
+    {
+        [default] interface Windows.UI.Xaml.Media.IVisualTreeHelper;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass RenderedEventArgs
+    {
+        [default] interface Windows.UI.Xaml.Media.IRenderedEventArgs;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.ICompositionTargetStatics, Windows.Foundation.UniversalApiContract, 1.0), static(Windows.UI.Xaml.Media.ICompositionTargetStatics3, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass CompositionTarget
+    {
+        [default] interface Windows.UI.Xaml.Media.ICompositionTarget;
+    }
+}

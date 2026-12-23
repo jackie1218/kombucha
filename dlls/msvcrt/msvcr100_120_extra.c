@@ -1220,11 +1220,22 @@ _TaskCollectionStatus __stdcall _TaskCollection__RunAndWait(_TaskCollection *thi
 typedef struct
 {
     const vtable_ptr *vtable;
+    volatile LONG ref_count;
     _TaskCollection base;
 } _AsyncTaskCollection;
 
 extern const vtable_ptr _AsyncTaskCollection_vtable;
 DEFINE_RTTI_DATA(_AsyncTaskCollection, 0, ".?AV_AsyncTaskCollection@details@Concurrency@@")
+
+DEFINE_THISCALL_WRAPPER(_AsyncTaskCollection_vector_dtor, 8)
+_AsyncTaskCollection* __thiscall _AsyncTaskCollection_vector_dtor(
+        _AsyncTaskCollection *this, unsigned int flags)
+{
+    TRACE("(%p %x)\n", this, flags);
+    if (flags & 1)
+        operator_delete(this);
+    return this;
+}
 
 DEFINE_THISCALL_WRAPPER(_AsyncTaskCollection__Destroy, 4)
 void __thiscall _AsyncTaskCollection__Destroy(_AsyncTaskCollection *this)
@@ -1232,7 +1243,6 @@ void __thiscall _AsyncTaskCollection__Destroy(_AsyncTaskCollection *this)
     TRACE("(%p)\n", this);
     if (!this)
         return;
-    _TaskCollection_dtor(&this->base);
     operator_delete(this);
 }
 
@@ -1244,6 +1254,7 @@ _AsyncTaskCollection* __cdecl _AsyncTaskCollection__NewCollection(void *token)
 
     col = operator_new(sizeof(*col));
     col->vtable = &_AsyncTaskCollection_vtable;
+    col->ref_count = 1;
     _TaskCollection_ctor_token(&col->base, token);
     return col;
 }
@@ -1292,6 +1303,7 @@ __ASM_BLOCK_BEGIN(msvcr100_120_extra_vtables)
             VTABLE_ADD_FUNC(_CancellationTokenRegistration_vector_dtor)
             VTABLE_ADD_FUNC(_CancellationTokenRegistration__Invoke));
     __ASM_VTABLE(_AsyncTaskCollection,
+            VTABLE_ADD_FUNC(_AsyncTaskCollection_vector_dtor)
             VTABLE_ADD_FUNC(_AsyncTaskCollection__Destroy));
 __ASM_BLOCK_END
 

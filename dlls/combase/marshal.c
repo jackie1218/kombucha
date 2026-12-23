@@ -1415,6 +1415,27 @@ static const IClientSecurityVtbl ProxyCliSec_Vtbl =
     ProxyCliSec_CopyProxy
 };
 
+BOOL proxy_manager_get_server_pid(IUnknown *unk, DWORD *pid)
+{
+    IClientSecurity *clisec = NULL;
+    BOOL ret = FALSE;
+
+    if (!unk || !pid) return FALSE;
+    *pid = 0;
+
+    if (SUCCEEDED(IUnknown_QueryInterface(unk, &IID_IClientSecurity, (void **)&clisec)) && clisec)
+    {
+        if (clisec->lpVtbl == &ProxyCliSec_Vtbl)
+        {
+            struct proxy_manager *pm = impl_from_IClientSecurity(clisec);
+            *pid = pm->oxid_info.dwPid ? pm->oxid_info.dwPid : (DWORD)(pm->oxid >> 32);
+            ret = (*pid != 0);
+        }
+        IClientSecurity_Release(clisec);
+    }
+    return ret;
+}
+
 static HRESULT ifproxy_get_public_ref(struct ifproxy * This)
 {
     HRESULT hr = S_OK;

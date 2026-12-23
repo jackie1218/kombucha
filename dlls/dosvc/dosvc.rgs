@@ -1,0 +1,21 @@
+HKCR
+{
+    NoRemove AppID
+    {
+        '{379001DE-7108-4A45-8A74-6CD0A9FBEF2C}' = s 'Delivery Optimization'
+        {
+            val LocalService = s 'DoSvc'
+        }
+        DoSvc
+        {
+            val AppID = s '{379001DE-7108-4A45-8A74-6CD0A9FBEF2C}'
+        }
+    }
+    NoRemove CLSID
+    {
+        '{5B99FA76-721C-423C-ADAC-56D03C8A8007}' = s 'Delivery Optimization Class'
+        {
+            val AppID = s '{379001DE-7108-4A45-8A74-6CD0A9FBEF2C}'
+        }
+    }
+}

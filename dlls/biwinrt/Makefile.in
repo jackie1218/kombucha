@@ -1,5 +1,9 @@
 MODULE    = biwinrt.dll
 IMPORTLIB = biwinrt
+IMPORTS   = combase ole32
 
 SOURCES = \
-	main.c
+	background.c \
+	classes.idl \
+	main.c \
+	mapview.c

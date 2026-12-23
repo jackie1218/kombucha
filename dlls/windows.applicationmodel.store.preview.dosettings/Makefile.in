@@ -1,0 +1,6 @@
+MODULE  = windows.applicationmodel.store.preview.dosettings.dll
+IMPORTS = combase ole32 advapi32
+
+SOURCES = \
+	classes.idl \
+	main.c

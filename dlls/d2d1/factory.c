@@ -46,6 +46,15 @@ static inline struct d2d_factory *impl_from_ID2D1Multithread(ID2D1Multithread *i
     return CONTAINING_RECORD(iface, struct d2d_factory, ID2D1Multithread_iface);
 }
 
+static inline struct d2d_factory *impl_from_ID2D1FactoryInternal(IUnknown *iface)
+{
+    return CONTAINING_RECORD(iface, struct d2d_factory, ID2D1FactoryInternal_iface);
+}
+
+/* Undocumented private ID2D1Factory interface queried by WinAppSDK dwmcorei.dll */
+static const GUID IID_ID2D1FactoryInternal =
+        {0x6f72c0a2, 0x6db7, 0x46e9, {0x9b, 0x62, 0xb5, 0x8a, 0x23, 0xf4, 0x92, 0x8b}};
+
 static BOOL WINAPI d2d_factory_builtins_initonce(INIT_ONCE *once, void *param, void **context)
 {
     d2d_effects_init_builtins(param);
@@ -121,6 +130,12 @@ static HRESULT STDMETHODCALLTYPE d2d_factory_QueryInterface(ID2D1Factory7 *iface
     {
         ID2D1Factory7_AddRef(iface);
         *out = &factory->ID2D1Multithread_iface;
+        return S_OK;
+    }
+    else if (IsEqualGUID(iid, &IID_ID2D1FactoryInternal))
+    {
+        ID2D1Factory7_AddRef(iface);
+        *out = &factory->ID2D1FactoryInternal_iface;
         return S_OK;
     }
 
@@ -1348,6 +1363,218 @@ static const struct ID2D1MultithreadVtbl d2d_factory_multithread_noop_vtbl =
     d2d_factory_st_Leave,
 };
 
+static HRESULT STDMETHODCALLTYPE d2d_factory_internal_QueryInterface(IUnknown *iface, REFIID iid, void **out)
+{
+    struct d2d_factory *factory = impl_from_ID2D1FactoryInternal(iface);
+    return ID2D1Factory7_QueryInterface(&factory->ID2D1Factory7_iface, iid, out);
+}
+
+static ULONG STDMETHODCALLTYPE d2d_factory_internal_AddRef(IUnknown *iface)
+{
+    struct d2d_factory *factory = impl_from_ID2D1FactoryInternal(iface);
+    return ID2D1Factory7_AddRef(&factory->ID2D1Factory7_iface);
+}
+
+static ULONG STDMETHODCALLTYPE d2d_factory_internal_Release(IUnknown *iface)
+{
+    struct d2d_factory *factory = impl_from_ID2D1FactoryInternal(iface);
+    return ID2D1Factory7_Release(&factory->ID2D1Factory7_iface);
+}
+
+#define DEFINE_FACTORY_INTERNAL_STUB(n) \
+static HRESULT STDMETHODCALLTYPE d2d_factory_internal_slot##n(IUnknown *iface, void *a1, void *a2, void *a3, void *a4, void *a5, void *a6) \
+{ \
+    FIXME("iface %p, slot %u (%p, %p, %p, %p, %p, %p) stub!\n", iface, n, a1, a2, a3, a4, a5, a6); \
+    return S_OK; \
+}
+
+DEFINE_FACTORY_INTERNAL_STUB(3)
+
+static HRESULT STDMETHODCALLTYPE d2d_factory_internal_slot4(IUnknown *iface,
+        D2D1_COMBINE_MODE combine_mode, ID2D1Geometry *geom1, const D2D1_MATRIX_3X2_F *transform1,
+        ID2D1Geometry *geom2, const D2D1_MATRIX_3X2_F *transform2, float tolerance,
+        ID2D1Geometry **out)
+{
+    struct d2d_factory *factory = impl_from_ID2D1FactoryInternal(iface);
+    ID2D1PathGeometry1 *path = NULL;
+    ID2D1GeometrySink *sink = NULL;
+    ID2D1TransformedGeometry *tgeom1 = NULL;
+    ID2D1Geometry *src1 = geom1;
+    HRESULT hr;
+
+    TRACE("CreateCombinedGeometry: mode=%u, geom1=%p, t1=%p, geom2=%p, t2=%p, tol=%.4f, out=%p.\n",
+            combine_mode, geom1, transform1, geom2, transform2, tolerance, out);
+
+    if (!geom1 || !geom2 || !out)
+        return E_INVALIDARG;
+    *out = NULL;
+
+    if (transform1)
+    {
+        if (FAILED(hr = ID2D1Factory7_CreateTransformedGeometry(&factory->ID2D1Factory7_iface,
+                geom1, transform1, &tgeom1)))
+            return hr;
+        src1 = (ID2D1Geometry *)tgeom1;
+    }
+
+    hr = ID2D1Factory7_CreatePathGeometry(&factory->ID2D1Factory7_iface, &path);
+    if (SUCCEEDED(hr))
+        hr = ID2D1PathGeometry1_Open(path, &sink);
+    if (SUCCEEDED(hr))
+        hr = ID2D1Geometry_CombineWithGeometry(src1, geom2, combine_mode, transform2,
+                tolerance, (ID2D1SimplifiedGeometrySink *)sink);
+    if (SUCCEEDED(hr))
+        hr = ID2D1GeometrySink_Close(sink);
+
+    if (sink) ID2D1GeometrySink_Release(sink);
+    if (tgeom1) ID2D1TransformedGeometry_Release(tgeom1);
+
+    if (SUCCEEDED(hr))
+        *out = (ID2D1Geometry *)path;
+    else if (path)
+        ID2D1PathGeometry1_Release(path);
+
+    return hr;
+}
+
+static BYTE d2d_float_to_u8(float v)
+{
+    int iv;
+    if (v <= 0.0f) return 0;
+    if (v >= 1.0f) return 255;
+    iv = (int)(v * 255.0f + 0.5f);
+    if (iv < 0) iv = 0;
+    if (iv > 255) iv = 255;
+    return (BYTE)iv;
+}
+
+static HRESULT STDMETHODCALLTYPE d2d_factory_internal_slot5(IUnknown *iface,
+        const D2D1_GRADIENT_STOP *stops, UINT32 stop_count, UINT32 color_interp, UINT32 gamma,
+        UINT32 extend_mode, UINT32 premul, void *a7, UINT32 a8, DXGI_FORMAT fmt,
+        BYTE *dst_buf, UINT32 dst_count)
+{
+    UINT32 count, i, s;
+
+    TRACE("slot5 stops=%p count=%u interp=%u gamma=%u extend=%u premul=%u fmt=%u dst=%p n=%u.\n",
+            stops, stop_count, color_interp, gamma, extend_mode, premul, fmt, dst_buf, dst_count);
+
+    if (!stops || !stop_count || !dst_buf)
+        return E_INVALIDARG;
+
+    count = (dst_count >= 2 && dst_count <= 4096) ? dst_count : 2048;
+
+    for (i = 0; i < count; ++i)
+    {
+        float t = (count > 1) ? ((float)i / (float)(count - 1)) : 0.0f;
+        D2D1_COLOR_F c;
+
+        if (stop_count == 1 || t <= stops[0].position)
+        {
+            c = stops[0].color;
+        }
+        else if (t >= stops[stop_count - 1].position)
+        {
+            c = stops[stop_count - 1].color;
+        }
+        else
+        {
+            c = stops[stop_count - 1].color;
+            for (s = 0; s + 1 < stop_count; ++s)
+            {
+                if (t >= stops[s].position && t <= stops[s + 1].position)
+                {
+                    float span = stops[s + 1].position - stops[s].position;
+                    float f = (span > 1e-6f) ? ((t - stops[s].position) / span) : 0.0f;
+                    c.r = stops[s].color.r + (stops[s + 1].color.r - stops[s].color.r) * f;
+                    c.g = stops[s].color.g + (stops[s + 1].color.g - stops[s].color.g) * f;
+                    c.b = stops[s].color.b + (stops[s + 1].color.b - stops[s].color.b) * f;
+                    c.a = stops[s].color.a + (stops[s + 1].color.a - stops[s].color.a) * f;
+                    break;
+                }
+            }
+        }
+
+        if (premul)
+        {
+            c.r *= c.a;
+            c.g *= c.a;
+            c.b *= c.a;
+        }
+
+        if (fmt == DXGI_FORMAT_R8G8B8A8_UNORM || fmt == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB)
+        {
+            dst_buf[i * 4 + 0] = d2d_float_to_u8(c.r);
+            dst_buf[i * 4 + 1] = d2d_float_to_u8(c.g);
+            dst_buf[i * 4 + 2] = d2d_float_to_u8(c.b);
+            dst_buf[i * 4 + 3] = d2d_float_to_u8(c.a);
+        }
+        else
+        {
+            dst_buf[i * 4 + 0] = d2d_float_to_u8(c.b);
+            dst_buf[i * 4 + 1] = d2d_float_to_u8(c.g);
+            dst_buf[i * 4 + 2] = d2d_float_to_u8(c.r);
+            dst_buf[i * 4 + 3] = d2d_float_to_u8(c.a);
+        }
+    }
+
+    return S_OK;
+}
+DEFINE_FACTORY_INTERNAL_STUB(6)
+DEFINE_FACTORY_INTERNAL_STUB(7)
+DEFINE_FACTORY_INTERNAL_STUB(8)
+DEFINE_FACTORY_INTERNAL_STUB(9)
+DEFINE_FACTORY_INTERNAL_STUB(10)
+DEFINE_FACTORY_INTERNAL_STUB(11)
+DEFINE_FACTORY_INTERNAL_STUB(12)
+DEFINE_FACTORY_INTERNAL_STUB(13)
+DEFINE_FACTORY_INTERNAL_STUB(14)
+
+static HRESULT STDMETHODCALLTYPE d2d_factory_internal_slot15(IUnknown *iface, void *a1, void *a2, void *a3, void *a4, void *a5, void *a6)
+{
+    struct d2d_factory *factory = impl_from_ID2D1FactoryInternal(iface);
+    IDXGIDevice *dxgi_device = a2;
+    void **out = a3;
+
+    TRACE("iface %p, flags %p, dxgi_device %p, out %p.\n", iface, a1, dxgi_device, out);
+
+    if (!dxgi_device || !out)
+        return E_INVALIDARG;
+
+    return d2d_factory_create_device((ID2D1Factory1 *)&factory->ID2D1Factory7_iface,
+            dxgi_device, true, &IID_ID2D1Device6, out);
+}
+
+DEFINE_FACTORY_INTERNAL_STUB(16)
+DEFINE_FACTORY_INTERNAL_STUB(17)
+DEFINE_FACTORY_INTERNAL_STUB(18)
+DEFINE_FACTORY_INTERNAL_STUB(19)
+DEFINE_FACTORY_INTERNAL_STUB(20)
+DEFINE_FACTORY_INTERNAL_STUB(21)
+DEFINE_FACTORY_INTERNAL_STUB(22)
+DEFINE_FACTORY_INTERNAL_STUB(23)
+
+static const struct
+{
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(IUnknown *iface, REFIID iid, void **out);
+    ULONG (STDMETHODCALLTYPE *AddRef)(IUnknown *iface);
+    ULONG (STDMETHODCALLTYPE *Release)(IUnknown *iface);
+    HRESULT (STDMETHODCALLTYPE *slots[21])(IUnknown *iface, void *a1, void *a2, void *a3, void *a4, void *a5, void *a6);
+} d2d_factory_internal_vtbl =
+{
+    d2d_factory_internal_QueryInterface,
+    d2d_factory_internal_AddRef,
+    d2d_factory_internal_Release,
+    {
+        d2d_factory_internal_slot3,  (void *)d2d_factory_internal_slot4,  (void *)d2d_factory_internal_slot5,
+        d2d_factory_internal_slot6,  d2d_factory_internal_slot7,  d2d_factory_internal_slot8,
+        d2d_factory_internal_slot9,  d2d_factory_internal_slot10, d2d_factory_internal_slot11,
+        d2d_factory_internal_slot12, d2d_factory_internal_slot13, d2d_factory_internal_slot14,
+        d2d_factory_internal_slot15, d2d_factory_internal_slot16, d2d_factory_internal_slot17,
+        d2d_factory_internal_slot18, d2d_factory_internal_slot19, d2d_factory_internal_slot20,
+        d2d_factory_internal_slot21, d2d_factory_internal_slot22, d2d_factory_internal_slot23,
+    },
+};
+
 static void d2d_factory_init(struct d2d_factory *factory, D2D1_FACTORY_TYPE factory_type,
         const D2D1_FACTORY_OPTIONS *factory_options)
 {
@@ -1357,6 +1584,7 @@ static void d2d_factory_init(struct d2d_factory *factory, D2D1_FACTORY_TYPE fact
     factory->ID2D1Factory7_iface.lpVtbl = &d2d_factory_vtbl;
     factory->ID2D1Multithread_iface.lpVtbl = factory_type == D2D1_FACTORY_TYPE_SINGLE_THREADED ?
             &d2d_factory_multithread_noop_vtbl : &d2d_factory_multithread_vtbl;
+    factory->ID2D1FactoryInternal_iface.lpVtbl = (const IUnknownVtbl *)&d2d_factory_internal_vtbl;
     factory->factory_type = factory_type;
     factory->refcount = 1;
     d2d_factory_reload_sysmetrics(factory);

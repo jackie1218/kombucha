@@ -1,0 +1,219 @@
+/*
+ * Copyright 2026 Kombucha contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.ui.composition.idl";
+import "windows.ui.xaml.idl";
+import "windows.ui.xaml.controls.idl";
+
+namespace Windows.UI.Xaml.Hosting {
+    typedef enum XamlSourceFocusNavigationReason XamlSourceFocusNavigationReason;
+
+    interface IDesktopWindowXamlSource;
+    interface IDesktopWindowXamlSourceFactory;
+    interface IDesktopWindowXamlSourceGotFocusEventArgs;
+    interface IDesktopWindowXamlSourceTakeFocusRequestedEventArgs;
+    interface IElementCompositionPreview;
+    interface IElementCompositionPreviewStatics;
+    interface IElementCompositionPreviewStatics2;
+    interface IElementCompositionPreviewStatics3;
+    interface IWindowsXamlManager;
+    interface IWindowsXamlManagerStatics;
+    interface IXamlSourceFocusNavigationRequest;
+    interface IXamlSourceFocusNavigationRequestFactory;
+    interface IXamlSourceFocusNavigationResult;
+    interface IXamlSourceFocusNavigationResultFactory;
+
+    runtimeclass DesktopWindowXamlSource;
+    runtimeclass DesktopWindowXamlSourceGotFocusEventArgs;
+    runtimeclass DesktopWindowXamlSourceTakeFocusRequestedEventArgs;
+    runtimeclass ElementCompositionPreview;
+    runtimeclass WindowsXamlManager;
+    runtimeclass XamlSourceFocusNavigationRequest;
+    runtimeclass XamlSourceFocusNavigationResult;
+
+    declare {
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.Hosting.DesktopWindowXamlSource *, Windows.UI.Xaml.Hosting.DesktopWindowXamlSourceGotFocusEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.Hosting.DesktopWindowXamlSource *, Windows.UI.Xaml.Hosting.DesktopWindowXamlSourceTakeFocusRequestedEventArgs *>;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0)]
+    enum XamlSourceFocusNavigationReason
+    {
+        Programmatic = 0,
+        Restore      = 1,
+        First        = 3,
+        Last         = 4,
+        Left         = 7,
+        Up           = 8,
+        Right        = 9,
+        Down         = 10,
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 2.0), exclusiveto(Windows.UI.Xaml.Hosting.ElementCompositionPreview), uuid(b6f1a676-cfe6-46ac-acf6-c4687bb65e60)]
+    interface IElementCompositionPreview : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 2.0), exclusiveto(Windows.UI.Xaml.Hosting.ElementCompositionPreview), uuid(08c92b38-ec99-4c55-bc85-a1c180b27646)]
+    interface IElementCompositionPreviewStatics : IInspectable
+    {
+        HRESULT GetElementVisual([in] Windows.UI.Xaml.UIElement *element, [out, retval] Windows.UI.Composition.Visual **result);
+        HRESULT GetElementChildVisual([in] Windows.UI.Xaml.UIElement *element, [out, retval] Windows.UI.Composition.Visual **result);
+        HRESULT SetElementChildVisual([in] Windows.UI.Xaml.UIElement *element, [in] Windows.UI.Composition.Visual *visual);
+        HRESULT GetScrollViewerManipulationPropertySet([in] Windows.UI.Xaml.Controls.ScrollViewer *scroll_viewer, [out, retval] Windows.UI.Composition.CompositionPropertySet **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.Hosting.ElementCompositionPreview), uuid(24148fbb-23d6-4f37-ba0c-0733e799722d)]
+    interface IElementCompositionPreviewStatics2 : IInspectable
+    {
+        HRESULT SetImplicitShowAnimation([in] Windows.UI.Xaml.UIElement *element, [in] Windows.UI.Composition.ICompositionAnimationBase *animation);
+        HRESULT SetImplicitHideAnimation([in] Windows.UI.Xaml.UIElement *element, [in] Windows.UI.Composition.ICompositionAnimationBase *animation);
+        HRESULT SetIsTranslationEnabled([in] Windows.UI.Xaml.UIElement *element, [in] boolean value);
+        HRESULT GetPointerPositionPropertySet([in] Windows.UI.Xaml.UIElement *target_element, [out, retval] Windows.UI.Composition.CompositionPropertySet **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 8.0), exclusiveto(Windows.UI.Xaml.Hosting.ElementCompositionPreview), uuid(843bc4c3-c105-59fe-a3d1-373c1d3e6fbc)]
+    interface IElementCompositionPreviewStatics3 : IInspectable
+    {
+        HRESULT SetAppWindowContent([in] IInspectable *app_window, [in] Windows.UI.Xaml.UIElement *xaml_content);
+        HRESULT GetAppWindowContent([in] IInspectable *app_window, [out, retval] Windows.UI.Xaml.UIElement **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Hosting.XamlSourceFocusNavigationRequest), uuid(fbbbc620-a4c6-5498-b564-5867731d07ad)]
+    interface IXamlSourceFocusNavigationRequest : IInspectable
+    {
+        [propget] HRESULT Reason([out, retval] Windows.UI.Xaml.Hosting.XamlSourceFocusNavigationReason *value);
+        [propget] HRESULT HintRect([out, retval] Windows.Foundation.Rect *value);
+        [propget] HRESULT CorrelationId([out, retval] GUID *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Hosting.XamlSourceFocusNavigationRequest), uuid(e746ab8f-b4ef-5316-8104-f4289f544095)]
+    interface IXamlSourceFocusNavigationRequestFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] Windows.UI.Xaml.Hosting.XamlSourceFocusNavigationReason reason, [out, retval] Windows.UI.Xaml.Hosting.XamlSourceFocusNavigationRequest **value);
+        HRESULT CreateInstanceWithHintRect([in] Windows.UI.Xaml.Hosting.XamlSourceFocusNavigationReason reason, [in] Windows.Foundation.Rect hint_rect, [out, retval] Windows.UI.Xaml.Hosting.XamlSourceFocusNavigationRequest **value);
+        HRESULT CreateInstanceWithHintRectAndCorrelationId([in] Windows.UI.Xaml.Hosting.XamlSourceFocusNavigationReason reason, [in] Windows.Foundation.Rect hint_rect, [in] GUID correlation_id, [out, retval] Windows.UI.Xaml.Hosting.XamlSourceFocusNavigationRequest **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Hosting.XamlSourceFocusNavigationResult), uuid(88d55a5f-9603-5d8f-9cc7-d1c4070d9801)]
+    interface IXamlSourceFocusNavigationResult : IInspectable
+    {
+        [propget] HRESULT WasFocusMoved([out, retval] boolean *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Hosting.XamlSourceFocusNavigationResult), uuid(43bbadbf-f9e1-5527-b8c5-09339ff2ca76)]
+    interface IXamlSourceFocusNavigationResultFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] boolean focus_moved, [out, retval] Windows.UI.Xaml.Hosting.XamlSourceFocusNavigationResult **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Hosting.DesktopWindowXamlSourceGotFocusEventArgs), uuid(39be4849-d9cc-5b70-8f05-1ad9a4aaa342)]
+    interface IDesktopWindowXamlSourceGotFocusEventArgs : IInspectable
+    {
+        [propget] HRESULT Request([out, retval] Windows.UI.Xaml.Hosting.XamlSourceFocusNavigationRequest **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Hosting.DesktopWindowXamlSourceTakeFocusRequestedEventArgs), uuid(fe61e4b9-a7af-52b3-bdb9-c3305c0b8df2)]
+    interface IDesktopWindowXamlSourceTakeFocusRequestedEventArgs : IInspectable
+    {
+        [propget] HRESULT Request([out, retval] Windows.UI.Xaml.Hosting.XamlSourceFocusNavigationRequest **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Hosting.DesktopWindowXamlSource), uuid(d585bfe1-00ff-51be-ba1d-a1329956ea0a)]
+    interface IDesktopWindowXamlSource : IInspectable
+    {
+        [propget] HRESULT Content([out, retval] Windows.UI.Xaml.UIElement **value);
+        [propput] HRESULT Content([in] Windows.UI.Xaml.UIElement *value);
+        [propget] HRESULT HasFocus([out, retval] boolean *value);
+        [eventadd] HRESULT TakeFocusRequested([in] Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.Hosting.DesktopWindowXamlSource *, Windows.UI.Xaml.Hosting.DesktopWindowXamlSourceTakeFocusRequestedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT TakeFocusRequested([in] EventRegistrationToken token);
+        [eventadd] HRESULT GotFocus([in] Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.Hosting.DesktopWindowXamlSource *, Windows.UI.Xaml.Hosting.DesktopWindowXamlSourceGotFocusEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT GotFocus([in] EventRegistrationToken token);
+        HRESULT NavigateFocus([in] Windows.UI.Xaml.Hosting.XamlSourceFocusNavigationRequest *request, [out, retval] Windows.UI.Xaml.Hosting.XamlSourceFocusNavigationResult **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Hosting.DesktopWindowXamlSource), uuid(5cd61dc0-2561-56e1-8e75-6e44173805e3)]
+    interface IDesktopWindowXamlSourceFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Hosting.DesktopWindowXamlSource **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Hosting.WindowsXamlManager), uuid(56096c31-1aa0-5288-8818-6e74a2dcaff5)]
+    interface IWindowsXamlManager : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Hosting.WindowsXamlManager), uuid(28258a12-7d82-505b-b210-712b04a58882)]
+    interface IWindowsXamlManagerStatics : IInspectable
+    {
+        HRESULT InitializeForCurrentThread([out, retval] Windows.UI.Xaml.Hosting.WindowsXamlManager **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 2.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Hosting.IElementCompositionPreviewStatics, Windows.Foundation.UniversalApiContract, 2.0), static(Windows.UI.Xaml.Hosting.IElementCompositionPreviewStatics2, Windows.Foundation.UniversalApiContract, 3.0), static(Windows.UI.Xaml.Hosting.IElementCompositionPreviewStatics3, Windows.Foundation.UniversalApiContract, 8.0), threading(both)]
+    runtimeclass ElementCompositionPreview
+    {
+        [default] interface Windows.UI.Xaml.Hosting.IElementCompositionPreview;
+    }
+
+    [activatable(Windows.UI.Xaml.Hosting.IXamlSourceFocusNavigationRequestFactory, Windows.Foundation.UniversalApiContract, 7.0), contract(Windows.Foundation.UniversalApiContract, 7.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass XamlSourceFocusNavigationRequest
+    {
+        [default] interface Windows.UI.Xaml.Hosting.IXamlSourceFocusNavigationRequest;
+    }
+
+    [activatable(Windows.UI.Xaml.Hosting.IXamlSourceFocusNavigationResultFactory, Windows.Foundation.UniversalApiContract, 7.0), contract(Windows.Foundation.UniversalApiContract, 7.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass XamlSourceFocusNavigationResult
+    {
+        [default] interface Windows.UI.Xaml.Hosting.IXamlSourceFocusNavigationResult;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), marshaling_behavior(agile)]
+    runtimeclass DesktopWindowXamlSourceGotFocusEventArgs
+    {
+        [default] interface Windows.UI.Xaml.Hosting.IDesktopWindowXamlSourceGotFocusEventArgs;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), marshaling_behavior(agile)]
+    runtimeclass DesktopWindowXamlSourceTakeFocusRequestedEventArgs
+    {
+        [default] interface Windows.UI.Xaml.Hosting.IDesktopWindowXamlSourceTakeFocusRequestedEventArgs;
+    }
+
+    [composable(Windows.UI.Xaml.Hosting.IDesktopWindowXamlSourceFactory, public, Windows.Foundation.UniversalApiContract, 7.0), contract(Windows.Foundation.UniversalApiContract, 7.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass DesktopWindowXamlSource
+    {
+        [default] interface Windows.UI.Xaml.Hosting.IDesktopWindowXamlSource;
+        interface Windows.Foundation.IClosable;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Hosting.IWindowsXamlManagerStatics, Windows.Foundation.UniversalApiContract, 7.0), threading(both)]
+    runtimeclass WindowsXamlManager
+    {
+        [default] interface Windows.UI.Xaml.Hosting.IWindowsXamlManager;
+        interface Windows.Foundation.IClosable;
+    }
+}

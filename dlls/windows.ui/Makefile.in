@@ -6,6 +6,7 @@ SOURCES = \
 	classes.idl \
 	coredispatcher.c \
 	corewindow.c \
+	devices_input.c \
 	inputpane.c \
 	main.c \
 	uisettings.c \

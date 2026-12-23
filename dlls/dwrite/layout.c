@@ -4887,9 +4887,55 @@ static HRESULT WINAPI dwritetextlayout3_GetLineMetrics(IDWriteTextLayout4 *iface
 static HRESULT WINAPI dwritetextlayout4_SetFontAxisValues(IDWriteTextLayout4 *iface,
         DWRITE_FONT_AXIS_VALUE const *axis_values, UINT32 num_values, DWRITE_TEXT_RANGE range)
 {
-    FIXME("%p, %p, %u, %s.\n", iface, axis_values, num_values, debugstr_range(&range));
+    UINT32 i;
 
-    return E_NOTIMPL;
+    TRACE("%p, %p, %u, %s.\n", iface, axis_values, num_values, debugstr_range(&range));
+
+    if (!axis_values && num_values)
+        return E_INVALIDARG;
+
+    for (i = 0; i < num_values; ++i)
+    {
+        switch (axis_values[i].axisTag)
+        {
+        case DWRITE_FONT_AXIS_TAG_WEIGHT:
+        {
+            float v = axis_values[i].value;
+            if (v < 1.0f) v = 1.0f;
+            if (v > (float)DWRITE_FONT_WEIGHT_ULTRA_BLACK) v = (float)DWRITE_FONT_WEIGHT_ULTRA_BLACK;
+            dwritetextlayout_SetFontWeight(iface, (DWRITE_FONT_WEIGHT)(UINT32)v, range);
+            break;
+        }
+        case DWRITE_FONT_AXIS_TAG_WIDTH:
+        {
+            float w = axis_values[i].value;
+            DWRITE_FONT_STRETCH stretch;
+            if (w <= 56.25f) stretch = DWRITE_FONT_STRETCH_ULTRA_CONDENSED;
+            else if (w <= 68.75f) stretch = DWRITE_FONT_STRETCH_EXTRA_CONDENSED;
+            else if (w <= 81.25f) stretch = DWRITE_FONT_STRETCH_CONDENSED;
+            else if (w <= 93.75f) stretch = DWRITE_FONT_STRETCH_SEMI_CONDENSED;
+            else if (w <= 106.25f) stretch = DWRITE_FONT_STRETCH_NORMAL;
+            else if (w <= 118.75f) stretch = DWRITE_FONT_STRETCH_SEMI_EXPANDED;
+            else if (w <= 137.5f) stretch = DWRITE_FONT_STRETCH_EXPANDED;
+            else if (w <= 175.0f) stretch = DWRITE_FONT_STRETCH_EXTRA_EXPANDED;
+            else stretch = DWRITE_FONT_STRETCH_ULTRA_EXPANDED;
+            dwritetextlayout_SetFontStretch(iface, stretch, range);
+            break;
+        }
+        case DWRITE_FONT_AXIS_TAG_ITALIC:
+            if (axis_values[i].value >= 1.0f)
+                dwritetextlayout_SetFontStyle(iface, DWRITE_FONT_STYLE_ITALIC, range);
+            break;
+        case DWRITE_FONT_AXIS_TAG_SLANT:
+            if (axis_values[i].value != 0.0f)
+                dwritetextlayout_SetFontStyle(iface, DWRITE_FONT_STYLE_OBLIQUE, range);
+            break;
+        default:
+            break;
+        }
+    }
+
+    return S_OK;
 }
 
 static UINT32 WINAPI dwritetextlayout4_GetFontAxisValueCount(IDWriteTextLayout4 *iface, UINT32 pos)

@@ -3092,9 +3092,53 @@ static HRESULT WINAPI dwritefontfamily1_GetFontFaceReference(IDWriteFontFamily2 
 static HRESULT WINAPI dwritefontfamily2_GetMatchingFonts(IDWriteFontFamily2 *iface,
         DWRITE_FONT_AXIS_VALUE const *axis_values, UINT32 num_values, IDWriteFontList2 **fontlist)
 {
-    FIXME("%p, %p, %u, %p.\n", iface, axis_values, num_values, fontlist);
+    DWRITE_FONT_WEIGHT weight = DWRITE_FONT_WEIGHT_NORMAL;
+    DWRITE_FONT_STRETCH stretch = DWRITE_FONT_STRETCH_NORMAL;
+    DWRITE_FONT_STYLE style = DWRITE_FONT_STYLE_NORMAL;
+    IDWriteFontList *list = NULL;
+    HRESULT hr;
+    UINT32 i;
 
-    return E_NOTIMPL;
+    TRACE("%p, %p, %u, %p.\n", iface, axis_values, num_values, fontlist);
+
+    if (!fontlist)
+        return E_INVALIDARG;
+    *fontlist = NULL;
+    if (num_values && !axis_values)
+        return E_INVALIDARG;
+
+    for (i = 0; i < num_values; ++i)
+    {
+        switch (axis_values[i].axisTag)
+        {
+            case DWRITE_FONT_AXIS_TAG_WEIGHT:
+                weight = (DWRITE_FONT_WEIGHT)(int)axis_values[i].value;
+                break;
+            case DWRITE_FONT_AXIS_TAG_ITALIC:
+                if (axis_values[i].value > 0.0f)
+                    style = DWRITE_FONT_STYLE_ITALIC;
+                break;
+            case DWRITE_FONT_AXIS_TAG_SLANT:
+                if (axis_values[i].value != 0.0f && style == DWRITE_FONT_STYLE_NORMAL)
+                    style = DWRITE_FONT_STYLE_OBLIQUE;
+                break;
+            case DWRITE_FONT_AXIS_TAG_WIDTH:
+                if (axis_values[i].value < 100.0f)
+                    stretch = DWRITE_FONT_STRETCH_CONDENSED;
+                else if (axis_values[i].value > 100.0f)
+                    stretch = DWRITE_FONT_STRETCH_EXPANDED;
+                break;
+            default:
+                break;
+        }
+    }
+
+    if (FAILED(hr = dwritefontfamily_GetMatchingFonts(iface, weight, stretch, style, &list)))
+        return hr;
+
+    hr = IDWriteFontList_QueryInterface(list, &IID_IDWriteFontList2, (void **)fontlist);
+    IDWriteFontList_Release(list);
+    return hr;
 }
 
 static HRESULT WINAPI dwritefontfamily2_GetFontSet(IDWriteFontFamily2 *iface, IDWriteFontSet1 **fontset)
@@ -3263,14 +3307,13 @@ static ULONG WINAPI dwritefontcollection_AddRef(IDWriteFontCollection3 *iface)
 static ULONG WINAPI dwritefontcollection_Release(IDWriteFontCollection3 *iface)
 {
     struct dwrite_fontcollection *collection = impl_from_IDWriteFontCollection3(iface);
-    ULONG refcount = InterlockedDecrement(&collection->refcount);
+    ULONG refcount = factory_release_fontcollection(collection->factory, iface, &collection->refcount);
     size_t i;
 
     TRACE("%p, refcount %ld.\n", iface, refcount);
 
     if (!refcount)
     {
-        factory_detach_fontcollection(collection->factory, iface);
         for (i = 0; i < collection->count; ++i)
             release_fontfamily_data(collection->family_data[i]);
         for (i = 0; i < collection->set.count; ++i)
@@ -3315,11 +3358,20 @@ static UINT32 collection_find_family(struct dwrite_fontcollection *collection, c
 {
     size_t i;
 
+    if (!name)
+        return ~0u;
+
     for (i = 0; i < collection->count; ++i)
     {
-        IDWriteLocalizedStrings *family_name = collection->family_data[i]->familyname;
-        UINT32 j, count = IDWriteLocalizedStrings_GetCount(family_name);
+        IDWriteLocalizedStrings *family_name;
+        UINT32 j, count;
         HRESULT hr;
+
+        if (!collection->family_data[i] || !collection->family_data[i]->familyname)
+            continue;
+
+        family_name = collection->family_data[i]->familyname;
+        count = IDWriteLocalizedStrings_GetCount(family_name);
 
         for (j = 0; j < count; j++)
         {
@@ -4592,6 +4644,43 @@ static BOOL fontcollection_add_replacement(struct dwrite_fontcollection *collect
     return TRUE;
 }
 
+static void fontcollection_add_default_ui_replacements(struct dwrite_fontcollection *collection)
+{
+    static const WCHAR * const fallbacks[] =
+    {
+        L"Liberation Sans",
+        L"DejaVu Sans",
+        L"Noto Sans",
+        L"Arial",
+        L"Tahoma",
+    };
+    static const WCHAR * const targets[] =
+    {
+        L"Segoe UI",
+        L"Segoe UI Variable",
+    };
+    unsigned int i, j;
+
+    for (i = 0; i < ARRAY_SIZE(targets); ++i)
+    {
+        if (collection_find_family(collection, targets[i]) != ~0u)
+            continue;
+        for (j = 0; j < ARRAY_SIZE(fallbacks); ++j)
+        {
+            if (fontcollection_add_replacement(collection, targets[i], fallbacks[j]))
+                break;
+        }
+        if (j == ARRAY_SIZE(fallbacks) && collection->count > 0 && collection->family_data[0]
+                && collection->family_data[0]->familyname)
+        {
+            WCHAR nameW[255];
+            if (SUCCEEDED(IDWriteLocalizedStrings_GetString(collection->family_data[0]->familyname,
+                    0, nameW, ARRAY_SIZE(nameW))))
+                fontcollection_add_replacement(collection, targets[i], nameW);
+        }
+    }
+}
+
 /* Add family mappings from HKCU\Software\Wine\Fonts\Replacements. This only affects
    system font collections. */
 static void fontcollection_add_replacements(struct dwrite_fontcollection *collection)
@@ -4601,43 +4690,43 @@ static void fontcollection_add_replacements(struct dwrite_fontcollection *collec
     void *data;
     HKEY hkey;
 
-    if (RegOpenKeyA(HKEY_CURRENT_USER, "Software\\Wine\\Fonts\\Replacements", &hkey))
-        return;
+    if (!RegOpenKeyA(HKEY_CURRENT_USER, "Software\\Wine\\Fonts\\Replacements", &hkey))
+    {
+        if (!RegQueryInfoKeyW(hkey, NULL, NULL, NULL, NULL, NULL, NULL, NULL, &max_namelen, &max_datalen, NULL, NULL))
+        {
+            max_namelen++; /* returned value doesn't include room for '\0' */
+            name = malloc(max_namelen * sizeof(WCHAR));
+            data = malloc(max_datalen);
 
-    if (RegQueryInfoKeyW(hkey, NULL, NULL, NULL, NULL, NULL, NULL, NULL, &max_namelen, &max_datalen, NULL, NULL)) {
-        RegCloseKey(hkey);
-        return;
-    }
-
-    max_namelen++; /* returned value doesn't include room for '\0' */
-    name = malloc(max_namelen * sizeof(WCHAR));
-    data = malloc(max_datalen);
-
-    datalen = max_datalen;
-    namelen = max_namelen;
-    while (RegEnumValueW(hkey, i++, name, &namelen, NULL, &type, data, &datalen) == ERROR_SUCCESS) {
-        if (collection_find_family(collection, name) == ~0u) {
-            if (type == REG_MULTI_SZ) {
-                WCHAR *replacement = data;
-                while (*replacement) {
-                    if (fontcollection_add_replacement(collection, name, replacement))
-                        break;
-                    replacement += wcslen(replacement) + 1;
+            datalen = max_datalen;
+            namelen = max_namelen;
+            while (RegEnumValueW(hkey, i++, name, &namelen, NULL, &type, data, &datalen) == ERROR_SUCCESS) {
+                if (collection_find_family(collection, name) == ~0u) {
+                    if (type == REG_MULTI_SZ) {
+                        WCHAR *replacement = data;
+                        while (*replacement) {
+                            if (fontcollection_add_replacement(collection, name, replacement))
+                                break;
+                            replacement += wcslen(replacement) + 1;
+                        }
+                    }
+                    else if (type == REG_SZ)
+                        fontcollection_add_replacement(collection, name, data);
                 }
-            }
-            else if (type == REG_SZ)
-                fontcollection_add_replacement(collection, name, data);
-        }
-        else
-	    TRACE("%s is available, won't be replaced.\n", debugstr_w(name));
+                else
+                    TRACE("%s is available, won't be replaced.\n", debugstr_w(name));
 
-        datalen = max_datalen;
-        namelen = max_namelen;
+                datalen = max_datalen;
+                namelen = max_namelen;
+            }
+
+            free(data);
+            free(name);
+        }
+        RegCloseKey(hkey);
     }
 
-    free(data);
-    free(name);
-    RegCloseKey(hkey);
+    fontcollection_add_default_ui_replacements(collection);
 }
 
 HRESULT create_font_collection(IDWriteFactory7 *factory, IDWriteFontFileEnumerator *enumerator, IDWriteFontCollection3 **ret)

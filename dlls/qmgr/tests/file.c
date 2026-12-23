@@ -26,6 +26,9 @@
 
 #include "wine/test.h"
 #include "bits.h"
+#include "bits4_0.h"
+#include "bits5_0.h"
+#include "bits10_1.h"
 
 /* Globals used by many tests */
 static WCHAR test_localFile[MAX_PATH];
@@ -179,6 +182,99 @@ static void test_GetProgress_PreTransfer(void)
     ok(progress.Completed == FALSE, "Got incorrect completion status\n");
 }
 
+/* Test BITS 2.0-10.1 file interfaces (IBackgroundCopyFile2..6) */
+static void test_file_modern_interfaces(void)
+{
+    IBackgroundCopyFile2 *file2 = NULL;
+    IBackgroundCopyFile3 *file3 = NULL;
+    IBackgroundCopyFile4 *file4 = NULL;
+    IBackgroundCopyFile5 *file5 = NULL;
+    IBackgroundCopyFile6 *file6 = NULL;
+    HRESULT hr;
+
+    hr = IBackgroundCopyFile_QueryInterface(test_file, &IID_IBackgroundCopyFile2, (void **)&file2);
+    ok(hr == S_OK, "QI IBackgroundCopyFile2 failed: 0x%08lx\n", hr);
+    if (SUCCEEDED(hr))
+    {
+        DWORD count = 0;
+        BG_FILE_RANGE *ranges = NULL;
+        LPWSTR remote = NULL;
+
+        hr = IBackgroundCopyFile2_GetFileRanges(file2, &count, &ranges);
+        ok(hr == S_OK && count == 1 && ranges != NULL, "GetFileRanges: 0x%08lx count=%lu\n", hr, count);
+        CoTaskMemFree(ranges);
+
+        hr = IBackgroundCopyFile2_SetRemoteName(file2, L"http://example.invalid/updated.bin");
+        ok(hr == S_OK, "SetRemoteName failed: 0x%08lx\n", hr);
+        hr = IBackgroundCopyFile2_GetRemoteName(file2, &remote);
+        ok(hr == S_OK && !lstrcmpW(remote, L"http://example.invalid/updated.bin"), "GetRemoteName: 0x%08lx\n", hr);
+        CoTaskMemFree(remote);
+        IBackgroundCopyFile2_Release(file2);
+    }
+
+    hr = IBackgroundCopyFile_QueryInterface(test_file, &IID_IBackgroundCopyFile3, (void **)&file3);
+    ok(hr == S_OK, "QI IBackgroundCopyFile3 failed: 0x%08lx\n", hr);
+    if (SUCCEEDED(hr))
+    {
+        LPWSTR tmp = NULL;
+        BOOL val = TRUE;
+
+        hr = IBackgroundCopyFile3_GetTemporaryName(file3, &tmp);
+        ok(hr == S_OK, "GetTemporaryName failed: 0x%08lx\n", hr);
+        CoTaskMemFree(tmp);
+
+        hr = IBackgroundCopyFile3_SetValidationState(file3, TRUE);
+        ok(hr == S_OK, "SetValidationState failed: 0x%08lx\n", hr);
+        val = FALSE;
+        hr = IBackgroundCopyFile3_GetValidationState(file3, &val);
+        ok(hr == S_OK && val == TRUE, "GetValidationState: 0x%08lx %d\n", hr, val);
+
+        val = TRUE;
+        hr = IBackgroundCopyFile3_IsDownloadedFromPeer(file3, &val);
+        ok(hr == S_OK && val == FALSE, "IsDownloadedFromPeer: 0x%08lx %d\n", hr, val);
+        IBackgroundCopyFile3_Release(file3);
+    }
+
+    hr = IBackgroundCopyFile_QueryInterface(test_file, &IID_IBackgroundCopyFile4, (void **)&file4);
+    ok(hr == S_OK, "QI IBackgroundCopyFile4 failed: 0x%08lx\n", hr);
+    if (SUCCEEDED(hr))
+    {
+        UINT64 origin = 1, peers = 1;
+        hr = IBackgroundCopyFile4_GetPeerDownloadStats(file4, &origin, &peers);
+        ok(hr == S_OK && origin == 0 && peers == 0, "GetPeerDownloadStats: 0x%08lx\n", hr);
+        IBackgroundCopyFile4_Release(file4);
+    }
+
+    hr = IBackgroundCopyFile_QueryInterface(test_file, &IID_IBackgroundCopyFile5, (void **)&file5);
+    ok(hr == S_OK, "QI IBackgroundCopyFile5 failed: 0x%08lx\n", hr);
+    if (SUCCEEDED(hr))
+    {
+        BITS_FILE_PROPERTY_VALUE val;
+        hr = IBackgroundCopyFile5_GetProperty(file5, BITS_FILE_PROPERTY_ID_HTTP_RESPONSE_HEADERS, &val);
+        ok(hr == S_OK && val.String != NULL, "GetProperty HTTP_RESPONSE_HEADERS: 0x%08lx\n", hr);
+        CoTaskMemFree(val.String);
+        IBackgroundCopyFile5_Release(file5);
+    }
+
+    hr = IBackgroundCopyFile_QueryInterface(test_file, &IID_IBackgroundCopyFile6, (void **)&file6);
+    ok(hr == S_OK, "QI IBackgroundCopyFile6 failed: 0x%08lx\n", hr);
+    if (SUCCEEDED(hr))
+    {
+        BG_FILE_RANGE req = { 0, 512 };
+        BG_FILE_RANGE *filled = NULL;
+        DWORD count = 99;
+
+        hr = IBackgroundCopyFile6_UpdateDownloadPosition(file6, 256);
+        ok(hr == S_OK, "UpdateDownloadPosition failed: 0x%08lx\n", hr);
+        hr = IBackgroundCopyFile6_RequestFileRanges(file6, 1, &req);
+        ok(hr == S_OK, "RequestFileRanges failed: 0x%08lx\n", hr);
+        hr = IBackgroundCopyFile6_GetFilledFileRanges(file6, &count, &filled);
+        ok(hr == S_OK && count == 0 && filled == NULL, "GetFilledFileRanges: 0x%08lx count=%lu\n", hr, count);
+        CoTaskMemFree(filled);
+        IBackgroundCopyFile6_Release(file6);
+    }
+}
+
 typedef void (*test_t)(void);
 
 START_TEST(file)
@@ -187,6 +283,7 @@ START_TEST(file)
         test_GetRemoteName,
         test_GetLocalName,
         test_GetProgress_PreTransfer,
+        test_file_modern_interfaces,
         0
     };
     const test_t *test;

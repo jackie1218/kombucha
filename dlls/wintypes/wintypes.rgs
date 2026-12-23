@@ -22,9 +22,121 @@ HKLM
             {
                 NoRemove ActivatableClassId
                 {
+                    ForceRemove 'Windows.Foundation.Collections.StringMap'
+                    {
+                        val 'ActivationType' = d '0'
+                        val 'DllPath' = s '%MODULE%'
+                        val 'Threading' = d '0'
+                        val 'TrustLevel' = d '0'
+                    }
                     ForceRemove 'Windows.Storage.Streams.DataReader'
                     {
                         val 'DllPath' = s '%MODULE%'
+                    }
+                    ForceRemove 'Windows.Foundation.GuidHelper'
+                    {
+                        val 'ActivationType' = d '0'
+                        val 'DllPath' = s '%MODULE%'
+                        val 'Threading' = d '0'
+                        val 'TrustLevel' = d '0'
+                    }
+                    ForceRemove 'Windows.System.Diagnostics.ProcessDiagnosticInfo'
+                    {
+                        val 'ActivationType' = d '0'
+                        val 'DllPath' = s '%MODULE%'
+                        val 'Threading' = d '0'
+                        val 'TrustLevel' = d '0'
+                    }
+                    ForceRemove 'Windows.UI.ViewManagement.ApplicationViewScaling'
+                    {
+                        val 'ActivationType' = d '0'
+                        val 'DllPath' = s '%MODULE%'
+                        val 'Threading' = d '0'
+                        val 'TrustLevel' = d '0'
+                    }
+                    ForceRemove 'Windows.System.Power.PowerManager'
+                    {
+                        val 'ActivationType' = d '0'
+                        val 'DllPath' = s '%MODULE%'
+                        val 'Threading' = d '0'
+                        val 'TrustLevel' = d '0'
+                    }
+                    ForceRemove 'Windows.Devices.Sensors.SimpleOrientationSensor'
+                    {
+                        val 'ActivationType' = d '0'
+                        val 'DllPath' = s '%MODULE%'
+                        val 'Threading' = d '0'
+                        val 'TrustLevel' = d '0'
+                    }
+                    ForceRemove 'Windows.Devices.Sensors.Accelerometer'
+                    {
+                        val 'ActivationType' = d '0'
+                        val 'DllPath' = s '%MODULE%'
+                        val 'Threading' = d '0'
+                        val 'TrustLevel' = d '0'
+                    }
+                    ForceRemove 'Windows.Devices.Sensors.Gyrometer'
+                    {
+                        val 'ActivationType' = d '0'
+                        val 'DllPath' = s '%MODULE%'
+                        val 'Threading' = d '0'
+                        val 'TrustLevel' = d '0'
+                    }
+                    ForceRemove 'Windows.Devices.Power.Battery'
+                    {
+                        val 'ActivationType' = d '0'
+                        val 'DllPath' = s '%MODULE%'
+                        val 'Threading' = d '0'
+                        val 'TrustLevel' = d '0'
+                    }
+                    ForceRemove 'Windows.System.Display.DisplayRequest'
+                    {
+                        val 'ActivationType' = d '0'
+                        val 'DllPath' = s '%MODULE%'
+                        val 'Threading' = d '0'
+                        val 'TrustLevel' = d '0'
+                    }
+                    ForceRemove 'Windows.System.Diagnostics.Telemetry.PlatformTelemetryClient'
+                    {
+                        val 'ActivationType' = d '0'
+                        val 'DllPath' = s '%MODULE%'
+                        val 'Threading' = d '0'
+                        val 'TrustLevel' = d '0'
+                    }
+                    ForceRemove 'Windows.System.Diagnostics.Telemetry.PlatformTelemetryRegistrationSettings'
+                    {
+                        val 'ActivationType' = d '0'
+                        val 'DllPath' = s '%MODULE%'
+                        val 'Threading' = d '0'
+                        val 'TrustLevel' = d '0'
+                    }
+                    ForceRemove 'Windows.System.UserProfile.UserProfilePersonalizationSettings'
+                    {
+                        val 'ActivationType' = d '0'
+                        val 'DllPath' = s '%MODULE%'
+                        val 'Threading' = d '0'
+                        val 'TrustLevel' = d '0'
+                    }
+                    ForceRemove 'Windows.System.Profile.PlatformAutomaticAppSignInManager'
+                    {
+                        val 'ActivationType' = d '0'
+                        val 'DllPath' = s '%MODULE%'
+                        val 'Threading' = d '0'
+                        val 'TrustLevel' = d '0'
+                    }
+                    ForceRemove 'Windows.System.RemoteDesktop.InteractiveSession'
+                    {
+                        val 'ActivationType' = d '0'
+                        val 'DllPath' = s '%MODULE%'
+                        val 'Threading' = d '0'
+                        val 'TrustLevel' = d '0'
+                    }
+                    ForceRemove 'Windows.UI.Shell.TaskbarManager'
+                    {
+                        val 'ActivationType' = d '0'
+                        val 'DllPath' = s '%MODULE%'
+                        val 'Threading' = d '0'
+                        val 'TrustLevel' = d '0'
                     }
                 }
             }

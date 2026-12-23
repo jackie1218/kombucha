@@ -8,7 +8,7 @@
 @ stub GetEngineStatusInfo
 @ stub RegisterServiceVersion
 @ stub ServiceHandler
-@ stub ServiceMain
+@ stdcall ServiceMain(long ptr)
 @ stdcall WUServiceMain(long ptr)
 @ stub DllInstall
 @ stdcall -private DllMain(long long ptr)

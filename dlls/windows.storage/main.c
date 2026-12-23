@@ -1086,6 +1086,9 @@ static WCHAR *find_qualified_appx_fallback( const WCHAR *candidate_path )
     const WCHAR *slash, *leaf, *dot;
     size_t dir_len, stem_len, ext_len, pat_len;
     WCHAR *pattern, *best = NULL;
+    WCHAR locale[LOCALE_NAME_MAX_LENGTH] = {0};
+    size_t locale_len = 0, primary_len = 0;
+    int best_score = 0;
     WIN32_FIND_DATAW fd;
     HANDLE hfind;
 
@@ -1099,7 +1102,14 @@ static WCHAR *find_qualified_appx_fallback( const WCHAR *candidate_path )
     stem_len = (size_t)(dot - leaf);
     ext_len = wcslen( dot );
 
-    /* Probe "<dir>\<stem>.*<ext>" for .scale-* or .lang-* qualified assets */
+    if (GetUserDefaultLocaleName( locale, ARRAY_SIZE(locale) ) > 0)
+    {
+        const WCHAR *dash = wcschr( locale, '-' );
+        locale_len = wcslen( locale );
+        primary_len = dash ? (size_t)(dash - locale) : locale_len;
+    }
+
+    /* Probe "<dir>\<stem>.*<ext>" for .scale-* or .language-* qualified assets */
     pat_len = dir_len + 1 + stem_len + 2 + ext_len + 1;
     if (!(pattern = malloc( pat_len * sizeof(WCHAR) ))) return NULL;
     swprintf( pattern, pat_len, L"%.*s\\%.*s.*%s", (int)dir_len, candidate_path, (int)stem_len, leaf, dot );
@@ -1110,7 +1120,7 @@ static WCHAR *find_qualified_appx_fallback( const WCHAR *candidate_path )
 
     do
     {
-        const WCHAR *qual;
+        const WCHAR *qual, *lang_tag = NULL;
         size_t fn_len = wcslen( fd.cFileName );
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
         if (fn_len <= stem_len + ext_len + 1) continue;
@@ -1119,12 +1129,31 @@ static WCHAR *find_qualified_appx_fallback( const WCHAR *candidate_path )
             CompareStringOrdinal( fd.cFileName + fn_len - ext_len, (int)ext_len, dot, (int)ext_len, TRUE ) != CSTR_EQUAL)
             continue;
         qual = fd.cFileName + stem_len + 1;
-        if (!_wcsnicmp( qual, L"scale-", 6 ) || !_wcsnicmp( qual, L"lang-", 5 ) ||
-            !_wcsnicmp( qual, L"theme-", 6 ) || !_wcsnicmp( qual, L"contrast-", 9 ))
+        if (!_wcsnicmp( qual, L"scale-", 6 ) || !_wcsnicmp( qual, L"language-", 9 ) ||
+            !_wcsnicmp( qual, L"lang-", 5 ) || !_wcsnicmp( qual, L"theme-", 6 ) ||
+            !_wcsnicmp( qual, L"contrast-", 9 ))
         {
-            size_t full_len = dir_len + 1 + wcslen( fd.cFileName ) + 1;
-            BOOL is_scale_100 = !_wcsnicmp( qual, L"scale-100", 9 );
-            if (!best || is_scale_100)
+            size_t full_len = dir_len + 1 + fn_len + 1;
+            int score = 1;
+            if (!_wcsnicmp( qual, L"scale-100", 9 ))
+                score = 3;
+            else if (!_wcsnicmp( qual, L"language-", 9 ))
+                lang_tag = qual + 9;
+            else if (!_wcsnicmp( qual, L"lang-", 5 ))
+                lang_tag = qual + 5;
+
+            if (lang_tag && locale_len)
+            {
+                size_t tag_len = (size_t)((fd.cFileName + fn_len - ext_len) - lang_tag);
+                if (tag_len == locale_len && CompareStringOrdinal( lang_tag, (int)tag_len, locale, (int)locale_len, TRUE ) == CSTR_EQUAL)
+                    score = 3;
+                else if (tag_len >= primary_len &&
+                         CompareStringOrdinal( lang_tag, (int)primary_len, locale, (int)primary_len, TRUE ) == CSTR_EQUAL &&
+                         (tag_len == primary_len || lang_tag[primary_len] == '-'))
+                    score = 2;
+            }
+
+            if (!best || score > best_score)
             {
                 WCHAR *found = malloc( full_len * sizeof(WCHAR) );
                 if (found)
@@ -1132,7 +1161,8 @@ static WCHAR *find_qualified_appx_fallback( const WCHAR *candidate_path )
                     swprintf( found, full_len, L"%.*s\\%s", (int)dir_len, candidate_path, fd.cFileName );
                     free( best );
                     best = found;
-                    if (is_scale_100) break;
+                    best_score = score;
+                    if (score >= 3) break;
                 }
             }
         }

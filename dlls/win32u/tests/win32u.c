@@ -2073,6 +2073,90 @@ done:
     ok( ret, "UnregisterClassW failed: %lu\n", GetLastError() );
 }
 
+static void test_posted_pointer_frames( void )
+{
+    static const struct
+    {
+        UINT msg;
+        WPARAM wparam;
+        LPARAM lparam;
+        LONG x, y;
+        POINTER_BUTTON_CHANGE_TYPE btn_change;
+        UINT32 input_data;
+    } seq[] =
+    {
+        { WM_POINTERUPDATE, MAKEWPARAM( 1, POINTER_MESSAGE_FLAG_INRANGE | POINTER_MESSAGE_FLAG_PRIMARY ),
+          MAKELPARAM( 10, 20 ), 10, 20, POINTER_CHANGE_NONE, 0 },
+        { WM_POINTERDOWN, MAKEWPARAM( 1, POINTER_MESSAGE_FLAG_INRANGE | POINTER_MESSAGE_FLAG_INCONTACT |
+                                         POINTER_MESSAGE_FLAG_FIRSTBUTTON | POINTER_MESSAGE_FLAG_PRIMARY ),
+          MAKELPARAM( 30, 40 ), 30, 40, POINTER_CHANGE_FIRSTBUTTON_DOWN, 0 },
+        { WM_POINTERUP, MAKEWPARAM( 1, POINTER_MESSAGE_FLAG_INRANGE ),
+          MAKELPARAM( 50, 60 ), 50, 60, POINTER_CHANGE_FIRSTBUTTON_UP, 0 },
+        { WM_POINTERWHEEL, MAKEWPARAM( 1, 120 ),
+          MAKELPARAM( 70, 80 ), 70, 80, POINTER_CHANGE_NONE, 120 },
+    };
+    POINTER_INFO info1, info2;
+    UINT32 entry_count, pointer_count, prev_frame = 0;
+    WNDCLASSW cls =
+    {
+        .lpfnWndProc   = DefWindowProcW,
+        .hInstance     = GetModuleHandleW( NULL ),
+        .lpszClassName = L"posted_pointer_test",
+    };
+    HANDLE thread;
+    HWND hwnd;
+    MSG msg;
+    BOOL ret;
+    SIZE_T i;
+
+    ok( RegisterClassW( &cls ), "RegisterClassW failed: %lu\n", GetLastError() );
+    hwnd = CreateWindowW( L"posted_pointer_test", L"ptr", WS_POPUP, 0, 0, 100, 100, 0, 0, NULL, 0 );
+    ok( hwnd != NULL, "CreateWindowW failed: %lu\n", GetLastError() );
+
+    /* Queue all pointer messages before dequeuing any, verifying per-message frameId isolation */
+    for (i = 0; i < ARRAY_SIZE( seq ); i++)
+    {
+        ret = PostMessageW( hwnd, seq[i].msg, seq[i].wparam, seq[i].lparam );
+        ok( ret, "PostMessageW %Iu failed: %lu\n", i, GetLastError() );
+    }
+
+    for (i = 0; i < ARRAY_SIZE( seq ); i++)
+    {
+        ret = PeekMessageW( &msg, hwnd, WM_POINTERUPDATE, WM_POINTERHWHEEL, PM_REMOVE );
+        ok( ret, "PeekMessageW %Iu failed\n", i );
+        ok( msg.message == seq[i].msg, "msg %Iu: got %#x\n", i, msg.message );
+
+        entry_count = pointer_count = 1;
+        memset( &info1, 0, sizeof(info1) );
+        ret = NtUserGetPointerInfoList( 1, PT_POINTER, 0, 0, sizeof(info1), &entry_count, &pointer_count, &info1 );
+        ok( ret, "NtUserGetPointerInfoList %Iu failed: %lu\n", i, GetLastError() );
+        ok( info1.frameId > prev_frame, "msg %Iu: frameId %u not > prev %u\n", i, info1.frameId, prev_frame );
+        ok( info1.ptPixelLocation.x == seq[i].x && info1.ptPixelLocation.y == seq[i].y,
+            "msg %Iu: got pos (%ld,%ld), expected (%ld,%ld)\n",
+            i, info1.ptPixelLocation.x, info1.ptPixelLocation.y, seq[i].x, seq[i].y );
+        ok( info1.ButtonChangeType == seq[i].btn_change, "msg %Iu: got ButtonChangeType %u, expected %u\n",
+            i, info1.ButtonChangeType, seq[i].btn_change );
+        ok( info1.InputData == seq[i].input_data, "msg %Iu: got InputData %u, expected %u\n",
+            i, info1.InputData, seq[i].input_data );
+
+        /* Repeated query for the same dequeued message must return the identical frameId */
+        entry_count = pointer_count = 1;
+        memset( &info2, 0, sizeof(info2) );
+        ret = NtUserGetPointerInfoList( 1, PT_POINTER, 0, 0, sizeof(info2), &entry_count, &pointer_count, &info2 );
+        ok( ret, "second NtUserGetPointerInfoList %Iu failed: %lu\n", i, GetLastError() );
+        ok( info2.frameId == info1.frameId, "msg %Iu: repeat frameId %u != %u\n", i, info2.frameId, info1.frameId );
+
+        prev_frame = info1.frameId;
+    }
+
+    thread = CreateThread( NULL, 0, test_NtUserGetPointerInfoList_thread, NULL, 0, NULL );
+    ok( WaitForSingleObject( thread, 5000 ) == WAIT_OBJECT_0, "thread wait failed\n" );
+    CloseHandle( thread );
+
+    DestroyWindow( hwnd );
+    UnregisterClassW( L"posted_pointer_test", GetModuleHandleW( NULL ) );
+}
+
 static void test_NtUserEnableMouseInPointer( const char *arg )
 {
     DWORD enable = strtoul( arg, 0, 10 );
@@ -2099,6 +2183,7 @@ static void test_NtUserEnableMouseInPointer( const char *arg )
     ok( ret == enable, "NtUserIsMouseInPointerEnabled returned %u, error %lu\n", ret, GetLastError() );
 
     test_NtUserGetPointerInfoList( enable );
+    if (enable) test_posted_pointer_frames();
 }
 
 struct lparam_hook_test

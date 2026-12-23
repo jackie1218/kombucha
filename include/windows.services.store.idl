@@ -1,0 +1,1246 @@
+/*
+ * Copyright 2026 Wine contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifdef __WIDL__
+#pragma makedep header install winmd
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.applicationmodel.idl";
+import "windows.system.idl";
+
+namespace Windows.Services.Store {
+    [contractversion(5)]
+    apicontract StoreContract
+    {};
+
+    typedef enum StoreCanLicenseStatus StoreCanLicenseStatus;
+    typedef enum StoreConsumableStatus StoreConsumableStatus;
+    typedef enum StoreDurationUnit StoreDurationUnit;
+    typedef enum StorePackageUpdateState StorePackageUpdateState;
+    typedef enum StorePurchaseStatus StorePurchaseStatus;
+    typedef enum StoreQueueItemExtendedState StoreQueueItemExtendedState;
+    typedef enum StoreQueueItemKind StoreQueueItemKind;
+    typedef enum StoreQueueItemState StoreQueueItemState;
+    typedef enum StoreRateAndReviewStatus StoreRateAndReviewStatus;
+    typedef enum StoreUninstallStorePackageStatus StoreUninstallStorePackageStatus;
+
+    typedef struct StorePackageUpdateStatus StorePackageUpdateStatus;
+
+    interface IStoreAcquireLicenseResult;
+    interface IStoreAppLicense;
+    interface IStoreAppLicense2;
+    interface IStoreAvailability;
+    interface IStoreCanAcquireLicenseResult;
+    interface IStoreCollectionData;
+    interface IStoreConsumableResult;
+    interface IStoreContext;
+    interface IStoreContext2;
+    interface IStoreContext3;
+    interface IStoreContext4;
+    interface IStoreContext5;
+    interface IStoreContextStatics;
+    interface IStoreImage;
+    interface IStoreLicense;
+    interface IStorePackageInstallOptions;
+    interface IStorePackageLicense;
+    interface IStorePackageUpdate;
+    interface IStorePackageUpdateResult;
+    interface IStorePackageUpdateResult2;
+    interface IStorePrice;
+    interface IStorePrice2;
+    interface IStoreProduct;
+    interface IStoreProductOptions;
+    interface IStoreProductPagedQueryResult;
+    interface IStoreProductQueryResult;
+    interface IStoreProductResult;
+    interface IStorePurchaseProperties;
+    interface IStorePurchasePropertiesFactory;
+    interface IStorePurchaseResult;
+    interface IStoreQueueItem;
+    interface IStoreQueueItem2;
+    interface IStoreQueueItemCompletedEventArgs;
+    interface IStoreQueueItemStatus;
+    interface IStoreRateAndReviewResult;
+    interface IStoreRequestHelperStatics;
+    interface IStoreSendRequestResult;
+    interface IStoreSendRequestResult2;
+    interface IStoreSku;
+    interface IStoreSubscriptionInfo;
+    interface IStoreUninstallStorePackageResult;
+    interface IStoreVideo;
+
+    runtimeclass StoreAcquireLicenseResult;
+    runtimeclass StoreAppLicense;
+    runtimeclass StoreAvailability;
+    runtimeclass StoreCanAcquireLicenseResult;
+    runtimeclass StoreCollectionData;
+    runtimeclass StoreConsumableResult;
+    runtimeclass StoreContext;
+    runtimeclass StoreImage;
+    runtimeclass StoreLicense;
+    runtimeclass StorePackageInstallOptions;
+    runtimeclass StorePackageLicense;
+    runtimeclass StorePackageUpdate;
+    runtimeclass StorePackageUpdateResult;
+    runtimeclass StorePrice;
+    runtimeclass StoreProduct;
+    runtimeclass StoreProductOptions;
+    runtimeclass StoreProductPagedQueryResult;
+    runtimeclass StoreProductQueryResult;
+    runtimeclass StoreProductResult;
+    runtimeclass StorePurchaseProperties;
+    runtimeclass StorePurchaseResult;
+    runtimeclass StoreQueueItem;
+    runtimeclass StoreQueueItemCompletedEventArgs;
+    runtimeclass StoreQueueItemStatus;
+    runtimeclass StoreRateAndReviewResult;
+    runtimeclass StoreRequestHelper;
+    runtimeclass StoreSendRequestResult;
+    runtimeclass StoreSku;
+    runtimeclass StoreSubscriptionInfo;
+    runtimeclass StoreUninstallStorePackageResult;
+    runtimeclass StoreVideo;
+
+    declare {
+        interface Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.Services.Store.StoreLicense *>;
+        interface Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.Services.Store.StoreProduct *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.Services.Store.StoreLicense *> *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.Services.Store.StoreProduct *> *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Services.Store.StoreAvailability *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Services.Store.StoreImage *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Services.Store.StorePackageUpdate *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Services.Store.StorePackageUpdateStatus>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Services.Store.StoreQueueItem *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Services.Store.StoreSku *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Services.Store.StoreVideo *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.Services.Store.StoreLicense *> *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.Services.Store.StoreProduct *> *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Services.Store.StoreAvailability *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Services.Store.StoreImage *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Services.Store.StorePackageUpdate *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Services.Store.StorePackageUpdateStatus>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Services.Store.StoreQueueItem *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Services.Store.StoreSku *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Services.Store.StoreVideo *>;
+        interface Windows.Foundation.Collections.IMapView<HSTRING, Windows.Services.Store.StoreLicense *>;
+        interface Windows.Foundation.Collections.IMapView<HSTRING, Windows.Services.Store.StoreProduct *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StoreAvailability *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StoreImage *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StorePackageUpdate *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StorePackageUpdateStatus>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StoreQueueItem *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StoreSku *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StoreVideo *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.Services.Store.StoreContext *, IInspectable *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.Services.Store.StorePackageLicense *, IInspectable *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.Services.Store.StoreQueueItem *, Windows.Services.Store.StoreQueueItemCompletedEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.Services.Store.StoreQueueItem *, IInspectable *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Services.Store.StoreAcquireLicenseResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Services.Store.StoreAppLicense *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Services.Store.StoreCanAcquireLicenseResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Services.Store.StoreConsumableResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Services.Store.StoreProductPagedQueryResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Services.Store.StoreProductQueryResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Services.Store.StoreProductResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Services.Store.StorePurchaseResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Services.Store.StoreRateAndReviewResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Services.Store.StoreSendRequestResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Services.Store.StoreUninstallStorePackageResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StorePackageUpdate *> *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StoreQueueItem *> *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreAcquireLicenseResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreAppLicense *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreCanAcquireLicenseResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreConsumableResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreProductPagedQueryResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreProductQueryResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreProductResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Services.Store.StorePurchaseResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreRateAndReviewResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreSendRequestResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreUninstallStorePackageResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StorePackageUpdate *> *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StoreQueueItem *> *>;
+        interface Windows.Foundation.AsyncOperationProgressHandler<Windows.Services.Store.StorePackageUpdateResult *, Windows.Services.Store.StorePackageUpdateStatus>;
+        interface Windows.Foundation.AsyncOperationWithProgressCompletedHandler<Windows.Services.Store.StorePackageUpdateResult *, Windows.Services.Store.StorePackageUpdateStatus>;
+        interface Windows.Foundation.IAsyncOperationWithProgress<Windows.Services.Store.StorePackageUpdateResult *, Windows.Services.Store.StorePackageUpdateStatus>;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 2.0)
+    ]
+    enum StoreCanLicenseStatus
+    {
+        NotLicensableToUser               = 0,
+        Licensable                        = 1,
+        LicenseActionNotApplicableToProduct = 2,
+        NetworkError                      = 3,
+        ServerError                       = 4
+    };
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0)
+    ]
+    enum StoreConsumableStatus
+    {
+        Succeeded           = 0,
+        InsufficentQuantity = 1,
+        NetworkError        = 2,
+        ServerError         = 3
+    };
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0)
+    ]
+    enum StoreDurationUnit
+    {
+        Minute = 0,
+        Hour   = 1,
+        Day    = 2,
+        Week   = 3,
+        Month  = 4,
+        Year   = 5
+    };
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0)
+    ]
+    enum StorePackageUpdateState
+    {
+        Pending              = 0,
+        Downloading          = 1,
+        Deploying            = 2,
+        Completed            = 3,
+        Canceled             = 4,
+        OtherError           = 5,
+        ErrorLowBattery      = 6,
+        ErrorWiFiRecommended = 7,
+        ErrorWiFiRequired    = 8
+    };
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0)
+    ]
+    enum StorePurchaseStatus
+    {
+        Succeeded        = 0,
+        AlreadyPurchased = 1,
+        NotPurchased     = 2,
+        NetworkError     = 3,
+        ServerError      = 4
+    };
+
+    [
+        contract(Windows.Services.Store.StoreContract, 3.0)
+    ]
+    enum StoreQueueItemExtendedState
+    {
+        ActivePending            = 0,
+        ActiveStarting           = 1,
+        ActiveAcquiringLicense   = 2,
+        ActiveDownloading        = 3,
+        ActiveRestoringData      = 4,
+        ActiveInstalling         = 5,
+        Completed                = 6,
+        Canceled                 = 7,
+        Paused                   = 8,
+        Error                    = 9,
+        PausedPackagesInUse      = 10,
+        PausedLowBattery         = 11,
+        PausedWiFiRecommended    = 12,
+        PausedWiFiRequired       = 13,
+        PausedReadyToInstall     = 14
+    };
+
+    [
+        contract(Windows.Services.Store.StoreContract, 3.0)
+    ]
+    enum StoreQueueItemKind
+    {
+        Install = 0,
+        Update  = 1,
+        Repair  = 2
+    };
+
+    [
+        contract(Windows.Services.Store.StoreContract, 3.0)
+    ]
+    enum StoreQueueItemState
+    {
+        Active    = 0,
+        Completed = 1,
+        Canceled  = 2,
+        Error     = 3,
+        Paused    = 4
+    };
+
+    [
+        contract(Windows.Services.Store.StoreContract, 4.0)
+    ]
+    enum StoreRateAndReviewStatus
+    {
+        Succeeded      = 0,
+        CanceledByUser = 1,
+        NetworkError   = 2,
+        Error          = 3
+    };
+
+    [
+        contract(Windows.Services.Store.StoreContract, 3.0)
+    ]
+    enum StoreUninstallStorePackageStatus
+    {
+        Succeeded              = 0,
+        CanceledByUser         = 1,
+        NetworkError           = 2,
+        UninstallNotApplicable = 3,
+        Error                  = 4
+    };
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0)
+    ]
+    struct StorePackageUpdateStatus
+    {
+        HSTRING PackageFamilyName;
+        UINT64 PackageDownloadSizeInBytes;
+        UINT64 PackageBytesDownloaded;
+        DOUBLE PackageDownloadProgress;
+        DOUBLE TotalDownloadProgress;
+        Windows.Services.Store.StorePackageUpdateState PackageUpdateState;
+    };
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StoreLicense),
+        uuid(26dc9579-4c4f-4f30-bc89-649f60e36055)
+    ]
+    interface IStoreLicense : IInspectable
+    {
+        [propget] HRESULT SkuStoreId([out, retval] HSTRING *value);
+        [propget] HRESULT IsActive([out, retval] boolean *value);
+        [propget] HRESULT ExpirationDate([out, retval] Windows.Foundation.DateTime *value);
+        [propget] HRESULT ExtendedJsonData([out, retval] HSTRING *value);
+        [propget] HRESULT InAppOfferToken([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StoreAppLicense),
+        uuid(f389f9de-73c0-45ce-9bab-b2fe3e5eafd3)
+    ]
+    interface IStoreAppLicense : IInspectable
+    {
+        [propget] HRESULT SkuStoreId([out, retval] HSTRING *value);
+        [propget] HRESULT IsActive([out, retval] boolean *value);
+        [propget] HRESULT IsTrial([out, retval] boolean *value);
+        [propget] HRESULT ExpirationDate([out, retval] Windows.Foundation.DateTime *value);
+        [propget] HRESULT ExtendedJsonData([out, retval] HSTRING *value);
+        [propget] HRESULT AddOnLicenses([out, retval] Windows.Foundation.Collections.IMapView<HSTRING, Windows.Services.Store.StoreLicense *> **value);
+        [propget] HRESULT TrialTimeRemaining([out, retval] Windows.Foundation.TimeSpan *value);
+        [propget] HRESULT IsTrialOwnedByThisUser([out, retval] boolean *value);
+        [propget] HRESULT TrialUniqueId([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 4.0),
+        exclusiveto(Windows.Services.Store.StoreAppLicense),
+        uuid(b4666e91-4443-40b3-993f-28904435bdc6)
+    ]
+    interface IStoreAppLicense2 : IInspectable
+    {
+        [propget] HRESULT IsDiscLicense([out, retval] boolean *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StoreImage),
+        uuid(081fd248-adb4-4b64-a993-784789926ed5)
+    ]
+    interface IStoreImage : IInspectable
+    {
+        [propget] HRESULT Uri([out, retval] Windows.Foundation.Uri **value);
+        [propget] HRESULT ImagePurposeTag([out, retval] HSTRING *value);
+        [propget] HRESULT Width([out, retval] UINT32 *value);
+        [propget] HRESULT Height([out, retval] UINT32 *value);
+        [propget] HRESULT Caption([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StoreVideo),
+        uuid(f26cb184-6f5e-4dc2-886c-3c63083c2f94)
+    ]
+    interface IStoreVideo : IInspectable
+    {
+        [propget] HRESULT Uri([out, retval] Windows.Foundation.Uri **value);
+        [propget] HRESULT VideoPurposeTag([out, retval] HSTRING *value);
+        [propget] HRESULT Width([out, retval] UINT32 *value);
+        [propget] HRESULT Height([out, retval] UINT32 *value);
+        [propget] HRESULT Caption([out, retval] HSTRING *value);
+        [propget] HRESULT PreviewImage([out, retval] Windows.Services.Store.StoreImage **value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StorePrice),
+        uuid(55ba94c4-15f1-407c-8f06-006380f4df0b)
+    ]
+    interface IStorePrice : IInspectable
+    {
+        [propget] HRESULT FormattedBasePrice([out, retval] HSTRING *value);
+        [propget] HRESULT FormattedPrice([out, retval] HSTRING *value);
+        [propget] HRESULT IsOnSale([out, retval] boolean *value);
+        [propget] HRESULT SaleEndDate([out, retval] Windows.Foundation.DateTime *value);
+        [propget] HRESULT CurrencyCode([out, retval] HSTRING *value);
+        [propget] HRESULT FormattedRecurrencePrice([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 5.0),
+        exclusiveto(Windows.Services.Store.StorePrice),
+        uuid(f711573c-40e6-5641-b063-f1df42b2b12a)
+    ]
+    interface IStorePrice2 : IInspectable
+    {
+        [propget] HRESULT UnformattedBasePrice([out, retval] HSTRING *value);
+        [propget] HRESULT UnformattedPrice([out, retval] HSTRING *value);
+        [propget] HRESULT UnformattedRecurrencePrice([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StoreCollectionData),
+        uuid(8aa4c3b3-6223-41be-8a27-9d164652b8b7)
+    ]
+    interface IStoreCollectionData : IInspectable
+    {
+        [propget] HRESULT IsTrial([out, retval] boolean *value);
+        [propget] HRESULT CampaignId([out, retval] HSTRING *value);
+        [propget] HRESULT DeveloperOfferId([out, retval] HSTRING *value);
+        [propget] HRESULT AcquiredDate([out, retval] Windows.Foundation.DateTime *value);
+        [propget] HRESULT StartDate([out, retval] Windows.Foundation.DateTime *value);
+        [propget] HRESULT EndDate([out, retval] Windows.Foundation.DateTime *value);
+        [propget] HRESULT TrialTimeRemaining([out, retval] Windows.Foundation.TimeSpan *value);
+        [propget] HRESULT ExtendedJsonData([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StoreSubscriptionInfo),
+        uuid(4189776a-0559-43ac-a9c6-3ab0011fb8eb)
+    ]
+    interface IStoreSubscriptionInfo : IInspectable
+    {
+        [propget] HRESULT BillingPeriod([out, retval] UINT32 *value);
+        [propget] HRESULT BillingPeriodUnit([out, retval] Windows.Services.Store.StoreDurationUnit *value);
+        [propget] HRESULT HasTrialPeriod([out, retval] boolean *value);
+        [propget] HRESULT TrialPeriod([out, retval] UINT32 *value);
+        [propget] HRESULT TrialPeriodUnit([out, retval] Windows.Services.Store.StoreDurationUnit *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StorePurchaseProperties),
+        uuid(836278f3-ff87-4364-a5b4-fd2153ebe43b)
+    ]
+    interface IStorePurchaseProperties : IInspectable
+    {
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+        [propput] HRESULT Name([in] HSTRING value);
+        [propget] HRESULT ExtendedJsonData([out, retval] HSTRING *value);
+        [propput] HRESULT ExtendedJsonData([in] HSTRING value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StorePurchaseProperties),
+        uuid(a768f59e-fefd-489f-9a17-22a593e68b9d)
+    ]
+    interface IStorePurchasePropertiesFactory : IInspectable
+    {
+        HRESULT Create([in] HSTRING name, [out, retval] Windows.Services.Store.StorePurchaseProperties **store_purchase_properties);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StorePurchaseResult),
+        uuid(add28552-f96a-463d-a7bb-c20b4fca6952)
+    ]
+    interface IStorePurchaseResult : IInspectable
+    {
+        [propget] HRESULT Status([out, retval] Windows.Services.Store.StorePurchaseStatus *value);
+        [propget] HRESULT ExtendedError([out, retval] HRESULT *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StoreAvailability),
+        uuid(fa060325-0ffd-4493-ad43-f1f9918f69fa)
+    ]
+    interface IStoreAvailability : IInspectable
+    {
+        [propget] HRESULT StoreId([out, retval] HSTRING *value);
+        [propget] HRESULT EndDate([out, retval] Windows.Foundation.DateTime *value);
+        [propget] HRESULT Price([out, retval] Windows.Services.Store.StorePrice **value);
+        [propget] HRESULT ExtendedJsonData([out, retval] HSTRING *value);
+        [overload("RequestPurchaseAsync")]
+        HRESULT RequestPurchaseAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StorePurchaseResult *> **operation);
+        [overload("RequestPurchaseAsync")]
+        HRESULT RequestPurchaseWithPurchasePropertiesAsync([in] Windows.Services.Store.StorePurchaseProperties *store_purchase_properties, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StorePurchaseResult *> **operation);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StoreSku),
+        uuid(397e6f55-4440-4f03-863c-91f3fec83d79)
+    ]
+    interface IStoreSku : IInspectable
+    {
+        [propget] HRESULT StoreId([out, retval] HSTRING *value);
+        [propget] HRESULT Language([out, retval] HSTRING *value);
+        [propget] HRESULT Title([out, retval] HSTRING *value);
+        [propget] HRESULT Description([out, retval] HSTRING *value);
+        [propget] HRESULT IsTrial([out, retval] boolean *value);
+        [propget] HRESULT CustomDeveloperData([out, retval] HSTRING *value);
+        [propget] HRESULT Images([out, retval] Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StoreImage *> **value);
+        [propget] HRESULT Videos([out, retval] Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StoreVideo *> **value);
+        [propget] HRESULT Availabilities([out, retval] Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StoreAvailability *> **value);
+        [propget] HRESULT Price([out, retval] Windows.Services.Store.StorePrice **value);
+        [propget] HRESULT ExtendedJsonData([out, retval] HSTRING *value);
+        [propget] HRESULT IsInUserCollection([out, retval] boolean *value);
+        [propget] HRESULT BundledSkus([out, retval] Windows.Foundation.Collections.IVectorView<HSTRING> **value);
+        [propget] HRESULT CollectionData([out, retval] Windows.Services.Store.StoreCollectionData **value);
+        HRESULT GetIsInstalledAsync([out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        [overload("RequestPurchaseAsync")]
+        HRESULT RequestPurchaseAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StorePurchaseResult *> **operation);
+        [overload("RequestPurchaseAsync")]
+        HRESULT RequestPurchaseWithPurchasePropertiesAsync([in] Windows.Services.Store.StorePurchaseProperties *store_purchase_properties, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StorePurchaseResult *> **operation);
+        [propget] HRESULT IsSubscription([out, retval] boolean *value);
+        [propget] HRESULT SubscriptionInfo([out, retval] Windows.Services.Store.StoreSubscriptionInfo **value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StoreProduct),
+        uuid(320e2c52-d760-450a-a42b-67d1e901ac90)
+    ]
+    interface IStoreProduct : IInspectable
+    {
+        [propget] HRESULT StoreId([out, retval] HSTRING *value);
+        [propget] HRESULT Language([out, retval] HSTRING *value);
+        [propget] HRESULT Title([out, retval] HSTRING *value);
+        [propget] HRESULT Description([out, retval] HSTRING *value);
+        [propget] HRESULT ProductKind([out, retval] HSTRING *value);
+        [propget] HRESULT HasDigitalDownload([out, retval] boolean *value);
+        [propget] HRESULT Keywords([out, retval] Windows.Foundation.Collections.IVectorView<HSTRING> **value);
+        [propget] HRESULT Images([out, retval] Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StoreImage *> **value);
+        [propget] HRESULT Videos([out, retval] Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StoreVideo *> **value);
+        [propget] HRESULT Skus([out, retval] Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StoreSku *> **value);
+        [propget] HRESULT IsInUserCollection([out, retval] boolean *value);
+        [propget] HRESULT Price([out, retval] Windows.Services.Store.StorePrice **value);
+        [propget] HRESULT ExtendedJsonData([out, retval] HSTRING *value);
+        [propget] HRESULT LinkUri([out, retval] Windows.Foundation.Uri **value);
+        HRESULT GetIsAnySkuInstalledAsync([out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        [overload("RequestPurchaseAsync")]
+        HRESULT RequestPurchaseAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StorePurchaseResult *> **operation);
+        [overload("RequestPurchaseAsync")]
+        HRESULT RequestPurchaseWithPurchasePropertiesAsync([in] Windows.Services.Store.StorePurchaseProperties *store_purchase_properties, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StorePurchaseResult *> **operation);
+        [propget] HRESULT InAppOfferToken([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StoreProductResult),
+        uuid(b7674f73-3c87-4ee1-8201-f428359bd3af)
+    ]
+    interface IStoreProductResult : IInspectable
+    {
+        [propget] HRESULT Product([out, retval] Windows.Services.Store.StoreProduct **value);
+        [propget] HRESULT ExtendedError([out, retval] HRESULT *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StoreProductQueryResult),
+        uuid(d805e6c5-d456-4ff6-8049-9076d5165f73)
+    ]
+    interface IStoreProductQueryResult : IInspectable
+    {
+        [propget] HRESULT Products([out, retval] Windows.Foundation.Collections.IMapView<HSTRING, Windows.Services.Store.StoreProduct *> **value);
+        [propget] HRESULT ExtendedError([out, retval] HRESULT *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StoreProductPagedQueryResult),
+        uuid(c92718c5-4dd5-4869-a462-ecc6872e43c5)
+    ]
+    interface IStoreProductPagedQueryResult : IInspectable
+    {
+        [propget] HRESULT Products([out, retval] Windows.Foundation.Collections.IMapView<HSTRING, Windows.Services.Store.StoreProduct *> **value);
+        [propget] HRESULT HasMoreResults([out, retval] boolean *value);
+        [propget] HRESULT ExtendedError([out, retval] HRESULT *value);
+        HRESULT GetNextAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreProductPagedQueryResult *> **operation);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StoreConsumableResult),
+        uuid(ea5dab72-6a00-4052-be5b-bfdab4433352)
+    ]
+    interface IStoreConsumableResult : IInspectable
+    {
+        [propget] HRESULT Status([out, retval] Windows.Services.Store.StoreConsumableStatus *value);
+        [propget] HRESULT TrackingId([out, retval] GUID *value);
+        [propget] HRESULT BalanceRemaining([out, retval] UINT32 *value);
+        [propget] HRESULT ExtendedError([out, retval] HRESULT *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StorePackageLicense),
+        uuid(0c465714-14e1-4973-bd14-f77724271e99)
+    ]
+    interface IStorePackageLicense : IInspectable
+        requires Windows.Foundation.IClosable
+    {
+        [eventadd] HRESULT LicenseLost([in] Windows.Foundation.TypedEventHandler<Windows.Services.Store.StorePackageLicense *, IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT LicenseLost([in] EventRegistrationToken token);
+        [propget] HRESULT Package([out, retval] Windows.ApplicationModel.Package **value);
+        [propget] HRESULT IsValid([out, retval] boolean *value);
+        HRESULT ReleaseLicense();
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StoreAcquireLicenseResult),
+        uuid(fbd7946d-f040-4cb3-9a39-29bcecdbe22d)
+    ]
+    interface IStoreAcquireLicenseResult : IInspectable
+    {
+        [propget] HRESULT StorePackageLicense([out, retval] Windows.Services.Store.StorePackageLicense **value);
+        [propget] HRESULT ExtendedError([out, retval] HRESULT *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 2.0),
+        exclusiveto(Windows.Services.Store.StoreCanAcquireLicenseResult),
+        uuid(3a693db3-0088-482f-86d5-bd46522663ad)
+    ]
+    interface IStoreCanAcquireLicenseResult : IInspectable
+    {
+        [propget] HRESULT ExtendedError([out, retval] HRESULT *value);
+        [propget] HRESULT LicensableSku([out, retval] HSTRING *value);
+        [propget] HRESULT Status([out, retval] Windows.Services.Store.StoreCanLicenseStatus *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StorePackageUpdate),
+        uuid(140fa150-3cbf-4a35-b91f-48271c31b072)
+    ]
+    interface IStorePackageUpdate : IInspectable
+    {
+        [propget] HRESULT Package([out, retval] Windows.ApplicationModel.Package **value);
+        [propget] HRESULT Mandatory([out, retval] boolean *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 3.0),
+        exclusiveto(Windows.Services.Store.StoreQueueItemStatus),
+        uuid(9bd6796f-9cc3-4ec3-b2ef-7be433b30174)
+    ]
+    interface IStoreQueueItemStatus : IInspectable
+    {
+        [propget] HRESULT PackageInstallState([out, retval] Windows.Services.Store.StoreQueueItemState *value);
+        [propget] HRESULT PackageInstallExtendedState([out, retval] Windows.Services.Store.StoreQueueItemExtendedState *value);
+        [propget] HRESULT UpdateStatus([out, retval] Windows.Services.Store.StorePackageUpdateStatus *value);
+        [propget] HRESULT ExtendedError([out, retval] HRESULT *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 3.0),
+        exclusiveto(Windows.Services.Store.StoreQueueItemCompletedEventArgs),
+        uuid(1247df6c-b44a-439b-bb07-1d3003d005c2)
+    ]
+    interface IStoreQueueItemCompletedEventArgs : IInspectable
+    {
+        [propget] HRESULT Status([out, retval] Windows.Services.Store.StoreQueueItemStatus **value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 3.0),
+        exclusiveto(Windows.Services.Store.StoreQueueItem),
+        uuid(56d5c32b-f830-4293-9188-cad2dcde7357)
+    ]
+    interface IStoreQueueItem : IInspectable
+    {
+        [propget] HRESULT ProductId([out, retval] HSTRING *value);
+        [propget] HRESULT PackageFamilyName([out, retval] HSTRING *value);
+        [propget] HRESULT InstallKind([out, retval] Windows.Services.Store.StoreQueueItemKind *value);
+        HRESULT GetCurrentStatus([out, retval] Windows.Services.Store.StoreQueueItemStatus **result);
+        [eventadd] HRESULT Completed([in] Windows.Foundation.TypedEventHandler<Windows.Services.Store.StoreQueueItem *, Windows.Services.Store.StoreQueueItemCompletedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Completed([in] EventRegistrationToken token);
+        [eventadd] HRESULT StatusChanged([in] Windows.Foundation.TypedEventHandler<Windows.Services.Store.StoreQueueItem *, IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT StatusChanged([in] EventRegistrationToken token);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 4.0),
+        exclusiveto(Windows.Services.Store.StoreQueueItem),
+        uuid(69491ca8-1ad4-447c-ad8c-a95035f64d82)
+    ]
+    interface IStoreQueueItem2 : IInspectable
+    {
+        HRESULT CancelInstallAsync([out, retval] Windows.Foundation.IAsyncAction **operation);
+        HRESULT PauseInstallAsync([out, retval] Windows.Foundation.IAsyncAction **operation);
+        HRESULT ResumeInstallAsync([out, retval] Windows.Foundation.IAsyncAction **operation);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StorePackageUpdateResult),
+        uuid(e79142ed-61f9-4893-b4fe-cf191603af7b)
+    ]
+    interface IStorePackageUpdateResult : IInspectable
+    {
+        [propget] HRESULT OverallState([out, retval] Windows.Services.Store.StorePackageUpdateState *value);
+        [propget] HRESULT StorePackageUpdateStatuses([out, retval] Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StorePackageUpdateStatus> **value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 3.0),
+        exclusiveto(Windows.Services.Store.StorePackageUpdateResult),
+        uuid(071d012e-bc62-4f2e-87ea-99d801aeaf98)
+    ]
+    interface IStorePackageUpdateResult2 : IInspectable
+    {
+        [propget] HRESULT StoreQueueItems([out, retval] Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StoreQueueItem *> **value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 3.0),
+        exclusiveto(Windows.Services.Store.StorePackageInstallOptions),
+        uuid(1d3d630c-0ccd-44dd-8c59-80810a729973)
+    ]
+    interface IStorePackageInstallOptions : IInspectable
+    {
+        [propget] HRESULT AllowForcedAppRestart([out, retval] boolean *value);
+        [propput] HRESULT AllowForcedAppRestart([in] boolean value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 3.0),
+        exclusiveto(Windows.Services.Store.StoreProductOptions),
+        uuid(5b34a0f9-a113-4811-8326-16199c927f31)
+    ]
+    interface IStoreProductOptions : IInspectable
+    {
+        [propget] HRESULT ActionFilters([out, retval] Windows.Foundation.Collections.IVector<HSTRING> **value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 3.0),
+        exclusiveto(Windows.Services.Store.StoreUninstallStorePackageResult),
+        uuid(9fca39fd-126f-4cda-b801-1346b8d0a260)
+    ]
+    interface IStoreUninstallStorePackageResult : IInspectable
+    {
+        [propget] HRESULT ExtendedError([out, retval] HRESULT *value);
+        [propget] HRESULT Status([out, retval] Windows.Services.Store.StoreUninstallStorePackageStatus *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 4.0),
+        exclusiveto(Windows.Services.Store.StoreRateAndReviewResult),
+        uuid(9d209d56-a6b5-4121-9b61-ee6d0fbdbdbb)
+    ]
+    interface IStoreRateAndReviewResult : IInspectable
+    {
+        [propget] HRESULT ExtendedError([out, retval] HRESULT *value);
+        [propget] HRESULT ExtendedJsonData([out, retval] HSTRING *value);
+        [propget] HRESULT WasUpdated([out, retval] boolean *value);
+        [propget] HRESULT Status([out, retval] Windows.Services.Store.StoreRateAndReviewStatus *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StoreSendRequestResult),
+        uuid(c73abe60-8272-4502-8a69-6e75153a4299)
+    ]
+    interface IStoreSendRequestResult : IInspectable
+    {
+        [propget] HRESULT Response([out, retval] HSTRING *value);
+        [propget] HRESULT ExtendedError([out, retval] HRESULT *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 2.0),
+        exclusiveto(Windows.Services.Store.StoreSendRequestResult),
+        uuid(2901296f-c0b0-49d0-8e8d-aa940af9c10b)
+    ]
+    interface IStoreSendRequestResult2 : IInspectable
+    {
+        [propget] HRESULT HttpStatusCode([out, retval] UINT32 *value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StoreRequestHelper),
+        uuid(6ce5e5f9-a0c9-4b2c-96a6-a171c630038d)
+    ]
+    interface IStoreRequestHelperStatics : IInspectable
+    {
+        HRESULT SendRequestAsync([in] Windows.Services.Store.StoreContext *context, [in] UINT32 request_kind, [in] HSTRING parameters_as_json, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreSendRequestResult *> **operation);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StoreContext),
+        uuid(9c06ee5f-15c0-4e72-9330-d6191cebd19c)
+    ]
+    interface IStoreContextStatics : IInspectable
+    {
+        HRESULT GetDefault([out, retval] Windows.Services.Store.StoreContext **value);
+        HRESULT GetForUser([in] Windows.System.User *user, [out, retval] Windows.Services.Store.StoreContext **value);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        exclusiveto(Windows.Services.Store.StoreContext),
+        uuid(ac98b6be-f4fd-4912-babd-5035e5e8bcab)
+    ]
+    interface IStoreContext : IInspectable
+    {
+        [propget] HRESULT User([out, retval] Windows.System.User **value);
+        [eventadd] HRESULT OfflineLicensesChanged([in] Windows.Foundation.TypedEventHandler<Windows.Services.Store.StoreContext *, IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT OfflineLicensesChanged([in] EventRegistrationToken token);
+        HRESULT GetCustomerPurchaseIdAsync([in] HSTRING service_ticket, [in] HSTRING publisher_user_id, [out, retval] Windows.Foundation.IAsyncOperation<HSTRING> **operation);
+        HRESULT GetCustomerCollectionsIdAsync([in] HSTRING service_ticket, [in] HSTRING publisher_user_id, [out, retval] Windows.Foundation.IAsyncOperation<HSTRING> **operation);
+        HRESULT GetAppLicenseAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreAppLicense *> **operation);
+        HRESULT GetStoreProductForCurrentAppAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreProductResult *> **operation);
+        [overload("GetStoreProductsAsync")]
+        HRESULT GetStoreProductsAsync([in] Windows.Foundation.Collections.IIterable<HSTRING> *product_kinds, [in] Windows.Foundation.Collections.IIterable<HSTRING> *store_ids, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreProductQueryResult *> **operation);
+        HRESULT GetAssociatedStoreProductsAsync([in] Windows.Foundation.Collections.IIterable<HSTRING> *product_kinds, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreProductQueryResult *> **operation);
+        HRESULT GetAssociatedStoreProductsWithPagingAsync([in] Windows.Foundation.Collections.IIterable<HSTRING> *product_kinds, [in] UINT32 max_items_to_retrieve_per_page, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreProductPagedQueryResult *> **operation);
+        HRESULT GetUserCollectionAsync([in] Windows.Foundation.Collections.IIterable<HSTRING> *product_kinds, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreProductQueryResult *> **operation);
+        HRESULT GetUserCollectionWithPagingAsync([in] Windows.Foundation.Collections.IIterable<HSTRING> *product_kinds, [in] UINT32 max_items_to_retrieve_per_page, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreProductPagedQueryResult *> **operation);
+        HRESULT ReportConsumableFulfillmentAsync([in] HSTRING product_store_id, [in] UINT32 quantity, [in] GUID tracking_id, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreConsumableResult *> **operation);
+        HRESULT GetConsumableBalanceRemainingAsync([in] HSTRING product_store_id, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreConsumableResult *> **operation);
+        HRESULT AcquireStoreLicenseForOptionalPackageAsync([in] Windows.ApplicationModel.Package *optional_package, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreAcquireLicenseResult *> **operation);
+        [overload("RequestPurchaseAsync")]
+        HRESULT RequestPurchaseAsync([in] HSTRING store_id, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StorePurchaseResult *> **operation);
+        [overload("RequestPurchaseAsync")]
+        HRESULT RequestPurchaseWithPurchasePropertiesAsync([in] HSTRING store_id, [in] Windows.Services.Store.StorePurchaseProperties *store_purchase_properties, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StorePurchaseResult *> **operation);
+        HRESULT GetAppAndOptionalStorePackageUpdatesAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StorePackageUpdate *> *> **operation);
+        HRESULT RequestDownloadStorePackageUpdatesAsync([in] Windows.Foundation.Collections.IIterable<Windows.Services.Store.StorePackageUpdate *> *store_package_updates, [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Services.Store.StorePackageUpdateResult *, Windows.Services.Store.StorePackageUpdateStatus> **operation);
+        HRESULT RequestDownloadAndInstallStorePackageUpdatesAsync([in] Windows.Foundation.Collections.IIterable<Windows.Services.Store.StorePackageUpdate *> *store_package_updates, [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Services.Store.StorePackageUpdateResult *, Windows.Services.Store.StorePackageUpdateStatus> **operation);
+        [overload("RequestDownloadAndInstallStorePackagesAsync")]
+        HRESULT RequestDownloadAndInstallStorePackagesAsync([in] Windows.Foundation.Collections.IIterable<HSTRING> *store_ids, [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Services.Store.StorePackageUpdateResult *, Windows.Services.Store.StorePackageUpdateStatus> **operation);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 2.0),
+        exclusiveto(Windows.Services.Store.StoreContext),
+        uuid(18bc54da-7bd9-452c-9116-3bbd06ffc63a)
+    ]
+    interface IStoreContext2 : IInspectable
+    {
+        HRESULT FindStoreProductForPackageAsync([in] Windows.Foundation.Collections.IIterable<HSTRING> *product_kinds, [in] Windows.ApplicationModel.Package *package, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreProductResult *> **operation);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 3.0),
+        exclusiveto(Windows.Services.Store.StoreContext),
+        uuid(e26226ca-1a01-4730-85a6-ecc896e4ae38)
+    ]
+    interface IStoreContext3 : IInspectable
+    {
+        [propget] HRESULT CanSilentlyDownloadStorePackageUpdates([out, retval] boolean *value);
+        HRESULT TrySilentDownloadStorePackageUpdatesAsync([in] Windows.Foundation.Collections.IIterable<Windows.Services.Store.StorePackageUpdate *> *store_package_updates, [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Services.Store.StorePackageUpdateResult *, Windows.Services.Store.StorePackageUpdateStatus> **operation);
+        HRESULT TrySilentDownloadAndInstallStorePackageUpdatesAsync([in] Windows.Foundation.Collections.IIterable<Windows.Services.Store.StorePackageUpdate *> *store_package_updates, [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Services.Store.StorePackageUpdateResult *, Windows.Services.Store.StorePackageUpdateStatus> **operation);
+        HRESULT CanAcquireStoreLicenseForOptionalPackageAsync([in] Windows.ApplicationModel.Package *optional_package, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreCanAcquireLicenseResult *> **operation);
+        HRESULT CanAcquireStoreLicenseAsync([in] HSTRING product_store_id, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreCanAcquireLicenseResult *> **operation);
+        [overload("GetStoreProductsAsync")]
+        HRESULT GetStoreProductsWithOptionsAsync([in] Windows.Foundation.Collections.IIterable<HSTRING> *product_kinds, [in] Windows.Foundation.Collections.IIterable<HSTRING> *store_ids, [in] Windows.Services.Store.StoreProductOptions *store_product_options, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreProductQueryResult *> **operation);
+        HRESULT GetAssociatedStoreQueueItemsAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StoreQueueItem *> *> **operation);
+        HRESULT GetStoreQueueItemsAsync([in] Windows.Foundation.Collections.IIterable<HSTRING> *store_ids, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StoreQueueItem *> *> **operation);
+        [overload("RequestDownloadAndInstallStorePackagesAsync")]
+        HRESULT RequestDownloadAndInstallStorePackagesWithInstallOptionsAsync([in] Windows.Foundation.Collections.IIterable<HSTRING> *store_ids, [in] Windows.Services.Store.StorePackageInstallOptions *store_package_install_options, [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Services.Store.StorePackageUpdateResult *, Windows.Services.Store.StorePackageUpdateStatus> **operation);
+        HRESULT DownloadAndInstallStorePackagesAsync([in] Windows.Foundation.Collections.IIterable<HSTRING> *store_ids, [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Services.Store.StorePackageUpdateResult *, Windows.Services.Store.StorePackageUpdateStatus> **operation);
+        HRESULT RequestUninstallStorePackageAsync([in] Windows.ApplicationModel.Package *package, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreUninstallStorePackageResult *> **operation);
+        HRESULT RequestUninstallStorePackageByStoreIdAsync([in] HSTRING store_id, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreUninstallStorePackageResult *> **operation);
+        HRESULT UninstallStorePackageAsync([in] Windows.ApplicationModel.Package *package, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreUninstallStorePackageResult *> **operation);
+        HRESULT UninstallStorePackageByStoreIdAsync([in] HSTRING store_id, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreUninstallStorePackageResult *> **operation);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 4.0),
+        exclusiveto(Windows.Services.Store.StoreContext),
+        uuid(af9c6f69-bea1-4bf4-8e74-ae03e206c6b0)
+    ]
+    interface IStoreContext4 : IInspectable
+    {
+        HRESULT RequestRateAndReviewAppAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreRateAndReviewResult *> **operation);
+        HRESULT SetInstallOrderForAssociatedStoreQueueItemsAsync([in] Windows.Foundation.Collections.IIterable<Windows.Services.Store.StoreQueueItem *> *items, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.Services.Store.StoreQueueItem *> *> **operation);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 5.0),
+        exclusiveto(Windows.Services.Store.StoreContext),
+        uuid(6de6c52b-c43a-5953-b39a-71643c57d96e)
+    ]
+    interface IStoreContext5 : IInspectable
+    {
+        HRESULT GetUserPurchaseHistoryAsync([in] Windows.Foundation.Collections.IIterable<HSTRING> *product_kinds, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreProductQueryResult *> **operation);
+        HRESULT GetAssociatedStoreProductsByInAppOfferTokenAsync([in] Windows.Foundation.Collections.IIterable<HSTRING> *in_app_offer_tokens, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StoreProductQueryResult *> **operation);
+        HRESULT RequestPurchaseByInAppOfferTokenAsync([in] HSTRING in_app_offer_token, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Services.Store.StorePurchaseResult *> **operation);
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreAcquireLicenseResult
+    {
+        [default] interface Windows.Services.Store.IStoreAcquireLicenseResult;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreAppLicense
+    {
+        [default] interface Windows.Services.Store.IStoreAppLicense;
+        [contract(Windows.Services.Store.StoreContract, 4.0)] interface Windows.Services.Store.IStoreAppLicense2;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreAvailability
+    {
+        [default] interface Windows.Services.Store.IStoreAvailability;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 2.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreCanAcquireLicenseResult
+    {
+        [default] interface Windows.Services.Store.IStoreCanAcquireLicenseResult;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreCollectionData
+    {
+        [default] interface Windows.Services.Store.IStoreCollectionData;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreConsumableResult
+    {
+        [default] interface Windows.Services.Store.IStoreConsumableResult;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.Services.Store.IStoreContextStatics, Windows.Services.Store.StoreContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass StoreContext
+    {
+        [default] interface Windows.Services.Store.IStoreContext;
+        [contract(Windows.Services.Store.StoreContract, 2.0)] interface Windows.Services.Store.IStoreContext2;
+        [contract(Windows.Services.Store.StoreContract, 3.0)] interface Windows.Services.Store.IStoreContext3;
+        [contract(Windows.Services.Store.StoreContract, 4.0)] interface Windows.Services.Store.IStoreContext4;
+        [contract(Windows.Services.Store.StoreContract, 5.0)] interface Windows.Services.Store.IStoreContext5;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreImage
+    {
+        [default] interface Windows.Services.Store.IStoreImage;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreLicense
+    {
+        [default] interface Windows.Services.Store.IStoreLicense;
+    }
+
+    [
+        activatable(Windows.Services.Store.StoreContract, 3.0),
+        contract(Windows.Services.Store.StoreContract, 3.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StorePackageInstallOptions
+    {
+        [default] interface Windows.Services.Store.IStorePackageInstallOptions;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StorePackageLicense
+    {
+        [default] interface Windows.Services.Store.IStorePackageLicense;
+        interface Windows.Foundation.IClosable;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StorePackageUpdate
+    {
+        [default] interface Windows.Services.Store.IStorePackageUpdate;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StorePackageUpdateResult
+    {
+        [default] interface Windows.Services.Store.IStorePackageUpdateResult;
+        [contract(Windows.Services.Store.StoreContract, 3.0)] interface Windows.Services.Store.IStorePackageUpdateResult2;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StorePrice
+    {
+        [default] interface Windows.Services.Store.IStorePrice;
+        [contract(Windows.Services.Store.StoreContract, 5.0)] interface Windows.Services.Store.IStorePrice2;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreProduct
+    {
+        [default] interface Windows.Services.Store.IStoreProduct;
+    }
+
+    [
+        activatable(Windows.Services.Store.StoreContract, 3.0),
+        contract(Windows.Services.Store.StoreContract, 3.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreProductOptions
+    {
+        [default] interface Windows.Services.Store.IStoreProductOptions;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreProductPagedQueryResult
+    {
+        [default] interface Windows.Services.Store.IStoreProductPagedQueryResult;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreProductQueryResult
+    {
+        [default] interface Windows.Services.Store.IStoreProductQueryResult;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreProductResult
+    {
+        [default] interface Windows.Services.Store.IStoreProductResult;
+    }
+
+    [
+        activatable(Windows.Services.Store.StoreContract, 1.0),
+        activatable(Windows.Services.Store.IStorePurchasePropertiesFactory, Windows.Services.Store.StoreContract, 1.0),
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StorePurchaseProperties
+    {
+        [default] interface Windows.Services.Store.IStorePurchaseProperties;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StorePurchaseResult
+    {
+        [default] interface Windows.Services.Store.IStorePurchaseResult;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 3.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreQueueItem
+    {
+        [default] interface Windows.Services.Store.IStoreQueueItem;
+        [contract(Windows.Services.Store.StoreContract, 4.0)] interface Windows.Services.Store.IStoreQueueItem2;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 3.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreQueueItemCompletedEventArgs
+    {
+        [default] interface Windows.Services.Store.IStoreQueueItemCompletedEventArgs;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 3.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreQueueItemStatus
+    {
+        [default] interface Windows.Services.Store.IStoreQueueItemStatus;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 4.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreRateAndReviewResult
+    {
+        [default] interface Windows.Services.Store.IStoreRateAndReviewResult;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.Services.Store.IStoreRequestHelperStatics, Windows.Services.Store.StoreContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass StoreRequestHelper
+    {
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreSendRequestResult
+    {
+        [default] interface Windows.Services.Store.IStoreSendRequestResult;
+        [contract(Windows.Services.Store.StoreContract, 2.0)] interface Windows.Services.Store.IStoreSendRequestResult2;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreSku
+    {
+        [default] interface Windows.Services.Store.IStoreSku;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreSubscriptionInfo
+    {
+        [default] interface Windows.Services.Store.IStoreSubscriptionInfo;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 3.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreUninstallStorePackageResult
+    {
+        [default] interface Windows.Services.Store.IStoreUninstallStorePackageResult;
+    }
+
+    [
+        contract(Windows.Services.Store.StoreContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreVideo
+    {
+        [default] interface Windows.Services.Store.IStoreVideo;
+    }
+}

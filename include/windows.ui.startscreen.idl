@@ -1,0 +1,508 @@
+/*
+ * Copyright (C) 2026 Wine contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.applicationmodel.core.idl";
+import "windows.system.idl";
+import "windows.ui.idl";
+import "windows.ui.popups.idl";
+
+namespace Windows.UI.StartScreen
+{
+    typedef enum ForegroundText ForegroundText;
+    typedef enum JumpListItemKind JumpListItemKind;
+    typedef enum JumpListSystemGroupKind JumpListSystemGroupKind;
+    typedef enum TileOptions TileOptions;
+    typedef enum TileSize TileSize;
+
+    interface IJumpList;
+    interface IJumpListItem;
+    interface IJumpListItemStatics;
+    interface IJumpListStatics;
+    interface ISecondaryTile;
+    interface ISecondaryTile2;
+    interface ISecondaryTileFactory;
+    interface ISecondaryTileFactory2;
+    interface ISecondaryTileStatics;
+    interface ISecondaryTileVisualElements;
+    interface IStartScreenManager;
+    interface IStartScreenManager2;
+    interface IStartScreenManagerStatics;
+    interface IVisualElementsRequest;
+    interface IVisualElementsRequestDeferral;
+    interface IVisualElementsRequestedEventArgs;
+
+    runtimeclass JumpList;
+    runtimeclass JumpListItem;
+    runtimeclass SecondaryTile;
+    runtimeclass SecondaryTileVisualElements;
+    runtimeclass StartScreenManager;
+    runtimeclass VisualElementsRequest;
+    runtimeclass VisualElementsRequestDeferral;
+    runtimeclass VisualElementsRequestedEventArgs;
+
+    declare
+    {
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.StartScreen.JumpListItem *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.StartScreen.JumpListItem *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.StartScreen.JumpListItem *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.StartScreen.JumpListItem *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.StartScreen.SecondaryTile *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.StartScreen.SecondaryTile *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.StartScreen.SecondaryTile *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.StartScreen.SecondaryTileVisualElements *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.StartScreen.SecondaryTileVisualElements *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.StartScreen.SecondaryTileVisualElements *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.UI.StartScreen.JumpList *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.UI.StartScreen.JumpList *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVectorView<Windows.UI.StartScreen.SecondaryTile *> *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.UI.StartScreen.SecondaryTile *> *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.StartScreen.SecondaryTile *, Windows.UI.StartScreen.VisualElementsRequestedEventArgs *>;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum ForegroundText
+    {
+        Dark  = 0,
+        Light = 1,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 2.0)
+    ]
+    enum JumpListItemKind
+    {
+        Arguments = 0,
+        Separator = 1,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 2.0)
+    ]
+    enum JumpListSystemGroupKind
+    {
+        None     = 0,
+        Frequent = 1,
+        Recent   = 2,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        flags
+    ]
+    enum TileOptions
+    {
+        None               = 0x0,
+        ShowNameOnLogo     = 0x1,
+        ShowNameOnWideLogo = 0x2,
+        CopyOnDeployment   = 0x4,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum TileSize
+    {
+        Default       = 0,
+        Square30x30   = 1,
+        Square70x70   = 2,
+        Square150x150 = 3,
+        Wide310x150   = 4,
+        Square310x310 = 5,
+        Square71x71   = 6,
+        Square44x44   = 7,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0),
+        exclusiveto(Windows.UI.StartScreen.StartScreenManager),
+        uuid(7865ef0f-b585-464e-8993-34e8f8738d48)
+    ]
+    interface IStartScreenManagerStatics : IInspectable
+    {
+        HRESULT GetDefault([out, retval] Windows.UI.StartScreen.StartScreenManager **value);
+        HRESULT GetForUser([in] Windows.System.User *user, [out, retval] Windows.UI.StartScreen.StartScreenManager **result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0),
+        exclusiveto(Windows.UI.StartScreen.StartScreenManager),
+        uuid(4a1dcbcb-26e9-4eb4-8933-859eb6ecdb29)
+    ]
+    interface IStartScreenManager : IInspectable
+    {
+        [propget] HRESULT User([out, retval] Windows.System.User **value);
+        HRESULT SupportsAppListEntry([in] Windows.ApplicationModel.Core.AppListEntry *app_list_entry,
+                                     [out, retval] boolean *result);
+        HRESULT ContainsAppListEntryAsync([in] Windows.ApplicationModel.Core.AppListEntry *app_list_entry,
+                                          [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        HRESULT RequestAddAppListEntryAsync([in] Windows.ApplicationModel.Core.AppListEntry *app_list_entry,
+                                            [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 7.0),
+        exclusiveto(Windows.UI.StartScreen.StartScreenManager),
+        uuid(08a716b6-316b-4ad9-acb8-fe9cf00bd608)
+    ]
+    interface IStartScreenManager2 : IInspectable
+    {
+        HRESULT ContainsSecondaryTileAsync([in] HSTRING tile_id,
+                                           [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        HRESULT TryRemoveSecondaryTileAsync([in] HSTRING tile_id,
+                                            [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 2.0),
+        exclusiveto(Windows.UI.StartScreen.JumpList),
+        uuid(a7e0c681-e67e-4b74-8250-3f322c4d92c3)
+    ]
+    interface IJumpListStatics : IInspectable
+    {
+        HRESULT LoadCurrentAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.UI.StartScreen.JumpList *> **result);
+        HRESULT IsSupported([out, retval] boolean *result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 2.0),
+        exclusiveto(Windows.UI.StartScreen.JumpList),
+        uuid(b0234c3e-cd6f-4cb6-a611-61fd505f3ed1)
+    ]
+    interface IJumpList : IInspectable
+    {
+        [propget] HRESULT Items([out, retval] Windows.Foundation.Collections.IVector<Windows.UI.StartScreen.JumpListItem *> **value);
+        [propget] HRESULT SystemGroupKind([out, retval] Windows.UI.StartScreen.JumpListSystemGroupKind *value);
+        [propput] HRESULT SystemGroupKind([in] Windows.UI.StartScreen.JumpListSystemGroupKind value);
+        HRESULT SaveAsync([out, retval] Windows.Foundation.IAsyncAction **result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 2.0),
+        exclusiveto(Windows.UI.StartScreen.JumpListItem),
+        uuid(f1bfc4e8-c7aa-49cb-8dde-ecfccd7ad7e4)
+    ]
+    interface IJumpListItemStatics : IInspectable
+    {
+        HRESULT CreateWithArguments([in] HSTRING arguments, [in] HSTRING display_name,
+                                    [out, retval] Windows.UI.StartScreen.JumpListItem **result);
+        HRESULT CreateSeparator([out, retval] Windows.UI.StartScreen.JumpListItem **result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 2.0),
+        exclusiveto(Windows.UI.StartScreen.JumpListItem),
+        uuid(7adb6717-8b5d-4820-995b-9b418dbe48b0)
+    ]
+    interface IJumpListItem : IInspectable
+    {
+        [propget] HRESULT Kind([out, retval] Windows.UI.StartScreen.JumpListItemKind *value);
+        [propget] HRESULT Arguments([out, retval] HSTRING *value);
+        [propget] HRESULT RemovedByUser([out, retval] boolean *value);
+        [propget] HRESULT Description([out, retval] HSTRING *value);
+        [propput] HRESULT Description([in] HSTRING value);
+        [propget] HRESULT DisplayName([out, retval] HSTRING *value);
+        [propput] HRESULT DisplayName([in] HSTRING value);
+        [propget] HRESULT GroupName([out, retval] HSTRING *value);
+        [propput] HRESULT GroupName([in] HSTRING value);
+        [propget] HRESULT Logo([out, retval] Windows.Foundation.Uri **value);
+        [propput] HRESULT Logo([in] Windows.Foundation.Uri *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.UI.StartScreen.SecondaryTileVisualElements),
+        uuid(1d8df333-815e-413f-9f50-a81da70a96b2)
+    ]
+    interface ISecondaryTileVisualElements : IInspectable
+    {
+        [propput] HRESULT Square30x30Logo([in] Windows.Foundation.Uri *value);
+        [propget] HRESULT Square30x30Logo([out, retval] Windows.Foundation.Uri **value);
+        [propput] HRESULT Square70x70Logo([in] Windows.Foundation.Uri *value);
+        [propget] HRESULT Square70x70Logo([out, retval] Windows.Foundation.Uri **value);
+        [propput] HRESULT Square150x150Logo([in] Windows.Foundation.Uri *value);
+        [propget] HRESULT Square150x150Logo([out, retval] Windows.Foundation.Uri **value);
+        [propput] HRESULT Wide310x150Logo([in] Windows.Foundation.Uri *value);
+        [propget] HRESULT Wide310x150Logo([out, retval] Windows.Foundation.Uri **value);
+        [propput] HRESULT Square310x310Logo([in] Windows.Foundation.Uri *value);
+        [propget] HRESULT Square310x310Logo([out, retval] Windows.Foundation.Uri **value);
+        [propput] HRESULT ForegroundText([in] Windows.UI.StartScreen.ForegroundText value);
+        [propget] HRESULT ForegroundText([out, retval] Windows.UI.StartScreen.ForegroundText *value);
+        [propput] HRESULT BackgroundColor([in] Windows.UI.Color value);
+        [propget] HRESULT BackgroundColor([out, retval] Windows.UI.Color *value);
+        [propput] HRESULT ShowNameOnSquare150x150Logo([in] boolean value);
+        [propget] HRESULT ShowNameOnSquare150x150Logo([out, retval] boolean *value);
+        [propput] HRESULT ShowNameOnWide310x150Logo([in] boolean value);
+        [propget] HRESULT ShowNameOnWide310x150Logo([out, retval] boolean *value);
+        [propput] HRESULT ShowNameOnSquare310x310Logo([in] boolean value);
+        [propget] HRESULT ShowNameOnSquare310x310Logo([out, retval] boolean *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.UI.StartScreen.VisualElementsRequestDeferral),
+        uuid(a1656eb0-0126-4357-8204-bd82bb2a046d)
+    ]
+    interface IVisualElementsRequestDeferral : IInspectable
+    {
+        HRESULT Complete();
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.UI.StartScreen.VisualElementsRequest),
+        uuid(c138333a-9308-4072-88cc-d068db347c68)
+    ]
+    interface IVisualElementsRequest : IInspectable
+    {
+        [propget] HRESULT VisualElements([out, retval] Windows.UI.StartScreen.SecondaryTileVisualElements **value);
+        [propget] HRESULT AlternateVisualElements([out, retval] Windows.Foundation.Collections.IVectorView<Windows.UI.StartScreen.SecondaryTileVisualElements *> **value);
+        [propget] HRESULT Deadline([out, retval] Windows.Foundation.DateTime *value);
+        HRESULT GetDeferral([out, retval] Windows.UI.StartScreen.VisualElementsRequestDeferral **deferral);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.UI.StartScreen.VisualElementsRequestedEventArgs),
+        uuid(7b6fc982-3a0d-4ece-af96-cd17e1b00b2d)
+    ]
+    interface IVisualElementsRequestedEventArgs : IInspectable
+    {
+        [propget] HRESULT Request([out, retval] Windows.UI.StartScreen.VisualElementsRequest **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.UI.StartScreen.SecondaryTile),
+        uuid(9e9e51e0-2bb5-4bc0-bb8d-42b23abcc88d)
+    ]
+    interface ISecondaryTile : IInspectable
+    {
+        [propput] HRESULT TileId([in] HSTRING value);
+        [propget] HRESULT TileId([out, retval] HSTRING *value);
+        [propput] HRESULT Arguments([in] HSTRING value);
+        [propget] HRESULT Arguments([out, retval] HSTRING *value);
+        [propput] HRESULT ShortName([in] HSTRING value);
+        [propget] HRESULT ShortName([out, retval] HSTRING *value);
+        [propput] HRESULT DisplayName([in] HSTRING value);
+        [propget] HRESULT DisplayName([out, retval] HSTRING *value);
+        [propput] HRESULT Logo([in] Windows.Foundation.Uri *value);
+        [propget] HRESULT Logo([out, retval] Windows.Foundation.Uri **value);
+        [propput] HRESULT SmallLogo([in] Windows.Foundation.Uri *value);
+        [propget] HRESULT SmallLogo([out, retval] Windows.Foundation.Uri **value);
+        [propput] HRESULT WideLogo([in] Windows.Foundation.Uri *value);
+        [propget] HRESULT WideLogo([out, retval] Windows.Foundation.Uri **value);
+        [propput] HRESULT LockScreenBadgeLogo([in] Windows.Foundation.Uri *value);
+        [propget] HRESULT LockScreenBadgeLogo([out, retval] Windows.Foundation.Uri **value);
+        [propput] HRESULT LockScreenDisplayBadgeAndTileText([in] boolean value);
+        [propget] HRESULT LockScreenDisplayBadgeAndTileText([out, retval] boolean *value);
+        [propput] HRESULT TileOptions([in] Windows.UI.StartScreen.TileOptions value);
+        [propget] HRESULT TileOptions([out, retval] Windows.UI.StartScreen.TileOptions *value);
+        [propput] HRESULT ForegroundText([in] Windows.UI.StartScreen.ForegroundText value);
+        [propget] HRESULT ForegroundText([out, retval] Windows.UI.StartScreen.ForegroundText *value);
+        [propput] HRESULT BackgroundColor([in] Windows.UI.Color value);
+        [propget] HRESULT BackgroundColor([out, retval] Windows.UI.Color *value);
+        [overload("RequestCreateAsync")]
+        HRESULT RequestCreateAsync([out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        [overload("RequestCreateAsync")]
+        HRESULT RequestCreateAsyncWithPoint([in] Windows.Foundation.Point invocation_point,
+                                            [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        [overload("RequestCreateForSelectionAsync")]
+        HRESULT RequestCreateAsyncWithRect([in] Windows.Foundation.Rect selection,
+                                           [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        [overload("RequestCreateForSelectionAsync")]
+        HRESULT RequestCreateAsyncWithRectAndPlacement([in] Windows.Foundation.Rect selection,
+                                                       [in] Windows.UI.Popups.Placement preferred_placement,
+                                                       [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        [overload("RequestDeleteAsync")]
+        HRESULT RequestDeleteAsync([out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        [overload("RequestDeleteAsync")]
+        HRESULT RequestDeleteAsyncWithPoint([in] Windows.Foundation.Point invocation_point,
+                                            [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        [overload("RequestDeleteForSelectionAsync")]
+        HRESULT RequestDeleteAsyncWithRect([in] Windows.Foundation.Rect selection,
+                                           [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        [overload("RequestDeleteForSelectionAsync")]
+        HRESULT RequestDeleteAsyncWithRectAndPlacement([in] Windows.Foundation.Rect selection,
+                                                       [in] Windows.UI.Popups.Placement preferred_placement,
+                                                       [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        HRESULT UpdateAsync([out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.UI.StartScreen.SecondaryTile),
+        uuid(b2f6cc35-3250-4990-923c-294ab4b694dd)
+    ]
+    interface ISecondaryTile2 : IInspectable
+        requires Windows.UI.StartScreen.ISecondaryTile
+    {
+        [propput] HRESULT PhoneticName([in] HSTRING value);
+        [propget] HRESULT PhoneticName([out, retval] HSTRING *value);
+        [propget] HRESULT VisualElements([out, retval] Windows.UI.StartScreen.SecondaryTileVisualElements **value);
+        [propput] HRESULT RoamingEnabled([in] boolean value);
+        [propget] HRESULT RoamingEnabled([out, retval] boolean *value);
+        [eventadd] HRESULT VisualElementsRequested([in] Windows.Foundation.TypedEventHandler<Windows.UI.StartScreen.SecondaryTile *, Windows.UI.StartScreen.VisualElementsRequestedEventArgs *> *handler,
+                                                   [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT VisualElementsRequested([in] EventRegistrationToken token);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.UI.StartScreen.SecondaryTile),
+        uuid(57f52ca0-51bc-4abf-8ebf-627a0398b05a)
+    ]
+    interface ISecondaryTileFactory : IInspectable
+    {
+        HRESULT CreateTile([in] HSTRING tile_id, [in] HSTRING short_name, [in] HSTRING display_name,
+                           [in] HSTRING arguments, [in] Windows.UI.StartScreen.TileOptions tile_options,
+                           [in] Windows.Foundation.Uri *logo_reference,
+                           [out, retval] Windows.UI.StartScreen.SecondaryTile **tile);
+        HRESULT CreateWideTile([in] HSTRING tile_id, [in] HSTRING short_name, [in] HSTRING display_name,
+                               [in] HSTRING arguments, [in] Windows.UI.StartScreen.TileOptions tile_options,
+                               [in] Windows.Foundation.Uri *logo_reference,
+                               [in] Windows.Foundation.Uri *wide_logo_reference,
+                               [out, retval] Windows.UI.StartScreen.SecondaryTile **tile);
+        HRESULT CreateWithId([in] HSTRING tile_id, [out, retval] Windows.UI.StartScreen.SecondaryTile **tile);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.UI.StartScreen.SecondaryTile),
+        uuid(274b8a3b-522d-448e-9eb2-d0672ab345c8)
+    ]
+    interface ISecondaryTileFactory2 : IInspectable
+        requires Windows.UI.StartScreen.ISecondaryTileFactory
+    {
+        HRESULT CreateMinimalTile([in] HSTRING tile_id, [in] HSTRING display_name, [in] HSTRING arguments,
+                                  [in] Windows.Foundation.Uri *square150x150_logo,
+                                  [in] Windows.UI.StartScreen.TileSize desired_size,
+                                  [out, retval] Windows.UI.StartScreen.SecondaryTile **tile);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.UI.StartScreen.SecondaryTile),
+        uuid(99908dae-d051-4676-87fe-9ec242d83c74)
+    ]
+    interface ISecondaryTileStatics : IInspectable
+    {
+        HRESULT Exists([in] HSTRING tile_id, [out, retval] boolean *exists);
+        [overload("FindAllAsync")]
+        HRESULT FindAllAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.UI.StartScreen.SecondaryTile *> *> **operation);
+        [overload("FindAllAsync")]
+        HRESULT FindAllForApplicationAsync([in] HSTRING application_id,
+                                           [out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.UI.StartScreen.SecondaryTile *> *> **operation);
+        HRESULT FindAllForPackageAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.UI.StartScreen.SecondaryTile *> *> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0),
+        marshaling_behavior(agile),
+        static(Windows.UI.StartScreen.IStartScreenManagerStatics, Windows.Foundation.UniversalApiContract, 4.0),
+        threading(mta)
+    ]
+    runtimeclass StartScreenManager
+    {
+        [default] interface Windows.UI.StartScreen.IStartScreenManager;
+        [contract(Windows.Foundation.UniversalApiContract, 7.0)] interface Windows.UI.StartScreen.IStartScreenManager2;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 2.0),
+        marshaling_behavior(agile),
+        static(Windows.UI.StartScreen.IJumpListStatics, Windows.Foundation.UniversalApiContract, 2.0),
+        threading(both)
+    ]
+    runtimeclass JumpList
+    {
+        [default] interface Windows.UI.StartScreen.IJumpList;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 2.0),
+        marshaling_behavior(agile),
+        static(Windows.UI.StartScreen.IJumpListItemStatics, Windows.Foundation.UniversalApiContract, 2.0),
+        threading(both)
+    ]
+    runtimeclass JumpListItem
+    {
+        [default] interface Windows.UI.StartScreen.IJumpListItem;
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 1.0),
+        activatable(Windows.UI.StartScreen.ISecondaryTileFactory, Windows.Foundation.UniversalApiContract, 1.0),
+        activatable(Windows.UI.StartScreen.ISecondaryTileFactory2, Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.UI.StartScreen.ISecondaryTileStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(mta)
+    ]
+    runtimeclass SecondaryTile
+    {
+        [default] interface Windows.UI.StartScreen.ISecondaryTile;
+        interface Windows.UI.StartScreen.ISecondaryTile2;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass SecondaryTileVisualElements
+    {
+        [default] interface Windows.UI.StartScreen.ISecondaryTileVisualElements;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass VisualElementsRequestDeferral
+    {
+        [default] interface Windows.UI.StartScreen.IVisualElementsRequestDeferral;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass VisualElementsRequest
+    {
+        [default] interface Windows.UI.StartScreen.IVisualElementsRequest;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass VisualElementsRequestedEventArgs
+    {
+        [default] interface Windows.UI.StartScreen.IVisualElementsRequestedEventArgs;
+    }
+}

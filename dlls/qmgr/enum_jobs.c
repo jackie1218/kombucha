@@ -27,7 +27,7 @@ typedef struct
 {
     IEnumBackgroundCopyJobs IEnumBackgroundCopyJobs_iface;
     LONG ref;
-    IBackgroundCopyJob4 **jobs;
+    IBackgroundCopyJob5 **jobs;
     ULONG numJobs;
     ULONG indexJobs;
 } EnumBackgroundCopyJobsImpl;
@@ -75,7 +75,7 @@ static ULONG WINAPI EnumBackgroundCopyJobs_Release(IEnumBackgroundCopyJobs *ifac
 
     if (ref == 0) {
         for(i = 0; i < This->numJobs; i++)
-            IBackgroundCopyJob4_Release(This->jobs[i]);
+            IBackgroundCopyJob5_Release(This->jobs[i]);
         free(This->jobs);
         free(This);
     }
@@ -210,8 +210,8 @@ HRESULT enum_copy_job_create(BackgroundCopyManagerImpl *qmgr, IEnumBackgroundCop
     i = 0;
     LIST_FOR_EACH_ENTRY(job, &qmgr->jobs, BackgroundCopyJobImpl, entryFromQmgr)
     {
-        IBackgroundCopyJob4_AddRef(&job->IBackgroundCopyJob4_iface);
-        This->jobs[i++] = &job->IBackgroundCopyJob4_iface;
+        IBackgroundCopyJob5_AddRef(&job->IBackgroundCopyJob5_iface);
+        This->jobs[i++] = &job->IBackgroundCopyJob5_iface;
     }
     LeaveCriticalSection(&qmgr->cs);
 

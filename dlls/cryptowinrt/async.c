@@ -518,3 +518,262 @@ HRESULT async_operation_boolean_create( IUnknown *invoker, IUnknown *param, asyn
     TRACE( "created IAsyncOperation_boolean %p\n", *out );
     return S_OK;
 }
+
+struct async_buffer
+{
+    IAsyncOperation_IBuffer IAsyncOperation_IBuffer_iface;
+    IAsyncInfo IAsyncInfo_iface;
+    LONG ref;
+    CRITICAL_SECTION cs;
+    IAsyncOperationCompletedHandler_IBuffer *handler;
+    IBuffer *result;
+    AsyncStatus status;
+    HRESULT hr;
+};
+
+static inline struct async_buffer *impl_from_IAsyncOperation_IBuffer( IAsyncOperation_IBuffer *iface )
+{
+    return CONTAINING_RECORD( iface, struct async_buffer, IAsyncOperation_IBuffer_iface );
+}
+
+static HRESULT WINAPI async_buffer_QueryInterface( IAsyncOperation_IBuffer *iface, REFIID iid, void **out )
+{
+    struct async_buffer *impl = impl_from_IAsyncOperation_IBuffer( iface );
+
+    TRACE( "iface %p, iid %s, out %p.\n", iface, debugstr_guid( iid ), out );
+
+    if (IsEqualGUID( iid, &IID_IUnknown ) ||
+        IsEqualGUID( iid, &IID_IInspectable ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) ||
+        IsEqualGUID( iid, &IID_IAsyncOperation_IBuffer ))
+    {
+        IInspectable_AddRef( (*out = &impl->IAsyncOperation_IBuffer_iface) );
+        return S_OK;
+    }
+
+    if (IsEqualGUID( iid, &IID_IAsyncInfo ))
+    {
+        IInspectable_AddRef( (*out = &impl->IAsyncInfo_iface) );
+        return S_OK;
+    }
+
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI async_buffer_AddRef( IAsyncOperation_IBuffer *iface )
+{
+    struct async_buffer *impl = impl_from_IAsyncOperation_IBuffer( iface );
+    return InterlockedIncrement( &impl->ref );
+}
+
+static ULONG WINAPI async_buffer_Release( IAsyncOperation_IBuffer *iface )
+{
+    struct async_buffer *impl = impl_from_IAsyncOperation_IBuffer( iface );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+
+    if (!ref)
+    {
+        if (impl->handler && impl->handler != HANDLER_NOT_SET)
+            IAsyncOperationCompletedHandler_IBuffer_Release( impl->handler );
+        if (impl->result) IBuffer_Release( impl->result );
+        impl->cs.DebugInfo->Spare[0] = 0;
+        DeleteCriticalSection( &impl->cs );
+        free( impl );
+    }
+
+    return ref;
+}
+
+static HRESULT WINAPI async_buffer_GetIids( IAsyncOperation_IBuffer *iface, ULONG *iid_count, IID **iids )
+{
+    *iid_count = 0;
+    *iids = NULL;
+    return S_OK;
+}
+
+static HRESULT WINAPI async_buffer_GetRuntimeClassName( IAsyncOperation_IBuffer *iface, HSTRING *class_name )
+{
+    static const WCHAR name[] = L"Windows.Foundation.IAsyncOperation`1<Windows.Storage.Streams.IBuffer>";
+    return WindowsCreateString( name, ARRAY_SIZE(name) - 1, class_name );
+}
+
+static HRESULT WINAPI async_buffer_GetTrustLevel( IAsyncOperation_IBuffer *iface, TrustLevel *trust_level )
+{
+    *trust_level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI async_buffer_put_Completed( IAsyncOperation_IBuffer *iface,
+                                                  IAsyncOperationCompletedHandler_IBuffer *handler )
+{
+    struct async_buffer *impl = impl_from_IAsyncOperation_IBuffer( iface );
+    HRESULT hr = S_OK;
+
+    EnterCriticalSection( &impl->cs );
+    if (impl->status == Closed) hr = E_ILLEGAL_METHOD_CALL;
+    else if (impl->handler != HANDLER_NOT_SET) hr = E_ILLEGAL_DELEGATE_ASSIGNMENT;
+    else if ((impl->handler = handler))
+    {
+        AsyncStatus status = impl->status;
+        IAsyncOperationCompletedHandler_IBuffer_AddRef( handler );
+        if (status > Started)
+        {
+            impl->handler = NULL;
+            LeaveCriticalSection( &impl->cs );
+            IAsyncOperationCompletedHandler_IBuffer_Invoke( handler, iface, status );
+            IAsyncOperationCompletedHandler_IBuffer_Release( handler );
+            return S_OK;
+        }
+    }
+    LeaveCriticalSection( &impl->cs );
+    return hr;
+}
+
+static HRESULT WINAPI async_buffer_get_Completed( IAsyncOperation_IBuffer *iface,
+                                                  IAsyncOperationCompletedHandler_IBuffer **handler )
+{
+    struct async_buffer *impl = impl_from_IAsyncOperation_IBuffer( iface );
+    HRESULT hr = S_OK;
+
+    EnterCriticalSection( &impl->cs );
+    if (impl->status == Closed) hr = E_ILLEGAL_METHOD_CALL;
+    if (!impl->handler || impl->handler == HANDLER_NOT_SET) *handler = NULL;
+    else IAsyncOperationCompletedHandler_IBuffer_AddRef( (*handler = impl->handler) );
+    LeaveCriticalSection( &impl->cs );
+    return hr;
+}
+
+static HRESULT WINAPI async_buffer_GetResults( IAsyncOperation_IBuffer *iface, IBuffer **results )
+{
+    struct async_buffer *impl = impl_from_IAsyncOperation_IBuffer( iface );
+    HRESULT hr;
+
+    if (!results) return E_INVALIDARG;
+    *results = NULL;
+
+    EnterCriticalSection( &impl->cs );
+    if (impl->status == Completed || impl->status == Error)
+    {
+        hr = impl->hr;
+        if (SUCCEEDED(hr) && impl->result)
+        {
+            *results = impl->result;
+            IBuffer_AddRef( *results );
+        }
+    }
+    else
+        hr = E_ILLEGAL_METHOD_CALL;
+    LeaveCriticalSection( &impl->cs );
+    return hr;
+}
+
+static const struct IAsyncOperation_IBufferVtbl async_buffer_vtbl =
+{
+    async_buffer_QueryInterface,
+    async_buffer_AddRef,
+    async_buffer_Release,
+    async_buffer_GetIids,
+    async_buffer_GetRuntimeClassName,
+    async_buffer_GetTrustLevel,
+    async_buffer_put_Completed,
+    async_buffer_get_Completed,
+    async_buffer_GetResults,
+};
+
+DEFINE_IINSPECTABLE_( async_buffer_info, IAsyncInfo, struct async_buffer, async_buffer_from_IAsyncInfo, IAsyncInfo_iface, &impl->IAsyncOperation_IBuffer_iface )
+
+static HRESULT WINAPI async_buffer_info_get_Id( IAsyncInfo *iface, UINT32 *id )
+{
+    struct async_buffer *impl = async_buffer_from_IAsyncInfo( iface );
+    HRESULT hr = S_OK;
+
+    EnterCriticalSection( &impl->cs );
+    if (impl->status == Closed) hr = E_ILLEGAL_METHOD_CALL;
+    *id = 1;
+    LeaveCriticalSection( &impl->cs );
+    return hr;
+}
+
+static HRESULT WINAPI async_buffer_info_get_Status( IAsyncInfo *iface, AsyncStatus *status )
+{
+    struct async_buffer *impl = async_buffer_from_IAsyncInfo( iface );
+    HRESULT hr = S_OK;
+
+    EnterCriticalSection( &impl->cs );
+    if (impl->status == Closed) hr = E_ILLEGAL_METHOD_CALL;
+    *status = impl->status;
+    LeaveCriticalSection( &impl->cs );
+    return hr;
+}
+
+static HRESULT WINAPI async_buffer_info_get_ErrorCode( IAsyncInfo *iface, HRESULT *error_code )
+{
+    struct async_buffer *impl = async_buffer_from_IAsyncInfo( iface );
+    HRESULT hr = S_OK;
+
+    EnterCriticalSection( &impl->cs );
+    if (impl->status == Closed) *error_code = hr = E_ILLEGAL_METHOD_CALL;
+    else *error_code = impl->hr;
+    LeaveCriticalSection( &impl->cs );
+    return hr;
+}
+
+static HRESULT WINAPI async_buffer_info_Cancel( IAsyncInfo *iface )
+{
+    struct async_buffer *impl = async_buffer_from_IAsyncInfo( iface );
+    HRESULT hr = S_OK;
+
+    EnterCriticalSection( &impl->cs );
+    if (impl->status == Closed) hr = E_ILLEGAL_METHOD_CALL;
+    LeaveCriticalSection( &impl->cs );
+    return hr;
+}
+
+static HRESULT WINAPI async_buffer_info_Close( IAsyncInfo *iface )
+{
+    struct async_buffer *impl = async_buffer_from_IAsyncInfo( iface );
+
+    EnterCriticalSection( &impl->cs );
+    impl->status = Closed;
+    LeaveCriticalSection( &impl->cs );
+    return S_OK;
+}
+
+static const struct IAsyncInfoVtbl async_buffer_info_vtbl =
+{
+    async_buffer_info_QueryInterface,
+    async_buffer_info_AddRef,
+    async_buffer_info_Release,
+    async_buffer_info_GetIids,
+    async_buffer_info_GetRuntimeClassName,
+    async_buffer_info_GetTrustLevel,
+    async_buffer_info_get_Id,
+    async_buffer_info_get_Status,
+    async_buffer_info_get_ErrorCode,
+    async_buffer_info_Cancel,
+    async_buffer_info_Close,
+};
+
+HRESULT async_operation_buffer_create( IBuffer *result_buffer, HRESULT result_hr, IAsyncOperation_IBuffer **out )
+{
+    struct async_buffer *impl;
+
+    if (!out) return E_INVALIDARG;
+    *out = NULL;
+    if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
+
+    impl->IAsyncOperation_IBuffer_iface.lpVtbl = &async_buffer_vtbl;
+    impl->IAsyncInfo_iface.lpVtbl = &async_buffer_info_vtbl;
+    impl->ref = 1;
+    impl->handler = HANDLER_NOT_SET;
+    impl->status = FAILED(result_hr) ? Error : Completed;
+    impl->hr = result_hr;
+    if ((impl->result = result_buffer)) IBuffer_AddRef( impl->result );
+
+    InitializeCriticalSectionEx( &impl->cs, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO );
+    impl->cs.DebugInfo->Spare[0] = (DWORD_PTR)( __FILE__ ": async_buffer.cs" );
+
+    *out = &impl->IAsyncOperation_IBuffer_iface;
+    return S_OK;
+}

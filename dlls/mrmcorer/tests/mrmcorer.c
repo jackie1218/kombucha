@@ -1050,6 +1050,89 @@ static void test_pri_and_winrt(void)
         cand = NULL;
     }
 
+    /* Test ms-appx:/// and ms-appx://<pkg>/ and ms-appx-web:/// URI resolution */
+    {
+        static const WCHAR *const appx_uris[] =
+        {
+            L"ms-appx:///Assets/Logo.png",
+            L"ms-appx://TestApp/Assets/Logo.png",
+            L"ms-appx-web:///Assets/Logo.png",
+        };
+        UINT32 ui;
+        for (ui = 0; ui < ARRAY_SIZE(appx_uris); ui++)
+        {
+            WindowsCreateString(appx_uris[ui], (UINT32)wcslen(appx_uris[ui]), &hkey);
+            hr = IResourceMap_GetValueForContext(main_map, hkey, ctx, &cand);
+            WindowsDeleteString(hkey);
+            ok(hr == S_OK && cand != NULL, "ms-appx URI[%u] got %#lx cand=%p\n", ui, hr, cand);
+            if (cand)
+            {
+                hr = IResourceCandidate_get_ValueAsString(cand, &hval);
+                ok(hr == S_OK && !wcscmp(WindowsGetStringRawBuffer(hval, NULL), L"Assets\\Logo.scale-200.png"),
+                   "ms-appx URI[%u] value got %s\n", ui, debugstr_hstring(hval));
+                WindowsDeleteString(hval);
+                IResourceCandidate_Release(cand);
+                cand = NULL;
+            }
+        }
+    }
+
+    /* Test ms-appx:/// disk fallback inside package root */
+    {
+        WCHAR disk_path[MAX_PATH];
+        HANDLE hdf;
+        DWORD dwr = 0;
+        static const char disk_payload[] = "XBF_DISK_FALLBACK";
+
+        swprintf(disk_path, ARRAY_SIZE(disk_path), L"%s\\DiskOnly.txt", tmp_dir);
+        hdf = CreateFileW(disk_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        ok(hdf != INVALID_HANDLE_VALUE, "CreateFile DiskOnly.txt failed\n");
+        if (hdf != INVALID_HANDLE_VALUE)
+        {
+            WriteFile(hdf, disk_payload, (DWORD)strlen(disk_payload), &dwr, NULL);
+            CloseHandle(hdf);
+        }
+
+        WindowsCreateString(L"ms-appx:///DiskOnly.txt", 23, &hkey);
+        hr = IResourceMap_GetValueForContext(main_map, hkey, ctx, &cand);
+        WindowsDeleteString(hkey);
+        ok(hr == S_OK && cand != NULL, "ms-appx disk fallback got %#lx cand=%p\n", hr, cand);
+        if (cand)
+        {
+            ResourceCandidateKind kind = 99;
+            IAsyncOperation_IRandomAccessStream *sop = NULL;
+            hr = IResourceCandidate_QueryInterface(cand, &IID_IResourceCandidate3, (void **)&cand3);
+            ok(hr == S_OK, "QI cand3 disk got %#lx\n", hr);
+            hr = IResourceCandidate3_get_Kind(cand3, &kind);
+            ok(hr == S_OK && kind == ResourceCandidateKind_File, "disk fallback kind=%d\n", kind);
+            IResourceCandidate3_Release(cand3);
+
+            hr = IResourceCandidate_QueryInterface(cand, &IID_IResourceCandidate2, (void **)&cand2);
+            ok(hr == S_OK, "QI cand2 disk got %#lx\n", hr);
+            hr = IResourceCandidate2_GetValueAsStreamAsync(cand2, &sop);
+            ok(hr == S_OK && sop != NULL, "disk fallback stream op got %#lx\n", hr);
+            if (sop)
+            {
+                IRandomAccessStream *ras = NULL;
+                UINT64 stream_sz = 0;
+                hr = IAsyncOperation_IRandomAccessStream_GetResults(sop, &ras);
+                ok(hr == S_OK && ras != NULL, "disk fallback GetResults got %#lx\n", hr);
+                if (ras)
+                {
+                    hr = IRandomAccessStream_get_Size(ras, &stream_sz);
+                    ok(hr == S_OK && stream_sz == strlen(disk_payload),
+                       "disk fallback stream size=%I64u\n", stream_sz);
+                    IRandomAccessStream_Release(ras);
+                }
+                IAsyncOperation_IRandomAccessStream_Release(sop);
+            }
+            IResourceCandidate2_Release(cand2);
+            IResourceCandidate_Release(cand);
+            cand = NULL;
+        }
+        DeleteFileW(disk_path);
+    }
+
     /* Test EmbeddedData candidate: Kind==EmbeddedData, ValueAsString->0x80073B15, GetValueAsStreamAsync reads 4 bytes */
     WindowsCreateString(L"Resources/RawBlob", 17, &hkey);
     hr = IResourceMap_GetValueForContext(main_map, hkey, ctx, &cand);

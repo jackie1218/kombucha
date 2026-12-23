@@ -335,6 +335,8 @@ struct application_view
     IApplicationView3 IApplicationView3_iface;
     IApplicationView4 IApplicationView4_iface;
     IApplicationView7 IApplicationView7_iface;
+    IWeakReferenceSource IWeakReferenceSource_iface;
+    struct twinapi_weak_ref *weak_ref;
     LONG ref;
 
     CRITICAL_SECTION cs;
@@ -599,6 +601,12 @@ static HRESULT WINAPI av_QueryInterface( IApplicationView *iface, REFIID iid, vo
         IApplicationView7_AddRef( &impl->IApplicationView7_iface );
         return S_OK;
     }
+    if (IsEqualGUID( iid, &IID_IWeakReferenceSource ))
+    {
+        *out = &impl->IWeakReferenceSource_iface;
+        IApplicationView_AddRef( &impl->IApplicationView_iface );
+        return S_OK;
+    }
 
     *out = NULL;
     return E_NOINTERFACE;
@@ -616,6 +624,8 @@ static ULONG WINAPI av_Release( IApplicationView *iface )
     if (!ref)
     {
         struct av_event_entry *entry, *next;
+
+        twinapi_weak_ref_invalidate( &impl->weak_ref );
 
         LIST_FOR_EACH_ENTRY_SAFE( entry, next, &impl->consolidated_handlers, struct av_event_entry, entry )
         {
@@ -1186,6 +1196,20 @@ static const struct IApplicationView7Vtbl av7_vtbl =
     av7_get_PersistedStateId, av7_put_PersistedStateId,
 };
 
+static HRESULT WINAPI av_wrs_QI( IWeakReferenceSource *i, REFIID r, void **o )
+{ return av_QueryInterface( &CONTAINING_RECORD( i, struct application_view, IWeakReferenceSource_iface )->IApplicationView_iface, r, o ); }
+static ULONG WINAPI av_wrs_AddRef( IWeakReferenceSource *i )
+{ return av_AddRef( &CONTAINING_RECORD( i, struct application_view, IWeakReferenceSource_iface )->IApplicationView_iface ); }
+static ULONG WINAPI av_wrs_Release( IWeakReferenceSource *i )
+{ return av_Release( &CONTAINING_RECORD( i, struct application_view, IWeakReferenceSource_iface )->IApplicationView_iface ); }
+static HRESULT WINAPI av_wrs_GetWeakReference( IWeakReferenceSource *i, IWeakReference **wr )
+{
+    struct application_view *av = CONTAINING_RECORD( i, struct application_view, IWeakReferenceSource_iface );
+    return twinapi_weak_ref_get( &av->weak_ref, (IUnknown *)&av->IApplicationView_iface, wr );
+}
+static const IWeakReferenceSourceVtbl av_wrs_vtbl =
+{ av_wrs_QI, av_wrs_AddRef, av_wrs_Release, av_wrs_GetWeakReference };
+
 static HRESULT get_or_create_app_view_for_hwnd( HWND hwnd, struct application_view **out )
 {
     struct application_view *av;
@@ -1212,6 +1236,7 @@ static HRESULT get_or_create_app_view_for_hwnd( HWND hwnd, struct application_vi
     av->IApplicationView3_iface.lpVtbl = &av3_vtbl;
     av->IApplicationView4_iface.lpVtbl = &av4_vtbl;
     av->IApplicationView7_iface.lpVtbl = &av7_vtbl;
+    av->IWeakReferenceSource_iface.lpVtbl = &av_wrs_vtbl;
     /* Ref = 2: 1 owned by the HWND property until WM_NCDESTROY, 1 returned to caller. */
     av->ref = 2;
     av->hwnd = hwnd;

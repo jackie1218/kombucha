@@ -61,12 +61,15 @@ static HRESULT WINAPI BackgroundCopyManager_CreateJob(IBackgroundCopyManager *if
 
     TRACE("(%s %d %p %p)\n", debugstr_w(DisplayName), Type, pJobId, ppJob);
 
+    if (!DisplayName || !pJobId || !ppJob)
+        return E_INVALIDARG;
+
     hres = BackgroundCopyJobConstructor(DisplayName, Type, pJobId, &job);
     if (FAILED(hres))
         return hres;
 
     /* Add a reference to the job to job list */
-    *ppJob = (IBackgroundCopyJob *)&job->IBackgroundCopyJob4_iface;
+    *ppJob = (IBackgroundCopyJob *)&job->IBackgroundCopyJob5_iface;
     IBackgroundCopyJob_AddRef(*ppJob);
     EnterCriticalSection(&globalMgr.cs);
     list_add_head(&globalMgr.jobs, &job->entryFromQmgr);
@@ -93,7 +96,7 @@ static HRESULT WINAPI BackgroundCopyManager_GetJob(IBackgroundCopyManager *iface
     {
         if (IsEqualGUID(&cur->jobId, jobID))
         {
-            *job = (IBackgroundCopyJob *)&cur->IBackgroundCopyJob4_iface;
+            *job = (IBackgroundCopyJob *)&cur->IBackgroundCopyJob5_iface;
             IBackgroundCopyJob_AddRef(*job);
             hr = S_OK;
             break;
@@ -109,14 +112,31 @@ static HRESULT WINAPI BackgroundCopyManager_EnumJobs(IBackgroundCopyManager *ifa
         DWORD flags, IEnumBackgroundCopyJobs **ppEnum)
 {
     TRACE("(0x%lx %p)\n", flags, ppEnum);
+    if (!ppEnum) return E_INVALIDARG;
     return enum_copy_job_create(&globalMgr, ppEnum);
 }
 
 static HRESULT WINAPI BackgroundCopyManager_GetErrorDescription(IBackgroundCopyManager *iface,
         HRESULT hr, DWORD langid, LPWSTR *error_description)
 {
-    FIXME("(0x%08lx 0x%lx %p): stub\n", hr, langid, error_description);
-    return E_NOTIMPL;
+    WCHAR *msg = NULL;
+    DWORD len;
+
+    TRACE("(0x%08lx 0x%lx %p)\n", hr, langid, error_description);
+
+    if (!error_description) return E_INVALIDARG;
+
+    len = FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
+                         FORMAT_MESSAGE_IGNORE_INSERTS, NULL, hr, langid,
+                         (LPWSTR)&msg, 0, NULL);
+    if (len && msg)
+    {
+        HRESULT ret = return_strval(msg, error_description);
+        LocalFree(msg);
+        return ret;
+    }
+
+    return return_strval(L"BITS transfer error", error_description);
 }
 
 static const IBackgroundCopyManagerVtbl BackgroundCopyManagerVtbl =
@@ -164,7 +184,7 @@ DWORD WINAPI fileTransfer(void *param)
             LIST_FOR_EACH_ENTRY_SAFE(job, jobCur, &qmgr->jobs, BackgroundCopyJobImpl, entryFromQmgr)
             {
                 list_remove(&job->entryFromQmgr);
-                IBackgroundCopyJob4_Release(&job->IBackgroundCopyJob4_iface);
+                IBackgroundCopyJob5_Release(&job->IBackgroundCopyJob5_iface);
             }
             return 0;
         }
@@ -179,7 +199,7 @@ DWORD WINAPI fileTransfer(void *param)
             if (job->state == BG_JOB_STATE_ACKNOWLEDGED || job->state == BG_JOB_STATE_CANCELLED)
             {
                 list_remove(&job->entryFromQmgr);
-                IBackgroundCopyJob4_Release(&job->IBackgroundCopyJob4_iface);
+                IBackgroundCopyJob5_Release(&job->IBackgroundCopyJob5_iface);
             }
             else if (job->state == BG_JOB_STATE_QUEUED)
             {

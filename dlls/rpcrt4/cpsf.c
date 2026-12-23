@@ -166,8 +166,28 @@ static void init_psfactory( CStdPSFactoryBuffer *psfac, const ProxyFileInfo **fi
                 pSrcRpcStubVtbl = (void * const *)&CStdStubBuffer_Delegating_Vtbl;
             }
 
-            for (k = 0; k < sizeof(IRpcStubBufferVtbl)/sizeof(void *); k++)
-                if (!pRpcStubVtbl[k]) pRpcStubVtbl[k] = pSrcRpcStubVtbl[k];
+            {
+                BOOL needs_write = FALSE, changed_prot = FALSE;
+                DWORD old_prot = 0;
+                for (k = 0; k < sizeof(IRpcStubBufferVtbl)/sizeof(void *); k++)
+                    if (!pRpcStubVtbl[k]) { needs_write = TRUE; break; }
+                if (needs_write)
+                {
+                    MEMORY_BASIC_INFORMATION mbi;
+                    if (VirtualQuery(pRpcStubVtbl, &mbi, sizeof(mbi)) &&
+                        ((BYTE *)pRpcStubVtbl + sizeof(IRpcStubBufferVtbl) > (BYTE *)mbi.BaseAddress + mbi.RegionSize ||
+                         !(mbi.Protect & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))))
+                    {
+                        DWORD new_prot = (mbi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))
+                                         ? PAGE_EXECUTE_READWRITE : PAGE_READWRITE;
+                        changed_prot = VirtualProtect(pRpcStubVtbl, sizeof(IRpcStubBufferVtbl), new_prot, &old_prot);
+                    }
+                    for (k = 0; k < sizeof(IRpcStubBufferVtbl)/sizeof(void *); k++)
+                        if (!pRpcStubVtbl[k]) pRpcStubVtbl[k] = pSrcRpcStubVtbl[k];
+                    if (changed_prot)
+                        VirtualProtect(pRpcStubVtbl, sizeof(IRpcStubBufferVtbl), old_prot, &old_prot);
+                }
+            }
         }
     }
 }

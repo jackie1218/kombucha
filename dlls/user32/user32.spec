@@ -77,7 +77,7 @@
 2554 stub @
 2555 stub @
 2556 stub -noname SetActivationFilter  # NtUserSetActivationFilter
-2557 stub @
+2557 stdcall -noname user32_ord2557(ptr ptr ptr ptr)
 2558 stub @
 2559 stub -noname GetOwnerTransformedMonitorRect  # NtUserGetOwnerTransformedMonitorRect
 2560 stub @
@@ -94,9 +94,9 @@
 @ stdcall SetCoreWindow(long long) win32u.NtUserSetCoreWindow
 2572 stub @
 2573 stub @
-2574 stub @
+2574 stdcall -noname user32_ord2574(ptr ptr ptr ptr)
 2575 stub @
-2576 stub -noname SetCoreWindowPartner  # NtUserSetCoreWindowPartner
+2576 stdcall -noname SetCoreWindowPartner(long long long) win32u.NtUserSetCoreWindowPartner
 
 2578 stub -noname NavigateFocus  # NtUserNavigateFocus
 2579 stub -noname SetWindowShowState  # NtUserSetWindowShowState

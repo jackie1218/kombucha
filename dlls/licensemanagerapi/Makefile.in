@@ -1,0 +1,6 @@
+MODULE    = licensemanagerapi.dll
+IMPORTLIB = licensemanagerapi
+IMPORTS   = clipc
+
+SOURCES = \
+	main.c

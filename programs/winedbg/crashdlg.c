@@ -105,8 +105,9 @@ static void set_bold_font(HWND hDlg)
 {
     HFONT hNormalFont = (HFONT)SendDlgItemMessageW(hDlg, IDC_STATIC_TXT1,
             WM_GETFONT, 0, 0);
-    LOGFONTW font;
-    GetObjectW(hNormalFont, sizeof(LOGFONTW), &font);
+    LOGFONTW font = { 0 };
+    if (!hNormalFont || !GetObjectW(hNormalFont, sizeof(LOGFONTW), &font))
+        return;
     font.lfWeight = FW_BOLD;
     g_hBoldFont = CreateFontIndirectW(&font);
     SendDlgItemMessageW(hDlg, IDC_STATIC_TXT1, WM_SETFONT, (WPARAM)g_hBoldFont, TRUE);
@@ -115,9 +116,10 @@ static void set_bold_font(HWND hDlg)
 static void set_fixed_font( HWND dlg, UINT id )
 {
     HFONT hfont = (HFONT)SendDlgItemMessageW( dlg, id, WM_GETFONT, 0, 0);
-    LOGFONTW font;
+    LOGFONTW font = { 0 };
 
-    GetObjectW(hfont, sizeof(LOGFONTW), &font);
+    if (!hfont || !GetObjectW(hfont, sizeof(LOGFONTW), &font))
+        return;
     font.lfPitchAndFamily = FIXED_PITCH;
     font.lfFaceName[0] = 0;
     hfont = CreateFontIndirectW(&font);
@@ -387,6 +389,7 @@ static DWORD WINAPI crash_details_thread( void *event )
         if (MsgWaitForMultipleObjects( 1, &event, FALSE, INFINITE, QS_ALLINPUT ) == 0)
         {
             load_crash_log( dbg_houtput );
+            SendDlgItemMessageW( dialog, IDC_CRASH_TXT, EM_SETLIMITTEXT, 0, 0 );
             SetDlgItemTextA( dialog, IDC_CRASH_TXT, crash_log );
             EnableWindow( GetDlgItem( dialog, IDC_CRASH_TXT ), TRUE );
             EnableWindow( GetDlgItem( dialog, ID_SAVEAS ), TRUE );

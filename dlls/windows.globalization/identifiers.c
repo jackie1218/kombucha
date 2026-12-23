@@ -544,3 +544,499 @@ static struct currency_amount_factory_impl curramtf_obj =
     { &curramtf_af_vtbl }, { &curramt_fac_vtbl }, 1,
 };
 IActivationFactory *currency_amount_factory = &curramtf_obj.IActivationFactory_iface;
+
+/*
+ * =========================================================================
+ * Windows.Globalization.Fonts.LanguageFont & LanguageFontGroup
+ * =========================================================================
+ */
+
+typedef struct glob_font_weight
+{
+    UINT16 Weight;
+} glob_font_weight;
+
+/* {b12e5c3a-b76d-459b-beeb-901151cd77d1} */
+static const IID local_IID_ILanguageFont =
+    { 0xb12e5c3a, 0xb76d, 0x459b, { 0xbe, 0xeb, 0x90, 0x11, 0x51, 0xcd, 0x77, 0xd1 } };
+/* {f33a7fc3-3a5c-4aea-b9ff-b39fb242f7f6} */
+static const IID local_IID_ILanguageFontGroup =
+    { 0xf33a7fc3, 0x3a5c, 0x4aea, { 0xb9, 0xff, 0xb3, 0x9f, 0xb2, 0x42, 0xf7, 0xf6 } };
+/* {fcaeac67-4e77-49c7-b856-dde934fc735b} */
+static const IID local_IID_ILanguageFontGroupFactory =
+    { 0xfcaeac67, 0x4e77, 0x49c7, { 0xb8, 0x56, 0xdd, 0xe9, 0x34, 0xfc, 0x73, 0x5b } };
+
+typedef struct ILanguageFont ILanguageFont;
+typedef struct ILanguageFontGroup ILanguageFontGroup;
+typedef struct ILanguageFontGroupFactory ILanguageFontGroupFactory;
+
+typedef struct ILanguageFontVtbl
+{
+    HRESULT (WINAPI *QueryInterface)(ILanguageFont *iface, REFIID iid, void **out);
+    ULONG   (WINAPI *AddRef)(ILanguageFont *iface);
+    ULONG   (WINAPI *Release)(ILanguageFont *iface);
+    HRESULT (WINAPI *GetIids)(ILanguageFont *iface, ULONG *iid_count, IID **iids);
+    HRESULT (WINAPI *GetRuntimeClassName)(ILanguageFont *iface, HSTRING *class_name);
+    HRESULT (WINAPI *GetTrustLevel)(ILanguageFont *iface, TrustLevel *trust_level);
+    HRESULT (WINAPI *get_FontFamily)(ILanguageFont *iface, HSTRING *value);
+    HRESULT (WINAPI *get_FontWeight)(ILanguageFont *iface, glob_font_weight *weight);
+    HRESULT (WINAPI *get_FontStretch)(ILanguageFont *iface, INT32 *stretch);
+    HRESULT (WINAPI *get_FontStyle)(ILanguageFont *iface, INT32 *style);
+    HRESULT (WINAPI *get_ScaleFactor)(ILanguageFont *iface, DOUBLE *scale);
+} ILanguageFontVtbl;
+struct ILanguageFont { const ILanguageFontVtbl *lpVtbl; };
+
+typedef struct ILanguageFontGroupVtbl
+{
+    HRESULT (WINAPI *QueryInterface)(ILanguageFontGroup *iface, REFIID iid, void **out);
+    ULONG   (WINAPI *AddRef)(ILanguageFontGroup *iface);
+    ULONG   (WINAPI *Release)(ILanguageFontGroup *iface);
+    HRESULT (WINAPI *GetIids)(ILanguageFontGroup *iface, ULONG *iid_count, IID **iids);
+    HRESULT (WINAPI *GetRuntimeClassName)(ILanguageFontGroup *iface, HSTRING *class_name);
+    HRESULT (WINAPI *GetTrustLevel)(ILanguageFontGroup *iface, TrustLevel *trust_level);
+    HRESULT (WINAPI *get_UITextFont)(ILanguageFontGroup *iface, ILanguageFont **value);
+    HRESULT (WINAPI *get_UIHeadingFont)(ILanguageFontGroup *iface, ILanguageFont **value);
+    HRESULT (WINAPI *get_UITitleFont)(ILanguageFontGroup *iface, ILanguageFont **value);
+    HRESULT (WINAPI *get_UICaptionFont)(ILanguageFontGroup *iface, ILanguageFont **value);
+    HRESULT (WINAPI *get_UINotificationHeadingFont)(ILanguageFontGroup *iface, ILanguageFont **value);
+    HRESULT (WINAPI *get_TraditionalDocumentFont)(ILanguageFontGroup *iface, ILanguageFont **value);
+    HRESULT (WINAPI *get_ModernDocumentFont)(ILanguageFontGroup *iface, ILanguageFont **value);
+    HRESULT (WINAPI *get_DocumentHeadingFont)(ILanguageFontGroup *iface, ILanguageFont **value);
+    HRESULT (WINAPI *get_FixedWidthTextFont)(ILanguageFontGroup *iface, ILanguageFont **value);
+    HRESULT (WINAPI *get_DocumentAlternate1Font)(ILanguageFontGroup *iface, ILanguageFont **value);
+    HRESULT (WINAPI *get_DocumentAlternate2Font)(ILanguageFontGroup *iface, ILanguageFont **value);
+} ILanguageFontGroupVtbl;
+struct ILanguageFontGroup { const ILanguageFontGroupVtbl *lpVtbl; };
+
+typedef struct ILanguageFontGroupFactoryVtbl
+{
+    HRESULT (WINAPI *QueryInterface)(ILanguageFontGroupFactory *iface, REFIID iid, void **out);
+    ULONG   (WINAPI *AddRef)(ILanguageFontGroupFactory *iface);
+    ULONG   (WINAPI *Release)(ILanguageFontGroupFactory *iface);
+    HRESULT (WINAPI *GetIids)(ILanguageFontGroupFactory *iface, ULONG *iid_count, IID **iids);
+    HRESULT (WINAPI *GetRuntimeClassName)(ILanguageFontGroupFactory *iface, HSTRING *class_name);
+    HRESULT (WINAPI *GetTrustLevel)(ILanguageFontGroupFactory *iface, TrustLevel *trust_level);
+    HRESULT (WINAPI *CreateLanguageFontGroup)(ILanguageFontGroupFactory *iface, HSTRING language_tag, ILanguageFontGroup **result);
+} ILanguageFontGroupFactoryVtbl;
+struct ILanguageFontGroupFactory { const ILanguageFontGroupFactoryVtbl *lpVtbl; };
+
+struct lang_font_impl
+{
+    ILanguageFont ILanguageFont_iface;
+    LONG ref;
+    const WCHAR *family;
+    UINT16 weight;
+    INT32 stretch;
+    INT32 style;
+    DOUBLE scale;
+};
+
+static inline struct lang_font_impl *impl_from_ILanguageFont( ILanguageFont *iface )
+{
+    return CONTAINING_RECORD( iface, struct lang_font_impl, ILanguageFont_iface );
+}
+
+static HRESULT WINAPI lang_font_QueryInterface( ILanguageFont *iface, REFIID iid, void **out )
+{
+    if (!out) return E_POINTER;
+    if (IsEqualGUID( iid, &IID_IUnknown ) ||
+        IsEqualGUID( iid, &IID_IInspectable ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) ||
+        IsEqualGUID( iid, &local_IID_ILanguageFont ))
+    {
+        *out = iface;
+        InterlockedIncrement( &impl_from_ILanguageFont( iface )->ref );
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI lang_font_AddRef( ILanguageFont *iface )
+{
+    return InterlockedIncrement( &impl_from_ILanguageFont( iface )->ref );
+}
+
+static ULONG WINAPI lang_font_Release( ILanguageFont *iface )
+{
+    struct lang_font_impl *impl = impl_from_ILanguageFont( iface );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    if (!ref) free( impl );
+    return ref;
+}
+
+static HRESULT WINAPI lang_font_GetIids( ILanguageFont *iface, ULONG *iid_count, IID **iids )
+{
+    static const IID supported[] = { { 0xb12e5c3a, 0xb76d, 0x459b, { 0xbe, 0xeb, 0x90, 0x11, 0x51, 0xcd, 0x77, 0xd1 } } };
+    return glob_alloc_iids( supported, ARRAY_SIZE(supported), iid_count, iids );
+}
+
+static HRESULT WINAPI lang_font_GetRuntimeClassName( ILanguageFont *iface, HSTRING *class_name )
+{
+    return WindowsCreateString( L"Windows.Globalization.Fonts.LanguageFont",
+                                wcslen( L"Windows.Globalization.Fonts.LanguageFont" ), class_name );
+}
+
+static HRESULT WINAPI lang_font_GetTrustLevel( ILanguageFont *iface, TrustLevel *trust_level )
+{
+    if (!trust_level) return E_POINTER;
+    *trust_level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI lang_font_get_FontFamily( ILanguageFont *iface, HSTRING *value )
+{
+    struct lang_font_impl *impl = impl_from_ILanguageFont( iface );
+    if (!value) return E_POINTER;
+    return WindowsCreateString( impl->family, wcslen( impl->family ), value );
+}
+
+static HRESULT WINAPI lang_font_get_FontWeight( ILanguageFont *iface, glob_font_weight *weight )
+{
+    if (!weight) return E_POINTER;
+    weight->Weight = impl_from_ILanguageFont( iface )->weight;
+    return S_OK;
+}
+
+static HRESULT WINAPI lang_font_get_FontStretch( ILanguageFont *iface, INT32 *stretch )
+{
+    if (!stretch) return E_POINTER;
+    *stretch = impl_from_ILanguageFont( iface )->stretch;
+    return S_OK;
+}
+
+static HRESULT WINAPI lang_font_get_FontStyle( ILanguageFont *iface, INT32 *style )
+{
+    if (!style) return E_POINTER;
+    *style = impl_from_ILanguageFont( iface )->style;
+    return S_OK;
+}
+
+static HRESULT WINAPI lang_font_get_ScaleFactor( ILanguageFont *iface, DOUBLE *scale )
+{
+    if (!scale) return E_POINTER;
+    *scale = impl_from_ILanguageFont( iface )->scale;
+    return S_OK;
+}
+
+static const ILanguageFontVtbl lang_font_vtbl =
+{
+    lang_font_QueryInterface, lang_font_AddRef, lang_font_Release,
+    lang_font_GetIids, lang_font_GetRuntimeClassName, lang_font_GetTrustLevel,
+    lang_font_get_FontFamily, lang_font_get_FontWeight, lang_font_get_FontStretch,
+    lang_font_get_FontStyle, lang_font_get_ScaleFactor,
+};
+
+static HRESULT create_lang_font( const WCHAR *family, UINT16 weight, DOUBLE scale, ILanguageFont **out )
+{
+    struct lang_font_impl *obj;
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (!(obj = calloc( 1, sizeof(*obj) ))) return E_OUTOFMEMORY;
+    obj->ILanguageFont_iface.lpVtbl = &lang_font_vtbl;
+    obj->ref = 1;
+    obj->family = family;
+    obj->weight = weight;
+    obj->stretch = 5; /* FontStretch_Normal */
+    obj->style = 0;   /* FontStyle_Normal */
+    obj->scale = scale;
+    *out = &obj->ILanguageFont_iface;
+    return S_OK;
+}
+
+struct lang_font_group_impl
+{
+    ILanguageFontGroup ILanguageFontGroup_iface;
+    LONG ref;
+    const WCHAR *ui_family;
+    const WCHAR *trad_doc_family;
+    const WCHAR *mod_doc_family;
+    const WCHAR *doc_heading_family;
+    const WCHAR *fixed_family;
+    const WCHAR *alt1_family;
+    const WCHAR *alt2_family;
+};
+
+static inline struct lang_font_group_impl *impl_from_ILanguageFontGroup( ILanguageFontGroup *iface )
+{
+    return CONTAINING_RECORD( iface, struct lang_font_group_impl, ILanguageFontGroup_iface );
+}
+
+static HRESULT WINAPI lfg_QueryInterface( ILanguageFontGroup *iface, REFIID iid, void **out )
+{
+    if (!out) return E_POINTER;
+    if (IsEqualGUID( iid, &IID_IUnknown ) ||
+        IsEqualGUID( iid, &IID_IInspectable ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) ||
+        IsEqualGUID( iid, &local_IID_ILanguageFontGroup ))
+    {
+        *out = iface;
+        InterlockedIncrement( &impl_from_ILanguageFontGroup( iface )->ref );
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI lfg_AddRef( ILanguageFontGroup *iface )
+{
+    return InterlockedIncrement( &impl_from_ILanguageFontGroup( iface )->ref );
+}
+
+static ULONG WINAPI lfg_Release( ILanguageFontGroup *iface )
+{
+    struct lang_font_group_impl *impl = impl_from_ILanguageFontGroup( iface );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    if (!ref) free( impl );
+    return ref;
+}
+
+static HRESULT WINAPI lfg_GetIids( ILanguageFontGroup *iface, ULONG *iid_count, IID **iids )
+{
+    static const IID supported[] = { { 0xf33a7fc3, 0x3a5c, 0x4aea, { 0xb9, 0xff, 0xb3, 0x9f, 0xb2, 0x42, 0xf7, 0xf6 } } };
+    return glob_alloc_iids( supported, ARRAY_SIZE(supported), iid_count, iids );
+}
+
+static HRESULT WINAPI lfg_GetRuntimeClassName( ILanguageFontGroup *iface, HSTRING *class_name )
+{
+    return WindowsCreateString( L"Windows.Globalization.Fonts.LanguageFontGroup",
+                                wcslen( L"Windows.Globalization.Fonts.LanguageFontGroup" ), class_name );
+}
+
+static HRESULT WINAPI lfg_GetTrustLevel( ILanguageFontGroup *iface, TrustLevel *trust_level )
+{
+    if (!trust_level) return E_POINTER;
+    *trust_level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI lfg_get_UITextFont( ILanguageFontGroup *iface, ILanguageFont **value )
+{
+    return create_lang_font( impl_from_ILanguageFontGroup( iface )->ui_family, 400, 100.0, value );
+}
+
+static HRESULT WINAPI lfg_get_UIHeadingFont( ILanguageFontGroup *iface, ILanguageFont **value )
+{
+    return create_lang_font( impl_from_ILanguageFontGroup( iface )->ui_family, 300, 100.0, value );
+}
+
+static HRESULT WINAPI lfg_get_UITitleFont( ILanguageFontGroup *iface, ILanguageFont **value )
+{
+    return create_lang_font( impl_from_ILanguageFontGroup( iface )->ui_family, 300, 100.0, value );
+}
+
+static HRESULT WINAPI lfg_get_UICaptionFont( ILanguageFontGroup *iface, ILanguageFont **value )
+{
+    return create_lang_font( impl_from_ILanguageFontGroup( iface )->ui_family, 400, 100.0, value );
+}
+
+static HRESULT WINAPI lfg_get_UINotificationHeadingFont( ILanguageFontGroup *iface, ILanguageFont **value )
+{
+    return create_lang_font( impl_from_ILanguageFontGroup( iface )->ui_family, 600, 100.0, value );
+}
+
+static HRESULT WINAPI lfg_get_TraditionalDocumentFont( ILanguageFontGroup *iface, ILanguageFont **value )
+{
+    return create_lang_font( impl_from_ILanguageFontGroup( iface )->trad_doc_family, 400, 100.0, value );
+}
+
+static HRESULT WINAPI lfg_get_ModernDocumentFont( ILanguageFontGroup *iface, ILanguageFont **value )
+{
+    return create_lang_font( impl_from_ILanguageFontGroup( iface )->mod_doc_family, 400, 100.0, value );
+}
+
+static HRESULT WINAPI lfg_get_DocumentHeadingFont( ILanguageFontGroup *iface, ILanguageFont **value )
+{
+    return create_lang_font( impl_from_ILanguageFontGroup( iface )->doc_heading_family, 400, 100.0, value );
+}
+
+static HRESULT WINAPI lfg_get_FixedWidthTextFont( ILanguageFontGroup *iface, ILanguageFont **value )
+{
+    return create_lang_font( impl_from_ILanguageFontGroup( iface )->fixed_family, 400, 100.0, value );
+}
+
+static HRESULT WINAPI lfg_get_DocumentAlternate1Font( ILanguageFontGroup *iface, ILanguageFont **value )
+{
+    return create_lang_font( impl_from_ILanguageFontGroup( iface )->alt1_family, 400, 100.0, value );
+}
+
+static HRESULT WINAPI lfg_get_DocumentAlternate2Font( ILanguageFontGroup *iface, ILanguageFont **value )
+{
+    return create_lang_font( impl_from_ILanguageFontGroup( iface )->alt2_family, 400, 100.0, value );
+}
+
+static const ILanguageFontGroupVtbl lfg_vtbl =
+{
+    lfg_QueryInterface, lfg_AddRef, lfg_Release,
+    lfg_GetIids, lfg_GetRuntimeClassName, lfg_GetTrustLevel,
+    lfg_get_UITextFont, lfg_get_UIHeadingFont, lfg_get_UITitleFont,
+    lfg_get_UICaptionFont, lfg_get_UINotificationHeadingFont,
+    lfg_get_TraditionalDocumentFont, lfg_get_ModernDocumentFont,
+    lfg_get_DocumentHeadingFont, lfg_get_FixedWidthTextFont,
+    lfg_get_DocumentAlternate1Font, lfg_get_DocumentAlternate2Font,
+};
+
+struct lfg_factory_impl
+{
+    IActivationFactory IActivationFactory_iface;
+    ILanguageFontGroupFactory ILanguageFontGroupFactory_iface;
+    LONG ref;
+};
+
+static inline struct lfg_factory_impl *impl_from_lfg_af( IActivationFactory *iface )
+{
+    return CONTAINING_RECORD( iface, struct lfg_factory_impl, IActivationFactory_iface );
+}
+
+static HRESULT WINAPI lfg_af_QueryInterface( IActivationFactory *iface, REFIID iid, void **out )
+{
+    struct lfg_factory_impl *impl = impl_from_lfg_af( iface );
+    if (!out) return E_POINTER;
+    if (IsEqualGUID( iid, &IID_IUnknown ) ||
+        IsEqualGUID( iid, &IID_IInspectable ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) ||
+        IsEqualGUID( iid, &IID_IActivationFactory ))
+    {
+        *out = &impl->IActivationFactory_iface;
+        InterlockedIncrement( &impl->ref );
+        return S_OK;
+    }
+    if (IsEqualGUID( iid, &local_IID_ILanguageFontGroupFactory ))
+    {
+        *out = &impl->ILanguageFontGroupFactory_iface;
+        InterlockedIncrement( &impl->ref );
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI lfg_af_AddRef( IActivationFactory *iface )
+{
+    return InterlockedIncrement( &impl_from_lfg_af( iface )->ref );
+}
+
+static ULONG WINAPI lfg_af_Release( IActivationFactory *iface )
+{
+    return InterlockedDecrement( &impl_from_lfg_af( iface )->ref );
+}
+
+static HRESULT WINAPI lfg_af_GetIids( IActivationFactory *iface, ULONG *iid_count, IID **iids )
+{
+    static const IID supported[] = { { 0xfcaeac67, 0x4e77, 0x49c7, { 0xb8, 0x56, 0xdd, 0xe9, 0x34, 0xfc, 0x73, 0x5b } } };
+    return glob_alloc_iids( supported, ARRAY_SIZE(supported), iid_count, iids );
+}
+
+static HRESULT WINAPI lfg_af_GetRuntimeClassName( IActivationFactory *iface, HSTRING *class_name )
+{
+    return WindowsCreateString( L"Windows.Globalization.Fonts.LanguageFontGroup",
+                                wcslen( L"Windows.Globalization.Fonts.LanguageFontGroup" ), class_name );
+}
+
+static HRESULT WINAPI lfg_af_GetTrustLevel( IActivationFactory *iface, TrustLevel *trust_level )
+{
+    if (!trust_level) return E_POINTER;
+    *trust_level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI lfg_af_ActivateInstance( IActivationFactory *iface, IInspectable **instance )
+{
+    if (instance) *instance = NULL;
+    return E_NOTIMPL;
+}
+
+static const IActivationFactoryVtbl lfg_af_vtbl =
+{
+    lfg_af_QueryInterface, lfg_af_AddRef, lfg_af_Release,
+    lfg_af_GetIids, lfg_af_GetRuntimeClassName, lfg_af_GetTrustLevel,
+    lfg_af_ActivateInstance,
+};
+
+DEFINE_IINSPECTABLE( lfg_fac, ILanguageFontGroupFactory, struct lfg_factory_impl, IActivationFactory_iface )
+
+static HRESULT WINAPI lfg_fac_CreateLanguageFontGroup( ILanguageFontGroupFactory *iface, HSTRING language_tag,
+                                                       ILanguageFontGroup **result )
+{
+    struct lang_font_group_impl *obj;
+    const WCHAR *tag;
+
+    TRACE( "iface %p, language_tag %s, result %p.\n", iface, debugstr_hstring( language_tag ), result );
+
+    if (!result) return E_POINTER;
+    *result = NULL;
+    if (!language_tag || WindowsIsStringEmpty( language_tag )) return E_INVALIDARG;
+
+    if (!(obj = calloc( 1, sizeof(*obj) ))) return E_OUTOFMEMORY;
+    obj->ILanguageFontGroup_iface.lpVtbl = &lfg_vtbl;
+    obj->ref = 1;
+
+    tag = WindowsGetStringRawBuffer( language_tag, NULL );
+    if (!_wcsnicmp( tag, L"ja", 2 ))
+    {
+        obj->ui_family          = L"Yu Gothic UI";
+        obj->trad_doc_family    = L"Yu Mincho";
+        obj->mod_doc_family     = L"Meiryo";
+        obj->doc_heading_family = L"Yu Gothic";
+        obj->fixed_family       = L"MS Gothic";
+        obj->alt1_family        = L"MS PGothic";
+        obj->alt2_family        = L"MS PMincho";
+    }
+    else if (!_wcsnicmp( tag, L"ko", 2 ))
+    {
+        obj->ui_family          = L"Malgun Gothic";
+        obj->trad_doc_family    = L"Batang";
+        obj->mod_doc_family     = L"Malgun Gothic";
+        obj->doc_heading_family = L"Malgun Gothic";
+        obj->fixed_family       = L"GulimChe";
+        obj->alt1_family        = L"Gulim";
+        obj->alt2_family        = L"Dotum";
+    }
+    else if (!_wcsnicmp( tag, L"zh-hant", 7 ) || !_wcsnicmp( tag, L"zh-tw", 5 ) ||
+             !_wcsnicmp( tag, L"zh-hk", 5 ) || !_wcsnicmp( tag, L"zh-mo", 5 ))
+    {
+        obj->ui_family          = L"Microsoft JhengHei UI";
+        obj->trad_doc_family    = L"PMingLiU";
+        obj->mod_doc_family     = L"Microsoft JhengHei";
+        obj->doc_heading_family = L"Microsoft JhengHei";
+        obj->fixed_family       = L"MingLiU";
+        obj->alt1_family        = L"DFKai-SB";
+        obj->alt2_family        = L"MingLiU";
+    }
+    else if (!_wcsnicmp( tag, L"zh", 2 ))
+    {
+        obj->ui_family          = L"Microsoft YaHei UI";
+        obj->trad_doc_family    = L"SimSun";
+        obj->mod_doc_family     = L"Microsoft YaHei";
+        obj->doc_heading_family = L"Microsoft YaHei";
+        obj->fixed_family       = L"NSimSun";
+        obj->alt1_family        = L"KaiTi";
+        obj->alt2_family        = L"FangSong";
+    }
+    else
+    {
+        obj->ui_family          = L"Segoe UI";
+        obj->trad_doc_family    = L"Times New Roman";
+        obj->mod_doc_family     = L"Calibri";
+        obj->doc_heading_family = L"Cambria";
+        obj->fixed_family       = L"Consolas";
+        obj->alt1_family        = L"Georgia";
+        obj->alt2_family        = L"Arial";
+    }
+
+    *result = &obj->ILanguageFontGroup_iface;
+    return S_OK;
+}
+
+static const ILanguageFontGroupFactoryVtbl lfg_fac_vtbl =
+{
+    lfg_fac_QueryInterface, lfg_fac_AddRef, lfg_fac_Release,
+    lfg_fac_GetIids, lfg_fac_GetRuntimeClassName, lfg_fac_GetTrustLevel,
+    lfg_fac_CreateLanguageFontGroup,
+};
+
+static struct lfg_factory_impl lfg_factory_obj =
+{
+    { &lfg_af_vtbl }, { &lfg_fac_vtbl }, 1,
+};
+IActivationFactory *language_font_group_factory = &lfg_factory_obj.IActivationFactory_iface;

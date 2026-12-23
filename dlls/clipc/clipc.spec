@@ -20,5 +20,5 @@
 @ stdcall ClipRecordSubscriptionState(ptr ptr ptr ptr)
 @ stdcall ClipRefreshLicense(ptr ptr)
 @ stdcall ClipUninstallLicense(ptr ptr)
-@ stdcall SLQueryLicenseValueFromApp2(ptr)
 @ stdcall SLQueryLicenseValueFromApp(wstr ptr ptr long ptr)
+@ stdcall SLQueryLicenseValueFromApp2(ptr)

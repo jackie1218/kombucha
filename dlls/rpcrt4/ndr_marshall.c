@@ -5883,14 +5883,19 @@ static void union_arm_buffer_size(PMIDL_STUB_MESSAGE pStubMsg,
                 safe_buffer_length_increment(pStubMsg, 4); /* for pointer ID */
                 if (!pStubMsg->IgnoreEmbeddedPointers)
                 {
-                    int saved_buffer_length = pStubMsg->BufferLength;
-                    pStubMsg->BufferLength = pStubMsg->PointerLength;
-                    pStubMsg->PointerLength = 0;
-                    if(!pStubMsg->BufferLength)
-                        ERR("BufferLength == 0??\n");
-                    PointerBufferSize(pStubMsg, *(unsigned char **)pMemory, desc);
-                    pStubMsg->PointerLength = pStubMsg->BufferLength;
-                    pStubMsg->BufferLength = saved_buffer_length;
+                    if (pStubMsg->PointerLength)
+                    {
+                        int saved_buffer_length = pStubMsg->BufferLength;
+                        pStubMsg->BufferLength = pStubMsg->PointerLength;
+                        pStubMsg->PointerLength = 0;
+                        PointerBufferSize(pStubMsg, *(unsigned char **)pMemory, desc);
+                        pStubMsg->PointerLength = pStubMsg->BufferLength;
+                        pStubMsg->BufferLength = saved_buffer_length;
+                    }
+                    else
+                    {
+                        PointerBufferSize(pStubMsg, *(unsigned char **)pMemory, desc);
+                    }
                 }
                 break;
             case FC_IP:

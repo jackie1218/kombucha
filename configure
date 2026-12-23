@@ -630,6 +630,7 @@ ac_subst_vars='LTLIBOBJS
 LIBOBJS
 TAGSFLAGS
 EXTERNAL_SUBDIRS
+D3D_SUBMODULES_ARCHS
 RT_LIBS
 MSVCRTFLAGS
 NETAPI_LIBS
@@ -987,6 +988,7 @@ with_xxf86vm
 with_system_dllpath
 with_wine_tools
 with_wine64
+with_d3d_submodules
 enable_largefile
 with_x
 enable_acledit
@@ -1003,10 +1005,13 @@ enable_aero_msstyles
 enable_amsi
 enable_amstream
 enable_apisetschema
+enable_appcontracts
+enable_appextension
 enable_apphelp
 enable_appwiz_cpl
 enable_appxalluserstore
 enable_appxdeploymentclient
+enable_appxdeploymentserver
 enable_atl
 enable_atl100
 enable_atl110
@@ -1024,6 +1029,7 @@ enable_bcp47langs
 enable_bcp47mrm
 enable_bcrypt
 enable_bcryptprimitives
+enable_bitsproxy
 enable_biwinrt
 enable_bluetoothapis
 enable_browseui
@@ -1041,6 +1047,7 @@ enable_cfgmgr32
 enable_chakra
 enable_cldapi
 enable_clipc
+enable_clipsvc
 enable_clusapi
 enable_cng_sys
 enable_colorcnv
@@ -1179,6 +1186,7 @@ enable_dmsynth
 enable_dmusic
 enable_dmusic32
 enable_dnsapi
+enable_dosvc
 enable_dpapi
 enable_dplay
 enable_dplayx
@@ -1220,6 +1228,7 @@ enable_efswrt
 enable_elscore
 enable_esent
 enable_evr
+enable_execmodelclient
 enable_explorerframe
 enable_faultrep
 enable_feclient
@@ -1277,7 +1286,9 @@ enable_inetmib1
 enable_infosoft
 enable_initpki
 enable_inkobj
+enable_inputhost
 enable_inseng
+enable_installservice
 enable_iphlpapi
 enable_ipnathlp
 enable_iprop
@@ -1302,6 +1313,8 @@ enable_ksuser
 enable_ktmw32
 enable_l3codeca_acm
 enable_l3codecx_ax
+enable_licensemanagerapi
+enable_licensemanagersvc
 enable_loadperf
 enable_localspl
 enable_localui
@@ -1535,6 +1548,7 @@ enable_rsabase
 enable_rsaenh
 enable_rstrtmgr
 enable_rtm
+enable_rtmediaframe
 enable_rtscom
 enable_rtutils
 enable_rtworkq
@@ -1586,6 +1600,7 @@ enable_stdole2_tlb
 enable_stdole32_tlb
 enable_sti
 enable_storage
+enable_storewuauth
 enable_stress
 enable_strmdll
 enable_svrapi
@@ -1595,6 +1610,7 @@ enable_systemeventsbrokerclient
 enable_t2embed
 enable_tapi32
 enable_taskschd
+enable_tokenbroker
 enable_tbs
 enable_tdh
 enable_tdi_sys
@@ -1628,6 +1644,7 @@ enable_user_exe16
 enable_user32
 enable_userenv
 enable_usermgrcli
+enable_usermgrproxy
 enable_usp10
 enable_utildll
 enable_uxtheme
@@ -1687,7 +1704,14 @@ enable_winbio
 enable_winbrand
 enable_wincorlib
 enable_windebug
+enable_windowmanagementapi
+enable_windows_accountscontrol
 enable_windows_applicationmodel
+enable_windows_applicationmodel_background_systemeventsbroker
+enable_windows_applicationmodel_background_timebroker
+enable_windows_applicationmodel_datatransfer
+enable_windows_applicationmodel_store
+enable_windows_applicationmodel_store_preview_dosettings
 enable_windows_devices_bluetooth
 enable_windows_devices_enumeration
 enable_windows_devices_radios
@@ -1703,19 +1727,28 @@ enable_windows_media_playback_mediaplayer
 enable_windows_media_speech
 enable_windows_media
 enable_windows_networking_connectivity
+enable_windows_networking_backgroundtransfer
 enable_windows_networking_hostname
 enable_windows_networking
 enable_windows_perception_stub
 enable_windows_security_authentication_onlineid
+enable_windows_security_authentication_web_core
 enable_windows_security_credentials_ui_userconsentverifier
+enable_windows_security_integrity
 enable_windows_storage_applicationdata
 enable_windows_storage
+enable_windows_system_launcher
+enable_windows_system_profile_retailinfo
 enable_windows_system_profile_systemid
 enable_windows_system_profile_systemmanufacturers
 enable_windows_ui_core_textinput
+enable_windows_ui_immersive
 enable_windows_ui_xaml
+enable_windows_ui_xaml_controls
+enable_windows_ui_xaml_phone
 enable_windows_ui
 enable_windows_web
+enable_windows_web_http
 enable_windowscodecs
 enable_windowscodecsext
 enable_winealsa_drv
@@ -1757,6 +1790,7 @@ enable_winsta
 enable_wintab
 enable_wintab32
 enable_wintrust
+enable_winrttracing
 enable_wintypes
 enable_winusb
 enable_wkscli
@@ -1930,6 +1964,7 @@ enable_mshta
 enable_msidb
 enable_msiexec
 enable_msinfo32
+enable_msixinstaller
 enable_net
 enable_netsh
 enable_netstat
@@ -2837,6 +2872,8 @@ Optional Packages:
                           path PATH
   --with-wine-tools=DIR   use Wine tools from directory DIR
   --with-wine64=DIR       use the 64-bit Wine in DIR for a Wow64 build
+  --with-d3d-submodules   replace Wine D3D DLLs with D7VK, DXVK, and
+                          VKD3D-Proton submodules (default: auto)
   --with-x                use the X Window System
 
 Some influential environment variables:
@@ -4797,6 +4834,13 @@ fi
 if test ${with_wine64+y}
 then :
   withval=$with_wine64;
+fi
+
+
+# Check whether --with-d3d-submodules was given.
+if test ${with_d3d_submodules+y}
+then :
+  withval=$with_d3d_submodules;
 fi
 
 
@@ -22190,11 +22234,15 @@ wine_fn_config_makefile dlls/amsi enable_amsi
 wine_fn_config_makefile dlls/amstream enable_amstream
 wine_fn_config_makefile dlls/amstream/tests enable_tests
 wine_fn_config_makefile dlls/apisetschema enable_apisetschema
+wine_fn_config_makefile dlls/appcontracts enable_appcontracts
+wine_fn_config_makefile dlls/appextension enable_appextension
 wine_fn_config_makefile dlls/apphelp enable_apphelp
 wine_fn_config_makefile dlls/apphelp/tests enable_tests
 wine_fn_config_makefile dlls/appwiz.cpl enable_appwiz_cpl
 wine_fn_config_makefile dlls/appxalluserstore enable_appxalluserstore
 wine_fn_config_makefile dlls/appxdeploymentclient enable_appxdeploymentclient
+wine_fn_config_makefile dlls/appxdeploymentclient/tests enable_tests
+wine_fn_config_makefile dlls/appxdeploymentserver enable_appxdeploymentserver
 wine_fn_config_makefile dlls/atl enable_atl
 wine_fn_config_makefile dlls/atl/tests enable_tests
 wine_fn_config_makefile dlls/atl100 enable_atl100
@@ -22222,7 +22270,9 @@ wine_fn_config_makefile dlls/bcrypt enable_bcrypt
 wine_fn_config_makefile dlls/bcrypt/tests enable_tests
 wine_fn_config_makefile dlls/bcryptprimitives enable_bcryptprimitives
 wine_fn_config_makefile dlls/bcryptprimitives/tests enable_tests
+wine_fn_config_makefile dlls/bitsproxy enable_bitsproxy
 wine_fn_config_makefile dlls/biwinrt enable_biwinrt
+wine_fn_config_makefile dlls/biwinrt/tests enable_tests
 wine_fn_config_makefile dlls/bluetoothapis enable_bluetoothapis
 wine_fn_config_makefile dlls/bluetoothapis/tests enable_tests
 wine_fn_config_makefile dlls/browseui enable_browseui
@@ -22245,6 +22295,7 @@ wine_fn_config_makefile dlls/cfgmgr32/tests enable_tests
 wine_fn_config_makefile dlls/chakra enable_chakra
 wine_fn_config_makefile dlls/cldapi enable_cldapi
 wine_fn_config_makefile dlls/clipc enable_clipc
+wine_fn_config_makefile dlls/clipsvc enable_clipsvc
 wine_fn_config_makefile dlls/clusapi enable_clusapi
 wine_fn_config_makefile dlls/cng.sys enable_cng_sys
 wine_fn_config_makefile dlls/colorcnv enable_colorcnv
@@ -22272,6 +22323,7 @@ wine_fn_config_makefile dlls/connect enable_connect
 wine_fn_config_makefile dlls/coremessaging enable_coremessaging
 wine_fn_config_makefile dlls/coremessaging/tests enable_tests
 wine_fn_config_makefile dlls/coreuicomponents enable_coreuicomponents
+wine_fn_config_makefile dlls/coreuicomponents/tests enable_tests
 wine_fn_config_makefile dlls/credui enable_credui
 wine_fn_config_makefile dlls/credui/tests enable_tests
 wine_fn_config_makefile dlls/crtdll enable_crtdll
@@ -22398,6 +22450,7 @@ wine_fn_config_makefile dlls/dbghelp enable_dbghelp
 wine_fn_config_makefile dlls/dbghelp/tests enable_tests
 wine_fn_config_makefile dlls/dciman32 enable_dciman32
 wine_fn_config_makefile dlls/dcomp enable_dcomp
+wine_fn_config_makefile dlls/dcomp/tests enable_tests
 wine_fn_config_makefile dlls/ddeml.dll16 enable_ddeml
 wine_fn_config_makefile dlls/ddraw enable_ddraw
 wine_fn_config_makefile dlls/ddraw/tests enable_tests
@@ -22450,6 +22503,8 @@ wine_fn_config_makefile dlls/dmusic/tests enable_tests
 wine_fn_config_makefile dlls/dmusic32 enable_dmusic32
 wine_fn_config_makefile dlls/dnsapi enable_dnsapi
 wine_fn_config_makefile dlls/dnsapi/tests enable_tests
+wine_fn_config_makefile dlls/dosvc enable_dosvc
+wine_fn_config_makefile dlls/dosvc/tests enable_tests
 wine_fn_config_makefile dlls/dpapi enable_dpapi
 wine_fn_config_makefile dlls/dpapi/tests enable_tests
 wine_fn_config_makefile dlls/dplay enable_dplay
@@ -22506,6 +22561,7 @@ wine_fn_config_makefile dlls/elscore enable_elscore
 wine_fn_config_makefile dlls/esent enable_esent
 wine_fn_config_makefile dlls/evr enable_evr
 wine_fn_config_makefile dlls/evr/tests enable_tests
+wine_fn_config_makefile dlls/execmodelclient enable_execmodelclient
 wine_fn_config_makefile dlls/explorerframe enable_explorerframe
 wine_fn_config_makefile dlls/explorerframe/tests enable_tests
 wine_fn_config_makefile dlls/faultrep enable_faultrep
@@ -22587,7 +22643,11 @@ wine_fn_config_makefile dlls/infosoft enable_infosoft
 wine_fn_config_makefile dlls/infosoft/tests enable_tests
 wine_fn_config_makefile dlls/initpki enable_initpki
 wine_fn_config_makefile dlls/inkobj enable_inkobj
+wine_fn_config_makefile dlls/inputhost enable_inputhost
+wine_fn_config_makefile dlls/inputhost/tests enable_tests
 wine_fn_config_makefile dlls/inseng enable_inseng
+wine_fn_config_makefile dlls/installservice enable_installservice
+wine_fn_config_makefile dlls/installservice/tests enable_tests
 wine_fn_config_makefile dlls/iphlpapi enable_iphlpapi
 wine_fn_config_makefile dlls/iphlpapi/tests enable_tests
 wine_fn_config_makefile dlls/ipnathlp enable_ipnathlp
@@ -22621,6 +22681,8 @@ wine_fn_config_makefile dlls/ktmw32 enable_ktmw32
 wine_fn_config_makefile dlls/ktmw32/tests enable_tests
 wine_fn_config_makefile dlls/l3codeca.acm enable_l3codeca_acm
 wine_fn_config_makefile dlls/l3codecx.ax enable_l3codecx_ax
+wine_fn_config_makefile dlls/licensemanagerapi enable_licensemanagerapi
+wine_fn_config_makefile dlls/licensemanagersvc enable_licensemanagersvc
 wine_fn_config_makefile dlls/loadperf enable_loadperf
 wine_fn_config_makefile dlls/localspl enable_localspl
 wine_fn_config_makefile dlls/localspl/tests enable_tests
@@ -22939,6 +23001,7 @@ wine_fn_config_makefile dlls/riched20/tests enable_tests
 wine_fn_config_makefile dlls/riched32 enable_riched32
 wine_fn_config_makefile dlls/riched32/tests enable_tests
 wine_fn_config_makefile dlls/rmclient enable_rmclient
+wine_fn_config_makefile dlls/rmclient/tests enable_tests
 wine_fn_config_makefile dlls/rometadata enable_rometadata
 wine_fn_config_makefile dlls/rometadata/tests enable_tests
 wine_fn_config_makefile dlls/rpcrt4 enable_rpcrt4
@@ -22949,6 +23012,8 @@ wine_fn_config_makefile dlls/rsaenh/tests enable_tests
 wine_fn_config_makefile dlls/rstrtmgr enable_rstrtmgr
 wine_fn_config_makefile dlls/rstrtmgr/tests enable_tests
 wine_fn_config_makefile dlls/rtm enable_rtm
+wine_fn_config_makefile dlls/rtmediaframe enable_rtmediaframe
+wine_fn_config_makefile dlls/rtmediaframe/tests enable_tests
 wine_fn_config_makefile dlls/rtscom enable_rtscom
 wine_fn_config_makefile dlls/rtutils enable_rtutils
 wine_fn_config_makefile dlls/rtworkq enable_rtworkq
@@ -23018,6 +23083,7 @@ wine_fn_config_makefile dlls/stdole32.tlb enable_stdole32_tlb
 wine_fn_config_makefile dlls/sti enable_sti
 wine_fn_config_makefile dlls/sti/tests enable_tests
 wine_fn_config_makefile dlls/storage.dll16 enable_storage
+wine_fn_config_makefile dlls/storewuauth enable_storewuauth
 wine_fn_config_makefile dlls/stress.dll16 enable_stress
 wine_fn_config_makefile dlls/strmdll enable_strmdll
 wine_fn_config_makefile dlls/svrapi enable_svrapi
@@ -23030,6 +23096,7 @@ wine_fn_config_makefile dlls/t2embed/tests enable_tests
 wine_fn_config_makefile dlls/tapi32 enable_tapi32
 wine_fn_config_makefile dlls/tapi32/tests enable_tests
 wine_fn_config_makefile dlls/taskschd enable_taskschd
+wine_fn_config_makefile dlls/tokenbroker enable_tokenbroker
 wine_fn_config_makefile dlls/taskschd/tests enable_tests
 wine_fn_config_makefile dlls/tbs enable_tbs
 wine_fn_config_makefile dlls/tdh enable_tdh
@@ -23075,6 +23142,8 @@ wine_fn_config_makefile dlls/user32/tests enable_tests
 wine_fn_config_makefile dlls/userenv enable_userenv
 wine_fn_config_makefile dlls/userenv/tests enable_tests
 wine_fn_config_makefile dlls/usermgrcli enable_usermgrcli
+wine_fn_config_makefile dlls/usermgrproxy enable_usermgrproxy
+wine_fn_config_makefile dlls/usermgrproxy/tests enable_tests
 wine_fn_config_makefile dlls/usp10 enable_usp10
 wine_fn_config_makefile dlls/usp10/tests enable_tests
 wine_fn_config_makefile dlls/utildll enable_utildll
@@ -23152,8 +23221,20 @@ wine_fn_config_makefile dlls/winbio enable_winbio
 wine_fn_config_makefile dlls/winbrand enable_winbrand
 wine_fn_config_makefile dlls/wincorlib enable_wincorlib
 wine_fn_config_makefile dlls/windebug.dll16 enable_windebug
+wine_fn_config_makefile dlls/windowmanagementapi enable_windowmanagementapi
+wine_fn_config_makefile dlls/windowmanagementapi/tests enable_tests
+wine_fn_config_makefile dlls/windows.accountscontrol enable_windows_accountscontrol
+wine_fn_config_makefile dlls/windows.accountscontrol/tests enable_tests
 wine_fn_config_makefile dlls/windows.applicationmodel enable_windows_applicationmodel
 wine_fn_config_makefile dlls/windows.applicationmodel/tests enable_tests
+wine_fn_config_makefile dlls/windows.applicationmodel.background.systemeventsbroker enable_windows_applicationmodel_background_systemeventsbroker
+wine_fn_config_makefile dlls/windows.applicationmodel.background.timebroker enable_windows_applicationmodel_background_timebroker
+wine_fn_config_makefile dlls/windows.applicationmodel.datatransfer enable_windows_applicationmodel_datatransfer
+wine_fn_config_makefile dlls/windows.applicationmodel.datatransfer/tests enable_tests
+wine_fn_config_makefile dlls/windows.applicationmodel.store enable_windows_applicationmodel_store
+wine_fn_config_makefile dlls/windows.applicationmodel.store/tests enable_tests
+wine_fn_config_makefile dlls/windows.applicationmodel.store.preview.dosettings enable_windows_applicationmodel_store_preview_dosettings
+wine_fn_config_makefile dlls/windows.applicationmodel.store.preview.dosettings/tests enable_tests
 wine_fn_config_makefile dlls/windows.devices.bluetooth enable_windows_devices_bluetooth
 wine_fn_config_makefile dlls/windows.devices.bluetooth/tests enable_tests
 wine_fn_config_makefile dlls/windows.devices.enumeration enable_windows_devices_enumeration
@@ -23184,6 +23265,8 @@ wine_fn_config_makefile dlls/windows.media enable_windows_media
 wine_fn_config_makefile dlls/windows.media/tests enable_tests
 wine_fn_config_makefile dlls/windows.networking.connectivity enable_windows_networking_connectivity
 wine_fn_config_makefile dlls/windows.networking.connectivity/tests enable_tests
+wine_fn_config_makefile dlls/windows.networking.backgroundtransfer enable_windows_networking_backgroundtransfer
+wine_fn_config_makefile dlls/windows.networking.backgroundtransfer/tests enable_tests
 wine_fn_config_makefile dlls/windows.networking.hostname enable_windows_networking_hostname
 wine_fn_config_makefile dlls/windows.networking.hostname/tests enable_tests
 wine_fn_config_makefile dlls/windows.networking enable_windows_networking
@@ -23191,24 +23274,36 @@ wine_fn_config_makefile dlls/windows.perception.stub enable_windows_perception_s
 wine_fn_config_makefile dlls/windows.perception.stub/tests enable_tests
 wine_fn_config_makefile dlls/windows.security.authentication.onlineid enable_windows_security_authentication_onlineid
 wine_fn_config_makefile dlls/windows.security.authentication.onlineid/tests enable_tests
+wine_fn_config_makefile dlls/windows.security.authentication.web.core enable_windows_security_authentication_web_core
+wine_fn_config_makefile dlls/windows.security.authentication.web.core/tests enable_tests
 wine_fn_config_makefile dlls/windows.security.credentials.ui.userconsentverifier enable_windows_security_credentials_ui_userconsentverifier
 wine_fn_config_makefile dlls/windows.security.credentials.ui.userconsentverifier/tests enable_tests
+wine_fn_config_makefile dlls/windows.security.integrity enable_windows_security_integrity
 wine_fn_config_makefile dlls/windows.storage.applicationdata enable_windows_storage_applicationdata
 wine_fn_config_makefile dlls/windows.storage.applicationdata/tests enable_tests
 wine_fn_config_makefile dlls/windows.storage enable_windows_storage
 wine_fn_config_makefile dlls/windows.storage/tests enable_tests
+wine_fn_config_makefile dlls/windows.system.launcher enable_windows_system_launcher
+wine_fn_config_makefile dlls/windows.system.launcher/tests enable_tests
+wine_fn_config_makefile dlls/windows.system.profile.retailinfo enable_windows_system_profile_retailinfo
 wine_fn_config_makefile dlls/windows.system.profile.systemid enable_windows_system_profile_systemid
 wine_fn_config_makefile dlls/windows.system.profile.systemid/tests enable_tests
 wine_fn_config_makefile dlls/windows.system.profile.systemmanufacturers enable_windows_system_profile_systemmanufacturers
 wine_fn_config_makefile dlls/windows.system.profile.systemmanufacturers/tests enable_tests
 wine_fn_config_makefile dlls/windows.ui.core.textinput enable_windows_ui_core_textinput
 wine_fn_config_makefile dlls/windows.ui.core.textinput/tests enable_tests
+wine_fn_config_makefile dlls/windows.ui.immersive enable_windows_ui_immersive
+wine_fn_config_makefile dlls/windows.ui.immersive/tests enable_tests
 wine_fn_config_makefile dlls/windows.ui.xaml enable_windows_ui_xaml
 wine_fn_config_makefile dlls/windows.ui.xaml/tests enable_tests
+wine_fn_config_makefile dlls/windows.ui.xaml.controls enable_windows_ui_xaml_controls
+wine_fn_config_makefile dlls/windows.ui.xaml.phone enable_windows_ui_xaml_phone
 wine_fn_config_makefile dlls/windows.ui enable_windows_ui
 wine_fn_config_makefile dlls/windows.ui/tests enable_tests
 wine_fn_config_makefile dlls/windows.web enable_windows_web
 wine_fn_config_makefile dlls/windows.web/tests enable_tests
+wine_fn_config_makefile dlls/windows.web.http enable_windows_web_http
+wine_fn_config_makefile dlls/windows.web.http/tests enable_tests
 wine_fn_config_makefile dlls/windowscodecs enable_windowscodecs
 wine_fn_config_makefile dlls/windowscodecs/tests enable_tests
 wine_fn_config_makefile dlls/windowscodecsext enable_windowscodecsext
@@ -23262,6 +23357,8 @@ wine_fn_config_makefile dlls/wintab32 enable_wintab32
 wine_fn_config_makefile dlls/wintab32/tests enable_tests
 wine_fn_config_makefile dlls/wintrust enable_wintrust
 wine_fn_config_makefile dlls/wintrust/tests enable_tests
+wine_fn_config_makefile dlls/winrttracing enable_winrttracing
+wine_fn_config_makefile dlls/winrttracing/tests enable_tests
 wine_fn_config_makefile dlls/wintypes enable_wintypes
 wine_fn_config_makefile dlls/wintypes/tests enable_tests
 wine_fn_config_makefile dlls/winusb enable_winusb
@@ -23463,6 +23560,8 @@ wine_fn_config_makefile programs/mshta enable_mshta
 wine_fn_config_makefile programs/msidb enable_msidb
 wine_fn_config_makefile programs/msiexec enable_msiexec
 wine_fn_config_makefile programs/msinfo32 enable_msinfo32
+wine_fn_config_makefile programs/msixinstaller enable_msixinstaller
+wine_fn_config_makefile programs/msixinstaller/tests enable_tests
 wine_fn_config_makefile programs/net enable_net
 wine_fn_config_makefile programs/net/tests enable_tests
 wine_fn_config_makefile programs/netsh enable_netsh
@@ -23620,6 +23719,26 @@ server/wineserver"
 fi
 
 
+D3D_SUBMODULES_ARCHS=""
+if test "x$with_d3d_submodules" != "xno"
+then
+    if test -f "$srcdir/libs/d7vk/meson.build" -a -f "$srcdir/libs/dxvk/meson.build" -a -f "$srcdir/libs/vkd3d-proton/meson.build"
+    then
+        for wine_arch in $PE_ARCHS
+        do
+            case $wine_arch in
+              i386|x86_64) D3D_SUBMODULES_ARCHS="$D3D_SUBMODULES_ARCHS $wine_arch" ;;
+            esac
+        done
+        D3D_SUBMODULES_ARCHS=`echo $D3D_SUBMODULES_ARCHS`
+    elif test "x$with_d3d_submodules" = "xyes"
+    then
+        as_fn_error $? "D3D submodules (libs/d7vk, libs/dxvk, libs/vkd3d-proton) are not initialized. Run: git submodule update --init --recursive" "$LINENO" 5
+    fi
+fi
+
+
+
 as_fn_append wine_rules "
 dlls/ntdll/unix/version.c: dummy
 	@version=\`(GIT_DIR=${wine_srcdir}.git git describe HEAD 2>/dev/null || echo \"wine-\$(PACKAGE_VERSION)\") | sed -n -e '\$\$s/\(.*\)/const char wine_build[] = \"\\1\";/p'\` && (echo \$\$version | cmp -s - \$@) || echo \$\$version >\$@ || (rm -f \$@ && exit 1)
@@ -23627,7 +23746,12 @@ programs/winetest/build.rc: dummy
 	@build=\"STRINGTABLE { 1 \\\"\`GIT_DIR=${wine_srcdir}.git git rev-parse HEAD 2>/dev/null\`\\\" }\" && (echo \$\$build | cmp -s - \$@) || echo \$\$build >\$@ || (rm -f \$@ && exit 1)
 dlls/wineandroid.drv/wine-debug.apk: dlls/wineandroid.drv/build.gradle ${wine_srcdir}dlls/wineandroid.drv/AndroidManifest.xml ${wine_srcdir}dlls/wineandroid.drv/WineActivity.java ${wine_srcdir}dlls/wineandroid.drv/wine.svg
 	cd dlls/wineandroid.drv && env ANDROID_HOME=\"\$(ANDROID_HOME)\" \$(GRADLE) -q -Psrcdir=$srcdir assembleDebug
-	mv dlls/wineandroid.drv/build/outputs/apk/debug/wine-debug.apk \$@"
+	mv dlls/wineandroid.drv/build/outputs/apk/debug/wine-debug.apk \$@
+d3d-submodules: tools/widl/widl tools/winebuild/winebuild include/all dlls/ddraw/all
+	@test -z \"\$(D3D_SUBMODULES_ARCHS)\" || \$(srcdir)/tools/d3d-submodules/build.sh --srcdir \$(srcdir) --builddir . --archs \"\$(D3D_SUBMODULES_ARCHS)\"
+install-d3d-submodules: d3d-submodules
+	@test -z \"\$(D3D_SUBMODULES_ARCHS)\" || \$(srcdir)/tools/d3d-submodules/build.sh --srcdir \$(srcdir) --builddir . --archs \"\$(D3D_SUBMODULES_ARCHS)\" --install-libdir \"\$(DESTDIR)\$(libdir)\"
+.PHONY: d3d-submodules install-d3d-submodules"
 
 
 EXTERNAL_SUBDIRS="libs/capstone libs/c++ libs/c++abi libs/faudio libs/ffmpeg libs/fluidsynth libs/gsm libs/icucommon libs/icui18n libs/jpeg libs/jxr libs/lcms2 libs/ldap libs/mpg123 libs/musl libs/png libs/sqlite3 libs/symcrypt libs/tiff libs/unwind libs/vkd3d libs/xml2 libs/xslt libs/zlib libs/compiler-rt"
@@ -24593,6 +24717,7 @@ NETAPI_CFLAGS = $NETAPI_CFLAGS
 NETAPI_LIBS = $NETAPI_LIBS
 MSVCRTFLAGS = $MSVCRTFLAGS
 RT_LIBS = $RT_LIBS
+D3D_SUBMODULES_ARCHS = $D3D_SUBMODULES_ARCHS
 EXTERNAL_SUBDIRS = $EXTERNAL_SUBDIRS
 TAGSFLAGS = $TAGSFLAGS
 LIBOBJS = $LIBOBJS

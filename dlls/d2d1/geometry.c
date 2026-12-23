@@ -4418,22 +4418,951 @@ static HRESULT STDMETHODCALLTYPE d2d_path_geometry_Tessellate(ID2D1PathGeometry1
     return d2d_geometry_tessellate(&geometry->ID2D1Geometry_iface, transform, tolerance, sink);
 }
 
+struct d2d_poly_pt
+{
+    double x;
+    double y;
+};
+
+struct d2d_poly_ring
+{
+    struct d2d_poly_pt *pts;
+    size_t count;
+    size_t cap;
+};
+
+struct d2d_poly_list
+{
+    struct d2d_poly_ring *rings;
+    size_t count;
+    size_t cap;
+    D2D1_FILL_MODE fill_mode;
+    double min_x, min_y, max_x, max_y;
+    BOOL has_bounds;
+};
+
+struct d2d_poly_sink
+{
+    ID2D1SimplifiedGeometrySink ID2D1SimplifiedGeometrySink_iface;
+    struct d2d_poly_list list;
+    struct d2d_poly_ring cur;
+    BOOL in_figure;
+    BOOL hollow;
+    HRESULT hr;
+};
+
+static inline struct d2d_poly_sink *impl_from_d2d_poly_sink(ID2D1SimplifiedGeometrySink *iface)
+{
+    return CONTAINING_RECORD(iface, struct d2d_poly_sink, ID2D1SimplifiedGeometrySink_iface);
+}
+
+static void d2d_poly_list_free(struct d2d_poly_list *list)
+{
+    size_t i;
+
+    for (i = 0; i < list->count; ++i)
+        free(list->rings[i].pts);
+    free(list->rings);
+    memset(list, 0, sizeof(*list));
+}
+
+static BOOL d2d_poly_ring_push(struct d2d_poly_ring *ring, double x, double y)
+{
+    if (ring->count && fabs(ring->pts[ring->count - 1].x - x) < 1e-9
+            && fabs(ring->pts[ring->count - 1].y - y) < 1e-9)
+        return TRUE;
+
+    if (ring->count == ring->cap)
+    {
+        size_t new_cap = ring->cap ? ring->cap * 2 : 16;
+        struct d2d_poly_pt *new_pts = realloc(ring->pts, new_cap * sizeof(*new_pts));
+        if (!new_pts)
+            return FALSE;
+        ring->pts = new_pts;
+        ring->cap = new_cap;
+    }
+    ring->pts[ring->count].x = x;
+    ring->pts[ring->count].y = y;
+    ring->count++;
+    return TRUE;
+}
+
+static HRESULT STDMETHODCALLTYPE d2d_poly_sink_QueryInterface(ID2D1SimplifiedGeometrySink *iface,
+        REFIID iid, void **out)
+{
+    if (IsEqualGUID(iid, &IID_ID2D1SimplifiedGeometrySink) || IsEqualGUID(iid, &IID_IUnknown))
+    {
+        *out = iface;
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG STDMETHODCALLTYPE d2d_poly_sink_AddRef(ID2D1SimplifiedGeometrySink *iface)
+{
+    return 1;
+}
+
+static ULONG STDMETHODCALLTYPE d2d_poly_sink_Release(ID2D1SimplifiedGeometrySink *iface)
+{
+    return 1;
+}
+
+static void STDMETHODCALLTYPE d2d_poly_sink_SetFillMode(ID2D1SimplifiedGeometrySink *iface,
+        D2D1_FILL_MODE fill_mode)
+{
+    struct d2d_poly_sink *sink = impl_from_d2d_poly_sink(iface);
+    sink->list.fill_mode = fill_mode;
+}
+
+static void STDMETHODCALLTYPE d2d_poly_sink_SetSegmentFlags(ID2D1SimplifiedGeometrySink *iface,
+        D2D1_PATH_SEGMENT flags)
+{
+}
+
+static void STDMETHODCALLTYPE d2d_poly_sink_BeginFigure(ID2D1SimplifiedGeometrySink *iface,
+        D2D1_POINT_2F start_point, D2D1_FIGURE_BEGIN figure_begin)
+{
+    struct d2d_poly_sink *sink = impl_from_d2d_poly_sink(iface);
+
+    sink->cur.count = 0;
+    sink->in_figure = TRUE;
+    sink->hollow = (figure_begin == D2D1_FIGURE_BEGIN_HOLLOW);
+    if (!sink->hollow && !d2d_poly_ring_push(&sink->cur, start_point.x, start_point.y))
+        sink->hr = E_OUTOFMEMORY;
+}
+
+static void STDMETHODCALLTYPE d2d_poly_sink_AddLines(ID2D1SimplifiedGeometrySink *iface,
+        const D2D1_POINT_2F *points, UINT32 count)
+{
+    struct d2d_poly_sink *sink = impl_from_d2d_poly_sink(iface);
+    UINT32 i;
+
+    if (!sink->in_figure || sink->hollow || FAILED(sink->hr))
+        return;
+
+    for (i = 0; i < count; ++i)
+    {
+        if (!d2d_poly_ring_push(&sink->cur, points[i].x, points[i].y))
+        {
+            sink->hr = E_OUTOFMEMORY;
+            return;
+        }
+    }
+}
+
+static void STDMETHODCALLTYPE d2d_poly_sink_AddBeziers(ID2D1SimplifiedGeometrySink *iface,
+        const D2D1_BEZIER_SEGMENT *beziers, UINT32 count)
+{
+    struct d2d_poly_sink *sink = impl_from_d2d_poly_sink(iface);
+    UINT32 i;
+
+    if (!sink->in_figure || sink->hollow || FAILED(sink->hr))
+        return;
+
+    for (i = 0; i < count; ++i)
+    {
+        if (!d2d_poly_ring_push(&sink->cur, beziers[i].point3.x, beziers[i].point3.y))
+        {
+            sink->hr = E_OUTOFMEMORY;
+            return;
+        }
+    }
+}
+
+static void STDMETHODCALLTYPE d2d_poly_sink_EndFigure(ID2D1SimplifiedGeometrySink *iface,
+        D2D1_FIGURE_END figure_end)
+{
+    struct d2d_poly_sink *sink = impl_from_d2d_poly_sink(iface);
+    size_t i;
+
+    sink->in_figure = FALSE;
+    if (sink->hollow || FAILED(sink->hr))
+        return;
+
+    while (sink->cur.count > 1
+            && fabs(sink->cur.pts[0].x - sink->cur.pts[sink->cur.count - 1].x) < 1e-9
+            && fabs(sink->cur.pts[0].y - sink->cur.pts[sink->cur.count - 1].y) < 1e-9)
+        sink->cur.count--;
+
+    if (sink->cur.count < 3)
+        return;
+
+    if (sink->list.count == sink->list.cap)
+    {
+        size_t new_cap = sink->list.cap ? sink->list.cap * 2 : 8;
+        struct d2d_poly_ring *new_rings = realloc(sink->list.rings, new_cap * sizeof(*new_rings));
+        if (!new_rings)
+        {
+            sink->hr = E_OUTOFMEMORY;
+            return;
+        }
+        sink->list.rings = new_rings;
+        sink->list.cap = new_cap;
+    }
+
+    sink->list.rings[sink->list.count].pts = malloc(sink->cur.count * sizeof(*sink->cur.pts));
+    if (!sink->list.rings[sink->list.count].pts)
+    {
+        sink->hr = E_OUTOFMEMORY;
+        return;
+    }
+    memcpy(sink->list.rings[sink->list.count].pts, sink->cur.pts,
+            sink->cur.count * sizeof(*sink->cur.pts));
+    sink->list.rings[sink->list.count].count = sink->cur.count;
+    sink->list.rings[sink->list.count].cap = sink->cur.count;
+    sink->list.count++;
+
+    for (i = 0; i < sink->cur.count; ++i)
+    {
+        double x = sink->cur.pts[i].x, y = sink->cur.pts[i].y;
+        if (!sink->list.has_bounds)
+        {
+            sink->list.min_x = sink->list.max_x = x;
+            sink->list.min_y = sink->list.max_y = y;
+            sink->list.has_bounds = TRUE;
+        }
+        else
+        {
+            if (x < sink->list.min_x) sink->list.min_x = x;
+            if (x > sink->list.max_x) sink->list.max_x = x;
+            if (y < sink->list.min_y) sink->list.min_y = y;
+            if (y > sink->list.max_y) sink->list.max_y = y;
+        }
+    }
+}
+
+static HRESULT STDMETHODCALLTYPE d2d_poly_sink_Close(ID2D1SimplifiedGeometrySink *iface)
+{
+    struct d2d_poly_sink *sink = impl_from_d2d_poly_sink(iface);
+    return sink->hr;
+}
+
+static const struct ID2D1SimplifiedGeometrySinkVtbl d2d_poly_sink_vtbl =
+{
+    d2d_poly_sink_QueryInterface,
+    d2d_poly_sink_AddRef,
+    d2d_poly_sink_Release,
+    d2d_poly_sink_SetFillMode,
+    d2d_poly_sink_SetSegmentFlags,
+    d2d_poly_sink_BeginFigure,
+    d2d_poly_sink_AddLines,
+    d2d_poly_sink_AddBeziers,
+    d2d_poly_sink_EndFigure,
+    d2d_poly_sink_Close,
+};
+
+static HRESULT d2d_geometry_flatten_to_polys(ID2D1Geometry *geometry,
+        const D2D1_MATRIX_3X2_F *transform, float tolerance, struct d2d_poly_list *out)
+{
+    struct d2d_poly_sink sink;
+    HRESULT hr;
+
+    memset(&sink, 0, sizeof(sink));
+    sink.ID2D1SimplifiedGeometrySink_iface.lpVtbl = &d2d_poly_sink_vtbl;
+    sink.list.fill_mode = D2D1_FILL_MODE_ALTERNATE;
+    sink.hr = S_OK;
+
+    hr = ID2D1Geometry_Simplify(geometry, D2D1_GEOMETRY_SIMPLIFICATION_OPTION_LINES,
+            transform, tolerance, &sink.ID2D1SimplifiedGeometrySink_iface);
+    free(sink.cur.pts);
+
+    if (SUCCEEDED(hr))
+        hr = sink.hr;
+
+    if (FAILED(hr))
+    {
+        d2d_poly_list_free(&sink.list);
+        memset(out, 0, sizeof(*out));
+        return hr;
+    }
+
+    *out = sink.list;
+    return S_OK;
+}
+
+static double d2d_cross_2d_f64(struct d2d_poly_pt a, struct d2d_poly_pt b, struct d2d_poly_pt p)
+{
+    return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+}
+
+static BOOL d2d_poly_list_contains(const struct d2d_poly_list *list, struct d2d_poly_pt p)
+{
+    int winding = 0;
+    size_t r, i;
+
+    if (!list || !list->has_bounds)
+        return FALSE;
+    if (p.x < list->min_x || p.x > list->max_x || p.y < list->min_y || p.y > list->max_y)
+        return FALSE;
+
+    for (r = 0; r < list->count; ++r)
+    {
+        const struct d2d_poly_ring *ring = &list->rings[r];
+        for (i = 0; i < ring->count; ++i)
+        {
+            struct d2d_poly_pt a = ring->pts[i];
+            struct d2d_poly_pt b = ring->pts[(i + 1) % ring->count];
+
+            if (a.y <= p.y)
+            {
+                if (b.y > p.y && d2d_cross_2d_f64(a, b, p) > 0.0)
+                    winding++;
+            }
+            else
+            {
+                if (b.y <= p.y && d2d_cross_2d_f64(a, b, p) < 0.0)
+                    winding--;
+            }
+        }
+    }
+
+    if (list->fill_mode == D2D1_FILL_MODE_WINDING)
+        return winding != 0;
+    return (winding & 1) != 0;
+}
+
+struct d2d_arr_seg
+{
+    struct d2d_poly_pt a, b;
+    double min_x, min_y, max_x, max_y;
+    double *splits;
+    size_t split_count;
+    size_t split_cap;
+};
+
+struct d2d_arr_edge
+{
+    size_t u, v;
+};
+
+struct d2d_arr_he
+{
+    size_t from, to;
+    BOOL used;
+};
+
+static BOOL d2d_arr_seg_add_split(struct d2d_arr_seg *s, double t)
+{
+    if (t <= 1e-8 || t >= 1.0 - 1e-8)
+        return TRUE;
+    if (s->split_count == s->split_cap)
+    {
+        size_t new_cap = s->split_cap ? s->split_cap * 2 : 8;
+        double *ns = realloc(s->splits, new_cap * sizeof(*ns));
+        if (!ns)
+            return FALSE;
+        s->splits = ns;
+        s->split_cap = new_cap;
+    }
+    s->splits[s->split_count++] = t;
+    return TRUE;
+}
+
+static int CDECL d2d_cmp_double(const void *a, const void *b)
+{
+    double da = *(const double *)a;
+    double db = *(const double *)b;
+    return (da > db) - (da < db);
+}
+
+static double d2d_point_seg_dist_sq(struct d2d_poly_pt p, struct d2d_poly_pt a, struct d2d_poly_pt b)
+{
+    double dx = b.x - a.x, dy = b.y - a.y;
+    double len_sq = dx * dx + dy * dy;
+    double t, px, py;
+
+    if (len_sq <= 1e-24)
+    {
+        px = p.x - a.x;
+        py = p.y - a.y;
+        return px * px + py * py;
+    }
+    t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len_sq;
+    if (t < 0.0) t = 0.0;
+    else if (t > 1.0) t = 1.0;
+    px = p.x - (a.x + t * dx);
+    py = p.y - (a.y + t * dy);
+    return px * px + py * py;
+}
+
+static BOOL d2d_arr_find_or_add_vertex(struct d2d_poly_pt **verts, size_t *count, size_t *cap,
+        double x, double y, double weld_eps_sq, size_t *out_idx)
+{
+    size_t i;
+
+    for (i = 0; i < *count; ++i)
+    {
+        double dx = (*verts)[i].x - x;
+        double dy = (*verts)[i].y - y;
+        if (dx * dx + dy * dy <= weld_eps_sq)
+        {
+            *out_idx = i;
+            return TRUE;
+        }
+    }
+
+    if (*count == *cap)
+    {
+        size_t new_cap = *cap ? *cap * 2 : 64;
+        struct d2d_poly_pt *nv = realloc(*verts, new_cap * sizeof(*nv));
+        if (!nv)
+            return FALSE;
+        *verts = nv;
+        *cap = new_cap;
+    }
+    (*verts)[*count].x = x;
+    (*verts)[*count].y = y;
+    *out_idx = (*count)++;
+    return TRUE;
+}
+
+static BOOL d2d_arr_add_undirected_edge(struct d2d_arr_edge **edges, size_t *count, size_t *cap,
+        size_t u, size_t v)
+{
+    size_t a = u < v ? u : v;
+    size_t b = u < v ? v : u;
+    size_t i;
+
+    if (a == b)
+        return TRUE;
+
+    for (i = 0; i < *count; ++i)
+    {
+        if ((*edges)[i].u == a && (*edges)[i].v == b)
+            return TRUE;
+    }
+
+    if (*count == *cap)
+    {
+        size_t new_cap = *cap ? *cap * 2 : 64;
+        struct d2d_arr_edge *ne = realloc(*edges, new_cap * sizeof(*ne));
+        if (!ne)
+            return FALSE;
+        *edges = ne;
+        *cap = new_cap;
+    }
+    (*edges)[*count].u = a;
+    (*edges)[*count].v = b;
+    (*count)++;
+    return TRUE;
+}
+
+enum d2d_bool_op
+{
+    D2D_BOOL_OUTLINE,
+    D2D_BOOL_UNION,
+    D2D_BOOL_INTERSECT,
+    D2D_BOOL_XOR,
+    D2D_BOOL_EXCLUDE,
+};
+
+static BOOL d2d_eval_bool_op(BOOL in_a, BOOL in_b, enum d2d_bool_op op)
+{
+    switch (op)
+    {
+    case D2D_BOOL_OUTLINE:   return in_a;
+    case D2D_BOOL_UNION:     return in_a || in_b;
+    case D2D_BOOL_INTERSECT: return in_a && in_b;
+    case D2D_BOOL_XOR:       return in_a != in_b;
+    case D2D_BOOL_EXCLUDE:   return in_a && !in_b;
+    }
+    return FALSE;
+}
+
+static HRESULT d2d_poly_boolean(const struct d2d_poly_list *a, const struct d2d_poly_list *b,
+        enum d2d_bool_op op, ID2D1SimplifiedGeometrySink *sink)
+{
+    struct d2d_arr_seg *segs = NULL;
+    size_t seg_count = 0, seg_cap = 0;
+    struct d2d_poly_pt *verts = NULL;
+    size_t vert_count = 0, vert_cap = 0;
+    struct d2d_arr_edge *edges = NULL;
+    size_t edge_count = 0, edge_cap = 0;
+    struct d2d_arr_he *hes = NULL;
+    size_t he_count = 0, he_cap = 0;
+    D2D1_POINT_2F *loop_pts = NULL, *clean_pts = NULL;
+    size_t loop_cap = 0, clean_cap = 0;
+    double min_x = 0.0, min_y = 0.0, max_x = 0.0, max_y = 0.0;
+    double bbox_scale, weld_eps, weld_eps_sq;
+    const struct d2d_poly_list *lists[2];
+    int li;
+    size_t i, j, r;
+    HRESULT hr = S_OK;
+
+    ID2D1SimplifiedGeometrySink_SetFillMode(sink, D2D1_FILL_MODE_ALTERNATE);
+
+    if (op == D2D_BOOL_INTERSECT)
+    {
+        if (!a || !a->has_bounds || !b || !b->has_bounds)
+            return S_OK;
+        if (a->max_x < b->min_x || b->max_x < a->min_x || a->max_y < b->min_y || b->max_y < a->min_y)
+            return S_OK;
+    }
+    else if (op == D2D_BOOL_OUTLINE || op == D2D_BOOL_EXCLUDE)
+    {
+        if (!a || !a->has_bounds)
+            return S_OK;
+    }
+    else
+    {
+        if ((!a || !a->has_bounds) && (!b || !b->has_bounds))
+            return S_OK;
+    }
+
+    lists[0] = a;
+    lists[1] = b;
+    for (li = 0; li < 2; ++li)
+    {
+        const struct d2d_poly_list *pl = lists[li];
+        if (!pl || !pl->has_bounds)
+            continue;
+        if (li == 0 || !lists[0] || !lists[0]->has_bounds)
+        {
+            min_x = pl->min_x; min_y = pl->min_y;
+            max_x = pl->max_x; max_y = pl->max_y;
+        }
+        else
+        {
+            if (pl->min_x < min_x) min_x = pl->min_x;
+            if (pl->min_y < min_y) min_y = pl->min_y;
+            if (pl->max_x > max_x) max_x = pl->max_x;
+            if (pl->max_y > max_y) max_y = pl->max_y;
+        }
+    }
+
+    bbox_scale = fmax(max_x - min_x, max_y - min_y);
+    if (bbox_scale <= 1e-12)
+        return S_OK;
+    weld_eps = fmax(bbox_scale * 1e-6, 1e-6);
+    weld_eps_sq = weld_eps * weld_eps;
+
+    /* 1. Collect all segments from input polygon rings. */
+    for (li = 0; li < 2; ++li)
+    {
+        const struct d2d_poly_list *pl = lists[li];
+        if (!pl)
+            continue;
+        for (r = 0; r < pl->count; ++r)
+        {
+            const struct d2d_poly_ring *ring = &pl->rings[r];
+            for (i = 0; i < ring->count; ++i)
+            {
+                struct d2d_poly_pt p0 = ring->pts[i];
+                struct d2d_poly_pt p1 = ring->pts[(i + 1) % ring->count];
+                double dx = p1.x - p0.x, dy = p1.y - p0.y;
+                if (dx * dx + dy * dy <= weld_eps_sq * 0.01)
+                    continue;
+                if (seg_count == seg_cap)
+                {
+                    size_t new_cap = seg_cap ? seg_cap * 2 : 64;
+                    struct d2d_arr_seg *ns = realloc(segs, new_cap * sizeof(*ns));
+                    if (!ns) { hr = E_OUTOFMEMORY; goto done; }
+                    segs = ns;
+                    seg_cap = new_cap;
+                }
+                segs[seg_count].a = p0;
+                segs[seg_count].b = p1;
+                segs[seg_count].min_x = fmin(p0.x, p1.x);
+                segs[seg_count].max_x = fmax(p0.x, p1.x);
+                segs[seg_count].min_y = fmin(p0.y, p1.y);
+                segs[seg_count].max_y = fmax(p0.y, p1.y);
+                segs[seg_count].splits = NULL;
+                segs[seg_count].split_count = 0;
+                segs[seg_count].split_cap = 0;
+                seg_count++;
+            }
+        }
+    }
+
+    if (!seg_count)
+        goto done;
+
+    /* 2. Compute all pairwise segment intersections and collinear overlap split points. */
+    for (i = 0; i < seg_count; ++i)
+    {
+        struct d2d_poly_pt p0 = segs[i].a, p1 = segs[i].b;
+        double d1x = p1.x - p0.x, d1y = p1.y - p0.y;
+        double len1_sq = d1x * d1x + d1y * d1y;
+        double len1 = sqrt(len1_sq);
+        double eps_t = weld_eps / len1;
+
+        for (j = i + 1; j < seg_count; ++j)
+        {
+            struct d2d_poly_pt q0 = segs[j].a, q1 = segs[j].b;
+            double d2x, d2y, len2_sq, len2, denom, area_scale;
+
+            if (segs[i].max_x + weld_eps < segs[j].min_x || segs[j].max_x + weld_eps < segs[i].min_x
+                    || segs[i].max_y + weld_eps < segs[j].min_y || segs[j].max_y + weld_eps < segs[i].min_y)
+                continue;
+
+            d2x = q1.x - q0.x;
+            d2y = q1.y - q0.y;
+            len2_sq = d2x * d2x + d2y * d2y;
+            len2 = sqrt(len2_sq);
+            denom = d1x * d2y - d1y * d2x;
+            area_scale = len1 * len2;
+
+            if (fabs(denom) > area_scale * 1e-9)
+            {
+                double rx = q0.x - p0.x, ry = q0.y - p0.y;
+                double t = (rx * d2y - ry * d2x) / denom;
+                double u = (rx * d1y - ry * d1x) / denom;
+                double eps_u = weld_eps / len2;
+
+                if (t >= -eps_t && t <= 1.0 + eps_t && u >= -eps_u && u <= 1.0 + eps_u)
+                {
+                    if (t < 0.0) t = 0.0; else if (t > 1.0) t = 1.0;
+                    if (u < 0.0) u = 0.0; else if (u > 1.0) u = 1.0;
+                    if (!d2d_arr_seg_add_split(&segs[i], t) || !d2d_arr_seg_add_split(&segs[j], u))
+                    {
+                        hr = E_OUTOFMEMORY;
+                        goto done;
+                    }
+                }
+            }
+            else
+            {
+                /* Parallel segments: check collinearity via perpendicular distance. */
+                double dist0 = fabs((q0.x - p0.x) * d1y - (q0.y - p0.y) * d1x) / len1;
+                double dist1 = fabs((q1.x - p0.x) * d1y - (q1.y - p0.y) * d1x) / len1;
+                if (dist0 <= weld_eps && dist1 <= weld_eps)
+                {
+                    double t0 = ((q0.x - p0.x) * d1x + (q0.y - p0.y) * d1y) / len1_sq;
+                    double t1 = ((q1.x - p0.x) * d1x + (q1.y - p0.y) * d1y) / len1_sq;
+                    double u0 = ((p0.x - q0.x) * d2x + (p0.y - q0.y) * d2y) / len2_sq;
+                    double u1 = ((p1.x - q0.x) * d2x + (p1.y - q0.y) * d2y) / len2_sq;
+
+                    if (!d2d_arr_seg_add_split(&segs[i], t0) || !d2d_arr_seg_add_split(&segs[i], t1)
+                            || !d2d_arr_seg_add_split(&segs[j], u0) || !d2d_arr_seg_add_split(&segs[j], u1))
+                    {
+                        hr = E_OUTOFMEMORY;
+                        goto done;
+                    }
+                }
+            }
+        }
+    }
+
+    /* 3. Emit welded sub-segments and deduplicate undirected edges. */
+    for (i = 0; i < seg_count; ++i)
+    {
+        struct d2d_arr_seg *s = &segs[i];
+        double prev_t = 0.0;
+        size_t prev_v, k;
+
+        if (s->split_count > 1)
+            qsort(s->splits, s->split_count, sizeof(double), d2d_cmp_double);
+
+        if (!d2d_arr_find_or_add_vertex(&verts, &vert_count, &vert_cap,
+                s->a.x, s->a.y, weld_eps_sq, &prev_v))
+        {
+            hr = E_OUTOFMEMORY;
+            goto done;
+        }
+
+        for (k = 0; k <= s->split_count; ++k)
+        {
+            double cur_t = (k < s->split_count) ? s->splits[k] : 1.0;
+            size_t cur_v;
+            double x, y;
+
+            if (cur_t - prev_t < 1e-8 && k < s->split_count)
+                continue;
+            x = s->a.x + cur_t * (s->b.x - s->a.x);
+            y = s->a.y + cur_t * (s->b.y - s->a.y);
+            if (!d2d_arr_find_or_add_vertex(&verts, &vert_count, &vert_cap,
+                    x, y, weld_eps_sq, &cur_v))
+            {
+                hr = E_OUTOFMEMORY;
+                goto done;
+            }
+            if (cur_v != prev_v)
+            {
+                if (!d2d_arr_add_undirected_edge(&edges, &edge_count, &edge_cap, prev_v, cur_v))
+                {
+                    hr = E_OUTOFMEMORY;
+                    goto done;
+                }
+                prev_v = cur_v;
+            }
+            prev_t = cur_t;
+        }
+    }
+
+    /* 4. Classify each unique undirected edge by sampling immediately to its left and right. */
+    for (i = 0; i < edge_count; ++i)
+    {
+        struct d2d_poly_pt p = verts[edges[i].u];
+        struct d2d_poly_pt q = verts[edges[i].v];
+        struct d2d_poly_pt mid, p_left, p_right;
+        double dx = q.x - p.x, dy = q.y - p.y;
+        double len = hypot(dx, dy);
+        double nx, ny, min_dist_sq = 1e30, probe_eps;
+        BOOL in_a_l, in_b_l, in_a_r, in_b_r, keep_l, keep_r;
+
+        if (len <= weld_eps * 0.1)
+            continue;
+
+        mid.x = 0.5 * (p.x + q.x);
+        mid.y = 0.5 * (p.y + q.y);
+        nx = -dy / len;
+        ny = dx / len;
+
+        for (j = 0; j < edge_count; ++j)
+        {
+            double dsq;
+            if (j == i)
+                continue;
+            dsq = d2d_point_seg_dist_sq(mid, verts[edges[j].u], verts[edges[j].v]);
+            if (dsq < min_dist_sq)
+                min_dist_sq = dsq;
+        }
+
+        probe_eps = fmin(bbox_scale * 1e-4, 1e-3);
+        if (min_dist_sq < 1e29)
+            probe_eps = fmin(probe_eps, sqrt(min_dist_sq) * 0.25);
+        if (probe_eps < 1e-9)
+            continue;
+
+        p_left.x = mid.x + nx * probe_eps;
+        p_left.y = mid.y + ny * probe_eps;
+        p_right.x = mid.x - nx * probe_eps;
+        p_right.y = mid.y - ny * probe_eps;
+
+        in_a_l = d2d_poly_list_contains(a, p_left);
+        in_a_r = d2d_poly_list_contains(a, p_right);
+        in_b_l = b ? d2d_poly_list_contains(b, p_left) : FALSE;
+        in_b_r = b ? d2d_poly_list_contains(b, p_right) : FALSE;
+
+        keep_l = d2d_eval_bool_op(in_a_l, in_b_l, op);
+        keep_r = d2d_eval_bool_op(in_a_r, in_b_r, op);
+
+        if (keep_l == keep_r)
+            continue;
+
+        if (he_count == he_cap)
+        {
+            size_t new_cap = he_cap ? he_cap * 2 : 64;
+            struct d2d_arr_he *nh = realloc(hes, new_cap * sizeof(*nh));
+            if (!nh) { hr = E_OUTOFMEMORY; goto done; }
+            hes = nh;
+            he_cap = new_cap;
+        }
+        /* Orient so interior is always on the +cross (left) side. */
+        if (keep_l)
+        {
+            hes[he_count].from = edges[i].u;
+            hes[he_count].to = edges[i].v;
+        }
+        else
+        {
+            hes[he_count].from = edges[i].v;
+            hes[he_count].to = edges[i].u;
+        }
+        hes[he_count].used = FALSE;
+        he_count++;
+    }
+
+    /* 5. Trace closed non-crossing boundary loops from directed half-edges. */
+    for (i = 0; i < he_count; ++i)
+    {
+        size_t start_v, cur_e, loop_n = 0;
+        size_t clean_n, k;
+        double area2 = 0.0;
+
+        if (hes[i].used)
+            continue;
+
+        start_v = hes[i].from;
+        cur_e = i;
+
+        for (;;)
+        {
+            size_t v, next_e = ~(size_t)0;
+            struct d2d_poly_pt p_from, p_v;
+            double in_angle, best_delta = 100.0;
+
+            hes[cur_e].used = TRUE;
+
+            if (loop_n == loop_cap)
+            {
+                size_t new_cap = loop_cap ? loop_cap * 2 : 64;
+                D2D1_POINT_2F *np = realloc(loop_pts, new_cap * sizeof(*np));
+                if (!np) { hr = E_OUTOFMEMORY; goto done; }
+                loop_pts = np;
+                loop_cap = new_cap;
+            }
+            loop_pts[loop_n].x = (float)verts[hes[cur_e].from].x;
+            loop_pts[loop_n].y = (float)verts[hes[cur_e].from].y;
+            loop_n++;
+
+            v = hes[cur_e].to;
+            if (v == start_v)
+                break;
+
+            p_from = verts[hes[cur_e].from];
+            p_v = verts[v];
+            in_angle = atan2(p_from.y - p_v.y, p_from.x - p_v.x);
+
+            /* Pick the outgoing half-edge with smallest clockwise turn from in_dir
+               (hugs the +cross interior tightly without crossing at pinch vertices). */
+            for (j = 0; j < he_count; ++j)
+            {
+                double out_angle, delta;
+                if (hes[j].used || hes[j].from != v)
+                    continue;
+                out_angle = atan2(verts[hes[j].to].y - p_v.y, verts[hes[j].to].x - p_v.x);
+                delta = in_angle - out_angle;
+                while (delta <= 1e-12)
+                    delta += 2.0 * M_PI;
+                if (delta < best_delta)
+                {
+                    best_delta = delta;
+                    next_e = j;
+                }
+            }
+
+            if (next_e == ~(size_t)0 || loop_n > he_count + 1)
+                break;
+            cur_e = next_e;
+        }
+
+        if (loop_n < 3)
+            continue;
+
+        /* Remove redundant collinear intermediate vertices. */
+        if (loop_n > clean_cap)
+        {
+            D2D1_POINT_2F *nc = realloc(clean_pts, loop_n * sizeof(*nc));
+            if (!nc) { hr = E_OUTOFMEMORY; goto done; }
+            clean_pts = nc;
+            clean_cap = loop_n;
+        }
+        clean_n = 0;
+        for (k = 0; k < loop_n; ++k)
+        {
+            D2D1_POINT_2F prev = loop_pts[(k + loop_n - 1) % loop_n];
+            D2D1_POINT_2F curr = loop_pts[k];
+            D2D1_POINT_2F next = loop_pts[(k + 1) % loop_n];
+            double ax = curr.x - prev.x, ay = curr.y - prev.y;
+            double bx = next.x - curr.x, by = next.y - curr.y;
+            double cross = ax * by - ay * bx;
+            double dot = ax * bx + ay * by;
+            double scale = hypot(ax, ay) * hypot(bx, by);
+            if (scale > 1e-12 && fabs(cross) <= scale * 1e-5 && dot > 0.0)
+                continue;
+            clean_pts[clean_n++] = curr;
+        }
+
+        if (clean_n < 3)
+            continue;
+
+        for (k = 0; k < clean_n; ++k)
+        {
+            D2D1_POINT_2F p0 = clean_pts[k];
+            D2D1_POINT_2F p1 = clean_pts[(k + 1) % clean_n];
+            area2 += (double)p0.x * (double)p1.y - (double)p1.x * (double)p0.y;
+        }
+        if (fabs(area2) <= weld_eps_sq * 0.5)
+            continue;
+
+        ID2D1SimplifiedGeometrySink_BeginFigure(sink, clean_pts[0], D2D1_FIGURE_BEGIN_FILLED);
+        ID2D1SimplifiedGeometrySink_AddLines(sink, &clean_pts[1], (UINT32)(clean_n - 1));
+        ID2D1SimplifiedGeometrySink_EndFigure(sink, D2D1_FIGURE_END_CLOSED);
+    }
+
+done:
+    free(clean_pts);
+    free(loop_pts);
+    free(hes);
+    free(edges);
+    free(verts);
+    for (i = 0; i < seg_count; ++i)
+        free(segs[i].splits);
+    free(segs);
+    return hr;
+}
+
+static HRESULT d2d_geometry_outline(ID2D1Geometry *geom, const D2D1_MATRIX_3X2_F *transform,
+        float tolerance, ID2D1SimplifiedGeometrySink *sink)
+{
+    struct d2d_poly_list polys;
+    HRESULT hr;
+
+    if (!sink)
+        return E_INVALIDARG;
+
+    if (tolerance <= 0.0f)
+        tolerance = D2D1_DEFAULT_FLATTENING_TOLERANCE;
+
+    if (FAILED(hr = d2d_geometry_flatten_to_polys(geom, transform, tolerance, &polys)))
+        return hr;
+
+    hr = d2d_poly_boolean(&polys, NULL, D2D_BOOL_OUTLINE, sink);
+    d2d_poly_list_free(&polys);
+    return hr;
+}
+
+static HRESULT d2d_geometry_combine(ID2D1Geometry *geom1, ID2D1Geometry *geom2,
+        D2D1_COMBINE_MODE combine_mode, const D2D1_MATRIX_3X2_F *transform,
+        float tolerance, ID2D1SimplifiedGeometrySink *sink)
+{
+    struct d2d_poly_list polys1, polys2;
+    enum d2d_bool_op op;
+    HRESULT hr;
+
+    if (!geom2 || !sink || (unsigned int)combine_mode > D2D1_COMBINE_MODE_EXCLUDE)
+        return E_INVALIDARG;
+
+    if (tolerance <= 0.0f)
+        tolerance = D2D1_DEFAULT_FLATTENING_TOLERANCE;
+
+    switch (combine_mode)
+    {
+    case D2D1_COMBINE_MODE_UNION:     op = D2D_BOOL_UNION; break;
+    case D2D1_COMBINE_MODE_INTERSECT: op = D2D_BOOL_INTERSECT; break;
+    case D2D1_COMBINE_MODE_XOR:       op = D2D_BOOL_XOR; break;
+    case D2D1_COMBINE_MODE_EXCLUDE:   op = D2D_BOOL_EXCLUDE; break;
+    default: return E_INVALIDARG;
+    }
+
+    if (FAILED(hr = d2d_geometry_flatten_to_polys(geom1, NULL, tolerance, &polys1)))
+        return hr;
+    if (FAILED(hr = d2d_geometry_flatten_to_polys(geom2, transform, tolerance, &polys2)))
+    {
+        d2d_poly_list_free(&polys1);
+        return hr;
+    }
+
+    hr = d2d_poly_boolean(&polys1, &polys2, op, sink);
+
+    d2d_poly_list_free(&polys2);
+    d2d_poly_list_free(&polys1);
+    return hr;
+}
+
 static HRESULT STDMETHODCALLTYPE d2d_path_geometry_CombineWithGeometry(ID2D1PathGeometry1 *iface,
         ID2D1Geometry *geometry, D2D1_COMBINE_MODE combine_mode, const D2D1_MATRIX_3X2_F *transform,
         float tolerance, ID2D1SimplifiedGeometrySink *sink)
 {
-    FIXME("iface %p, geometry %p, combine_mode %#x, transform %p, tolerance %.8e, sink %p stub!\n",
+    struct d2d_geometry *self = impl_from_ID2D1PathGeometry1(iface);
+
+    TRACE("iface %p, geometry %p, combine_mode %#x, transform %p, tolerance %.8e, sink %p.\n",
             iface, geometry, combine_mode, transform, tolerance, sink);
 
-    return E_NOTIMPL;
+    return d2d_geometry_combine(&self->ID2D1Geometry_iface, geometry, combine_mode, transform, tolerance, sink);
 }
 
 static HRESULT STDMETHODCALLTYPE d2d_path_geometry_Outline(ID2D1PathGeometry1 *iface,
         const D2D1_MATRIX_3X2_F *transform, float tolerance, ID2D1SimplifiedGeometrySink *sink)
 {
-    FIXME("iface %p, transform %p, tolerance %.8e, sink %p stub!\n", iface, transform, tolerance, sink);
+    struct d2d_geometry *self = impl_from_ID2D1PathGeometry1(iface);
 
-    return E_NOTIMPL;
+    TRACE("iface %p, transform %p, tolerance %.8e, sink %p.\n", iface, transform, tolerance, sink);
+
+    return d2d_geometry_outline(&self->ID2D1Geometry_iface, transform, tolerance, sink);
 }
 
 static HRESULT STDMETHODCALLTYPE d2d_path_geometry_ComputeArea(ID2D1PathGeometry1 *iface,
@@ -4937,18 +5866,22 @@ static HRESULT STDMETHODCALLTYPE d2d_ellipse_geometry_CombineWithGeometry(ID2D1E
         ID2D1Geometry *geometry, D2D1_COMBINE_MODE combine_mode, const D2D1_MATRIX_3X2_F *transform,
         float tolerance, ID2D1SimplifiedGeometrySink *sink)
 {
-    FIXME("iface %p, geometry %p, combine_mode %#x, transform %p, tolerance %.8e, sink %p stub!\n",
+    struct d2d_geometry *self = impl_from_ID2D1EllipseGeometry(iface);
+
+    TRACE("iface %p, geometry %p, combine_mode %#x, transform %p, tolerance %.8e, sink %p.\n",
             iface, geometry, combine_mode, transform, tolerance, sink);
 
-    return E_NOTIMPL;
+    return d2d_geometry_combine(&self->ID2D1Geometry_iface, geometry, combine_mode, transform, tolerance, sink);
 }
 
 static HRESULT STDMETHODCALLTYPE d2d_ellipse_geometry_Outline(ID2D1EllipseGeometry *iface,
         const D2D1_MATRIX_3X2_F *transform, float tolerance, ID2D1SimplifiedGeometrySink *sink)
 {
-    FIXME("iface %p, transform %p, tolerance %.8e, sink %p stub!\n", iface, transform, tolerance, sink);
+    struct d2d_geometry *self = impl_from_ID2D1EllipseGeometry(iface);
 
-    return E_NOTIMPL;
+    TRACE("iface %p, transform %p, tolerance %.8e, sink %p.\n", iface, transform, tolerance, sink);
+
+    return d2d_geometry_outline(&self->ID2D1Geometry_iface, transform, tolerance, sink);
 }
 
 static HRESULT STDMETHODCALLTYPE d2d_ellipse_geometry_ComputeArea(ID2D1EllipseGeometry *iface,
@@ -5373,18 +6306,22 @@ static HRESULT STDMETHODCALLTYPE d2d_rectangle_geometry_CombineWithGeometry(ID2D
         ID2D1Geometry *geometry, D2D1_COMBINE_MODE combine_mode, const D2D1_MATRIX_3X2_F *transform,
         float tolerance, ID2D1SimplifiedGeometrySink *sink)
 {
-    FIXME("iface %p, geometry %p, combine_mode %#x, transform %p, tolerance %.8e, sink %p stub!\n",
+    struct d2d_geometry *self = impl_from_ID2D1RectangleGeometry(iface);
+
+    TRACE("iface %p, geometry %p, combine_mode %#x, transform %p, tolerance %.8e, sink %p.\n",
             iface, geometry, combine_mode, transform, tolerance, sink);
 
-    return E_NOTIMPL;
+    return d2d_geometry_combine(&self->ID2D1Geometry_iface, geometry, combine_mode, transform, tolerance, sink);
 }
 
 static HRESULT STDMETHODCALLTYPE d2d_rectangle_geometry_Outline(ID2D1RectangleGeometry *iface,
         const D2D1_MATRIX_3X2_F *transform, float tolerance, ID2D1SimplifiedGeometrySink *sink)
 {
-    FIXME("iface %p, transform %p, tolerance %.8e, sink %p stub!\n", iface, transform, tolerance, sink);
+    struct d2d_geometry *self = impl_from_ID2D1RectangleGeometry(iface);
 
-    return E_NOTIMPL;
+    TRACE("iface %p, transform %p, tolerance %.8e, sink %p.\n", iface, transform, tolerance, sink);
+
+    return d2d_geometry_outline(&self->ID2D1Geometry_iface, transform, tolerance, sink);
 }
 
 static HRESULT STDMETHODCALLTYPE d2d_rectangle_geometry_ComputeArea(ID2D1RectangleGeometry *iface,
@@ -5784,18 +6721,22 @@ static HRESULT STDMETHODCALLTYPE d2d_rounded_rectangle_geometry_CombineWithGeome
         ID2D1RoundedRectangleGeometry *iface, ID2D1Geometry *geometry, D2D1_COMBINE_MODE combine_mode,
         const D2D1_MATRIX_3X2_F *transform, float tolerance, ID2D1SimplifiedGeometrySink *sink)
 {
-    FIXME("iface %p, geometry %p, combine_mode %#x, transform %p, tolerance %.8e, sink %p stub!\n",
+    struct d2d_geometry *self = impl_from_ID2D1RoundedRectangleGeometry(iface);
+
+    TRACE("iface %p, geometry %p, combine_mode %#x, transform %p, tolerance %.8e, sink %p.\n",
             iface, geometry, combine_mode, transform, tolerance, sink);
 
-    return E_NOTIMPL;
+    return d2d_geometry_combine(&self->ID2D1Geometry_iface, geometry, combine_mode, transform, tolerance, sink);
 }
 
 static HRESULT STDMETHODCALLTYPE d2d_rounded_rectangle_geometry_Outline(ID2D1RoundedRectangleGeometry *iface,
         const D2D1_MATRIX_3X2_F *transform, float tolerance, ID2D1SimplifiedGeometrySink *sink)
 {
-    FIXME("iface %p, transform %p, tolerance %.8e, sink %p stub!\n", iface, transform, tolerance, sink);
+    struct d2d_geometry *self = impl_from_ID2D1RoundedRectangleGeometry(iface);
 
-    return E_NOTIMPL;
+    TRACE("iface %p, transform %p, tolerance %.8e, sink %p.\n", iface, transform, tolerance, sink);
+
+    return d2d_geometry_outline(&self->ID2D1Geometry_iface, transform, tolerance, sink);
 }
 
 static HRESULT STDMETHODCALLTYPE d2d_rounded_rectangle_geometry_ComputeArea(ID2D1RoundedRectangleGeometry *iface,
@@ -6172,18 +7113,22 @@ static HRESULT STDMETHODCALLTYPE d2d_transformed_geometry_CombineWithGeometry(ID
         ID2D1Geometry *geometry, D2D1_COMBINE_MODE combine_mode, const D2D1_MATRIX_3X2_F *transform,
         float tolerance, ID2D1SimplifiedGeometrySink *sink)
 {
-    FIXME("iface %p, geometry %p, combine_mode %#x, transform %p, tolerance %.8e, sink %p stub!\n",
+    struct d2d_geometry *self = impl_from_ID2D1TransformedGeometry(iface);
+
+    TRACE("iface %p, geometry %p, combine_mode %#x, transform %p, tolerance %.8e, sink %p.\n",
             iface, geometry, combine_mode, transform, tolerance, sink);
 
-    return E_NOTIMPL;
+    return d2d_geometry_combine(&self->ID2D1Geometry_iface, geometry, combine_mode, transform, tolerance, sink);
 }
 
 static HRESULT STDMETHODCALLTYPE d2d_transformed_geometry_Outline(ID2D1TransformedGeometry *iface,
         const D2D1_MATRIX_3X2_F *transform, float tolerance, ID2D1SimplifiedGeometrySink *sink)
 {
-    FIXME("iface %p, transform %p, tolerance %.8e, sink %p stub!\n", iface, transform, tolerance, sink);
+    struct d2d_geometry *self = impl_from_ID2D1TransformedGeometry(iface);
 
-    return E_NOTIMPL;
+    TRACE("iface %p, transform %p, tolerance %.8e, sink %p.\n", iface, transform, tolerance, sink);
+
+    return d2d_geometry_outline(&self->ID2D1Geometry_iface, transform, tolerance, sink);
 }
 
 static HRESULT STDMETHODCALLTYPE d2d_transformed_geometry_ComputeArea(ID2D1TransformedGeometry *iface,

@@ -1,0 +1,5 @@
+TESTDLL = coreuicomponents.dll
+IMPORTS = combase ole32
+
+SOURCES = \
+	coreuicomponents.c

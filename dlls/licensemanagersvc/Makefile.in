@@ -1,0 +1,5 @@
+MODULE    = licensemanagersvc.dll
+IMPORTS   = advapi32
+
+SOURCES = \
+	licensemanagersvc.c

@@ -984,9 +984,6 @@ static NTSTATUS find_forwarded_export( const struct import_context *imp_context,
 
     if (wm->ldr.DdagNode != node_ntdll && wm->ldr.DdagNode != node_kernel32)
     {
-        /* Prepare for the callee stealing the reference */
-        if (!wm_loaded && wm->ldr.LoadCount != -1) wm->ldr.LoadCount++;
-        add_module_dependency( context.importer->ldr.DdagNode, wm->ldr.DdagNode );
         if (context.dynamic && wm_loaded && process_attach( wm->ldr.DdagNode, NULL ) != STATUS_SUCCESS)
         {
             ERR( "process_attach failed for forward '%s' used by %s\n",
@@ -994,6 +991,9 @@ static NTSTATUS find_forwarded_export( const struct import_context *imp_context,
             LdrUnloadDll( wm->ldr.DllBase );
             return status;
         }
+        /* Prepare for the callee stealing the reference */
+        if (!wm_loaded && wm->ldr.LoadCount != -1) wm->ldr.LoadCount++;
+        add_module_dependency( context.importer->ldr.DdagNode, wm->ldr.DdagNode );
     }
 
     context.module = wm->ldr.DllBase;
@@ -4250,6 +4250,35 @@ static NTSTATUS MODULE_DecRefCount( LDR_DDAG_NODE *node, void *context )
     return STATUS_SUCCESS;
 }
 
+/***********************************************************************
+ *           count_live_incoming_dependencies
+ *
+ * Count incoming dependency edges from still-loaded modules.
+ * The loader_section must be locked while calling this function.
+ */
+static int count_live_incoming_dependencies( LDR_DDAG_NODE *node )
+{
+    SINGLE_LIST_ENTRY *entry;
+    int count = 0;
+
+    if (!(entry = node->IncomingDependencies.Tail)) return 0;
+
+    do
+    {
+        LDR_DEPENDENCY *dep;
+        LDR_DATA_TABLE_ENTRY *from_mod;
+
+        entry = entry->Next;
+        dep = CONTAINING_RECORD( entry, LDR_DEPENDENCY, dependency_from_entry );
+        assert( dep->dependency_to == node );
+        from_mod = CONTAINING_RECORD( dep->dependency_from->Modules.Flink,
+                                      LDR_DATA_TABLE_ENTRY, NodeModuleLink );
+        if (from_mod->LoadCount != 0) count++;
+    } while (entry != node->IncomingDependencies.Tail);
+
+    return count;
+}
+
 /******************************************************************
  *		LdrUnloadDll (NTDLL.@)
  *
@@ -4271,8 +4300,13 @@ NTSTATUS WINAPI LdrUnloadDll( HMODULE hModule )
     {
         TRACE("(%s) - START\n", debugstr_w(wm->ldr.BaseDllName.Buffer));
 
-        /* Recursively decrement reference counts */
-        MODULE_DecRefCount( wm->ldr.DdagNode, NULL );
+        /* A direct LdrUnloadDll/FreeLibrary must not consume references owned by
+         * still-loaded modules that statically/forwarder depend on this module. */
+        if (wm->ldr.LoadCount > count_live_incoming_dependencies( wm->ldr.DdagNode ))
+            MODULE_DecRefCount( wm->ldr.DdagNode, NULL );
+        else if (wm->ldr.LoadCount > 0)
+            TRACE("(%s) kept loaded by incoming dependencies (LoadCount=%d)\n",
+                  debugstr_w(wm->ldr.BaseDllName.Buffer), wm->ldr.LoadCount );
 
         /* Call process detach notifications */
         if ( free_lib_count <= 1 )
@@ -4567,6 +4601,718 @@ static void release_address_space(void)
 #endif
 }
 
+/* =====================================================================
+ * Early AppX <PackageDependency> DLL search path resolution
+ * ===================================================================== */
+
+#define APPX_MAX_LDR_DEPS 32
+#define APPX_MAX_LDR_DIRS 16
+
+struct appx_ldr_dep
+{
+    WCHAR  name[128];
+    UINT64 min_version;
+};
+
+static BOOL appx_ldr_is_ws( WCHAR c )
+{
+    return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+}
+
+static UINT64 appx_ldr_parse_version( const WCHAR *str, SIZE_T len )
+{
+    UINT64 parts[4] = { 0, 0, 0, 0 };
+    SIZE_T i = 0;
+    int p;
+
+    if (!str || !len) return 0;
+    for (p = 0; p < 4 && i < len; p++)
+    {
+        UINT64 val = 0;
+        while (i < len && str[i] >= '0' && str[i] <= '9')
+        {
+            val = val * 10 + (UINT64)(str[i] - '0');
+            if (val > 65535) val = 65535;
+            i++;
+        }
+        parts[p] = val;
+        if (i < len && str[i] == '.') i++;
+    }
+    return (parts[0] << 48) | (parts[1] << 32) | (parts[2] << 16) | parts[3];
+}
+
+static int appx_ldr_arch_score( const WCHAR *arch, SIZE_T len, WORD machine )
+{
+    if (!arch || !len) return 1;
+    if (len == 7 && !wcsnicmp( arch, L"neutral", 7 )) return 1;
+    switch (machine)
+    {
+    case IMAGE_FILE_MACHINE_I386:
+        return (len == 3 && !wcsnicmp( arch, L"x86", 3 )) ? 2 : 0;
+    case IMAGE_FILE_MACHINE_AMD64:
+        return ((len == 3 && !wcsnicmp( arch, L"x64", 3 )) ||
+                (len == 5 && !wcsnicmp( arch, L"amd64", 5 ))) ? 2 : 0;
+    case IMAGE_FILE_MACHINE_ARM64:
+        return (len == 5 && !wcsnicmp( arch, L"arm64", 5 )) ? 2 : 0;
+    case IMAGE_FILE_MACHINE_ARMNT:
+        return (len == 3 && !wcsnicmp( arch, L"arm", 3 )) ? 2 : 0;
+    default:
+        return 0;
+    }
+}
+
+static BOOL appx_ldr_dir_exists( const WCHAR *dos_path )
+{
+    UNICODE_STRING nt_name;
+    OBJECT_ATTRIBUTES attr;
+    FILE_BASIC_INFORMATION info;
+    NTSTATUS status;
+
+    if (!dos_path || !dos_path[0]) return FALSE;
+    if (RtlDosPathNameToNtPathName_U_WithStatus( dos_path, &nt_name, NULL, NULL ))
+        return FALSE;
+    InitializeObjectAttributes( &attr, &nt_name, OBJ_CASE_INSENSITIVE, 0, NULL );
+    status = NtQueryAttributesFile( &attr, &info );
+    RtlFreeUnicodeString( &nt_name );
+    return !status && (info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+static WCHAR *appx_ldr_read_xml_file( const WCHAR *dos_path, SIZE_T *chars_out )
+{
+    UNICODE_STRING nt_name;
+    OBJECT_ATTRIBUTES attr;
+    IO_STATUS_BLOCK io;
+    FILE_STANDARD_INFORMATION std_info;
+    HANDLE hfile;
+    BYTE *raw = NULL;
+    WCHAR *wide = NULL;
+    ULONG raw_size;
+    NTSTATUS status;
+
+    *chars_out = 0;
+    if (RtlDosPathNameToNtPathName_U_WithStatus( dos_path, &nt_name, NULL, NULL ))
+        return NULL;
+
+    InitializeObjectAttributes( &attr, &nt_name, OBJ_CASE_INSENSITIVE, 0, NULL );
+    status = NtOpenFile( &hfile, GENERIC_READ | SYNCHRONIZE, &attr, &io,
+                         FILE_SHARE_READ | FILE_SHARE_DELETE,
+                         FILE_SYNCHRONOUS_IO_NONALERT | FILE_NON_DIRECTORY_FILE );
+    RtlFreeUnicodeString( &nt_name );
+    if (status) return NULL;
+
+    status = NtQueryInformationFile( hfile, &io, &std_info, sizeof(std_info), FileStandardInformation );
+    if (status || std_info.EndOfFile.QuadPart <= 0 || std_info.EndOfFile.QuadPart > 2 * 1024 * 1024)
+    {
+        NtClose( hfile );
+        return NULL;
+    }
+
+    raw_size = (ULONG)std_info.EndOfFile.QuadPart;
+    raw = RtlAllocateHeap( GetProcessHeap(), 0, raw_size + 2 );
+    if (!raw)
+    {
+        NtClose( hfile );
+        return NULL;
+    }
+
+    status = NtReadFile( hfile, 0, NULL, NULL, &io, raw, raw_size, NULL, NULL );
+    NtClose( hfile );
+    if (status || io.Information == 0)
+    {
+        RtlFreeHeap( GetProcessHeap(), 0, raw );
+        return NULL;
+    }
+    raw_size = (ULONG)io.Information;
+
+    if (raw_size >= 2 && raw[0] == 0xFF && raw[1] == 0xFE)
+    {
+        SIZE_T chars = (raw_size - 2) / sizeof(WCHAR);
+        wide = RtlAllocateHeap( GetProcessHeap(), 0, (chars + 1) * sizeof(WCHAR) );
+        if (wide)
+        {
+            memcpy( wide, raw + 2, chars * sizeof(WCHAR) );
+            wide[chars] = 0;
+            *chars_out = chars;
+        }
+    }
+    else
+    {
+        const char *src = (const char *)raw;
+        ULONG src_len = raw_size;
+        ULONG out_bytes = 0;
+
+        if (src_len >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF)
+        {
+            src += 3;
+            src_len -= 3;
+        }
+        status = RtlUTF8ToUnicodeN( NULL, 0, &out_bytes, src, src_len );
+        if ((!status || status == STATUS_BUFFER_TOO_SMALL) && out_bytes > 0)
+        {
+            wide = RtlAllocateHeap( GetProcessHeap(), 0, out_bytes + sizeof(WCHAR) );
+            if (wide)
+            {
+                if (!RtlUTF8ToUnicodeN( wide, out_bytes, &out_bytes, src, src_len ))
+                {
+                    *chars_out = out_bytes / sizeof(WCHAR);
+                    wide[*chars_out] = 0;
+                }
+                else
+                {
+                    RtlFreeHeap( GetProcessHeap(), 0, wide );
+                    wide = NULL;
+                }
+            }
+        }
+    }
+
+    RtlFreeHeap( GetProcessHeap(), 0, raw );
+    return wide;
+}
+
+static void appx_ldr_local_name( const WCHAR *raw, SIZE_T raw_len, const WCHAR **local, SIZE_T *local_len )
+{
+    SIZE_T i, colon = raw_len;
+    for (i = 0; i < raw_len; i++)
+        if (raw[i] == ':') colon = i;
+    if (colon < raw_len)
+    {
+        *local = raw + colon + 1;
+        *local_len = raw_len - colon - 1;
+    }
+    else
+    {
+        *local = raw;
+        *local_len = raw_len;
+    }
+}
+
+static void appx_ldr_parse_manifest( const WCHAR *xml, SIZE_T xml_len,
+                                     WCHAR *id_name, SIZE_T id_name_cap,
+                                     UINT64 *id_ver, WCHAR *id_arch, SIZE_T id_arch_cap,
+                                     struct appx_ldr_dep *deps, UINT *dep_count )
+{
+    const WCHAR *p = xml, *end = xml + xml_len;
+
+    if (id_name && id_name_cap) id_name[0] = 0;
+    if (id_ver) *id_ver = 0;
+    if (id_arch && id_arch_cap) id_arch[0] = 0;
+    if (dep_count) *dep_count = 0;
+
+    while (p < end)
+    {
+        const WCHAR *tag_start, *local;
+        SIZE_T tag_len, local_len;
+        BOOL is_id = FALSE, is_dep = FALSE;
+        const WCHAR *a_name = NULL, *a_ver = NULL, *a_arch = NULL;
+        SIZE_T a_name_len = 0, a_ver_len = 0, a_arch_len = 0;
+
+        while (p < end && *p != '<') p++;
+        if (p >= end) break;
+        p++;
+        if (p >= end) break;
+
+        if (*p == '!')
+        {
+            if (end - p >= 3 && p[1] == '-' && p[2] == '-')
+            {
+                p += 3;
+                while (end - p >= 3 && !(p[0] == '-' && p[1] == '-' && p[2] == '>')) p++;
+                if (end - p >= 3) p += 3;
+                else break;
+            }
+            else
+            {
+                while (p < end && *p != '>') p++;
+                if (p < end) p++;
+            }
+            continue;
+        }
+        if (*p == '?')
+        {
+            p++;
+            while (end - p >= 2 && !(p[0] == '?' && p[1] == '>')) p++;
+            if (end - p >= 2) p += 2;
+            else break;
+            continue;
+        }
+        if (*p == '/')
+        {
+            while (p < end && *p != '>') p++;
+            if (p < end) p++;
+            continue;
+        }
+
+        tag_start = p;
+        while (p < end && !appx_ldr_is_ws( *p ) && *p != '>' && *p != '/') p++;
+        tag_len = (SIZE_T)(p - tag_start);
+        appx_ldr_local_name( tag_start, tag_len, &local, &local_len );
+
+        if (id_name && local_len == 8 && !wcsncmp( local, L"Identity", 8 ))
+            is_id = TRUE;
+        else if (deps && dep_count && local_len == 17 && !wcsncmp( local, L"PackageDependency", 17 ))
+            is_dep = TRUE;
+
+        while (p < end)
+        {
+            const WCHAR *an, *aloc, *vs;
+            SIZE_T anlen, aloclen, vlen;
+            WCHAR q;
+
+            while (p < end && appx_ldr_is_ws( *p )) p++;
+            if (p >= end) break;
+            if (*p == '/')
+            {
+                p++;
+                while (p < end && *p != '>') p++;
+                if (p < end) p++;
+                break;
+            }
+            if (*p == '>')
+            {
+                p++;
+                break;
+            }
+
+            an = p;
+            while (p < end && !appx_ldr_is_ws( *p ) && *p != '=' && *p != '>' && *p != '/') p++;
+            anlen = (SIZE_T)(p - an);
+            while (p < end && appx_ldr_is_ws( *p )) p++;
+            if (p >= end || *p != '=')
+            {
+                while (p < end && *p != '>' && *p != '/' && !appx_ldr_is_ws( *p )) p++;
+                continue;
+            }
+            p++;
+            while (p < end && appx_ldr_is_ws( *p )) p++;
+            if (p >= end || (*p != '"' && *p != '\''))
+            {
+                while (p < end && *p != '>' && *p != '/' && !appx_ldr_is_ws( *p )) p++;
+                continue;
+            }
+            q = *p++;
+            vs = p;
+            while (p < end && *p != q) p++;
+            if (p >= end) break;
+            vlen = (SIZE_T)(p - vs);
+            p++;
+
+            if (is_id || is_dep)
+            {
+                appx_ldr_local_name( an, anlen, &aloc, &aloclen );
+                if (aloclen == 4 && !wcsncmp( aloc, L"Name", 4 ))
+                {
+                    a_name = vs; a_name_len = vlen;
+                }
+                else if (is_id && aloclen == 7 && !wcsncmp( aloc, L"Version", 7 ))
+                {
+                    a_ver = vs; a_ver_len = vlen;
+                }
+                else if (is_id && aloclen == 21 && !wcsncmp( aloc, L"ProcessorArchitecture", 21 ))
+                {
+                    a_arch = vs; a_arch_len = vlen;
+                }
+                else if (is_dep && aloclen == 10 && !wcsncmp( aloc, L"MinVersion", 10 ))
+                {
+                    a_ver = vs; a_ver_len = vlen;
+                }
+            }
+        }
+
+        if (is_id && a_name && a_name_len > 0 && !id_name[0])
+        {
+            SIZE_T n = (a_name_len < id_name_cap - 1) ? a_name_len : id_name_cap - 1;
+            memcpy( id_name, a_name, n * sizeof(WCHAR) );
+            id_name[n] = 0;
+            if (id_ver && a_ver) *id_ver = appx_ldr_parse_version( a_ver, a_ver_len );
+            if (id_arch && id_arch_cap && a_arch)
+            {
+                SIZE_T an = (a_arch_len < id_arch_cap - 1) ? a_arch_len : id_arch_cap - 1;
+                memcpy( id_arch, a_arch, an * sizeof(WCHAR) );
+                id_arch[an] = 0;
+            }
+        }
+        else if (is_dep && a_name && a_name_len > 0 && *dep_count < APPX_MAX_LDR_DEPS)
+        {
+            SIZE_T n = (a_name_len < ARRAY_SIZE(deps[0].name) - 1) ? a_name_len : ARRAY_SIZE(deps[0].name) - 1;
+            memcpy( deps[*dep_count].name, a_name, n * sizeof(WCHAR) );
+            deps[*dep_count].name[n] = 0;
+            deps[*dep_count].min_version = a_ver ? appx_ldr_parse_version( a_ver, a_ver_len ) : 0;
+            (*dep_count)++;
+        }
+    }
+}
+
+static BOOL appx_ldr_reg_query_sz( HANDLE hkey, const WCHAR *val_name, WCHAR *out, SIZE_T out_cap )
+{
+    UNICODE_STRING vname;
+    BYTE buf[sizeof(KEY_VALUE_PARTIAL_INFORMATION) + MAX_PATH * sizeof(WCHAR)];
+    KEY_VALUE_PARTIAL_INFORMATION *info = (KEY_VALUE_PARTIAL_INFORMATION *)buf;
+    ULONG len = 0;
+
+    out[0] = 0;
+    RtlInitUnicodeString( &vname, val_name );
+    if (NtQueryValueKey( hkey, &vname, KeyValuePartialInformation, buf, sizeof(buf), &len ))
+        return FALSE;
+    if ((info->Type != REG_SZ && info->Type != REG_EXPAND_SZ) || info->DataLength < sizeof(WCHAR))
+        return FALSE;
+    {
+        SIZE_T chars = info->DataLength / sizeof(WCHAR);
+        const WCHAR *src = (const WCHAR *)info->Data;
+        while (chars > 0 && src[chars - 1] == 0) chars--;
+        if (chars >= out_cap) chars = out_cap - 1;
+        memcpy( out, src, chars * sizeof(WCHAR) );
+        out[chars] = 0;
+    }
+    return out[0] != 0;
+}
+
+static void appx_ldr_search_reg_root( HANDLE root_key, const WCHAR *subpath,
+                                      const struct appx_ldr_dep *dep, WORD machine,
+                                      int *best_score, UINT64 *best_ver,
+                                      WCHAR best_path[MAX_PATH] )
+{
+    UNICODE_STRING uname;
+    OBJECT_ATTRIBUTES attr;
+    HANDLE hpkgs;
+    ULONG idx;
+    SIZE_T dep_len = wcslen( dep->name );
+
+    RtlInitUnicodeString( &uname, subpath );
+    InitializeObjectAttributes( &attr, &uname, OBJ_CASE_INSENSITIVE, root_key, NULL );
+    if (NtOpenKey( &hpkgs, KEY_READ, &attr )) return;
+
+    for (idx = 0; ; idx++)
+    {
+        BYTE kbuf[sizeof(KEY_BASIC_INFORMATION) + 256 * sizeof(WCHAR)];
+        KEY_BASIC_INFORMATION *kinfo = (KEY_BASIC_INFORMATION *)kbuf;
+        ULONG rlen = 0;
+        SIZE_T kchars;
+        UNICODE_STRING sub_u;
+        OBJECT_ATTRIBUTES sub_attr;
+        HANDLE hsub;
+        WCHAR r_name[128], r_arch[32], r_ver_s[64], r_path[MAX_PATH];
+        int score;
+        UINT64 ver;
+
+        if (NtEnumerateKey( hpkgs, idx, KeyBasicInformation, kbuf, sizeof(kbuf), &rlen ))
+            break;
+        kchars = kinfo->NameLength / sizeof(WCHAR);
+        if (kchars <= dep_len || kinfo->Name[dep_len] != '_' ||
+            wcsnicmp( kinfo->Name, dep->name, dep_len ))
+            continue;
+
+        sub_u.Buffer = kinfo->Name;
+        sub_u.Length = (USHORT)kinfo->NameLength;
+        sub_u.MaximumLength = (USHORT)kinfo->NameLength;
+        InitializeObjectAttributes( &sub_attr, &sub_u, OBJ_CASE_INSENSITIVE, hpkgs, NULL );
+        if (NtOpenKey( &hsub, KEY_READ, &sub_attr )) continue;
+
+        if (appx_ldr_reg_query_sz( hsub, L"Name", r_name, ARRAY_SIZE(r_name) ) &&
+            !wcsicmp( r_name, dep->name ) &&
+            (appx_ldr_reg_query_sz( hsub, L"InstallLocation", r_path, ARRAY_SIZE(r_path) ) ||
+             appx_ldr_reg_query_sz( hsub, L"Path", r_path, ARRAY_SIZE(r_path) )))
+        {
+            appx_ldr_reg_query_sz( hsub, L"Architecture", r_arch, ARRAY_SIZE(r_arch) );
+            appx_ldr_reg_query_sz( hsub, L"Version", r_ver_s, ARRAY_SIZE(r_ver_s) );
+            score = appx_ldr_arch_score( r_arch, wcslen( r_arch ), machine );
+            ver = appx_ldr_parse_version( r_ver_s, wcslen( r_ver_s ) );
+            if (score > 0 && ver >= dep->min_version &&
+                (score > *best_score || (score == *best_score && ver > *best_ver)) &&
+                appx_ldr_dir_exists( r_path ))
+            {
+                *best_score = score;
+                *best_ver = ver;
+                wcscpy( best_path, r_path );
+            }
+        }
+        NtClose( hsub );
+    }
+    NtClose( hpkgs );
+}
+
+static void appx_ldr_search_siblings( const WCHAR *parent_dir, const WCHAR *skip_dir,
+                                      const struct appx_ldr_dep *dep, WORD machine,
+                                      int *best_score, UINT64 *best_ver,
+                                      WCHAR best_path[MAX_PATH] )
+{
+    UNICODE_STRING nt_dir;
+    OBJECT_ATTRIBUTES attr;
+    IO_STATUS_BLOCK io;
+    HANDLE hdir;
+    BYTE *buf;
+    BOOL first = TRUE;
+    SIZE_T dep_len = wcslen( dep->name );
+    SIZE_T parent_len = wcslen( parent_dir );
+
+    if (!parent_dir || !parent_dir[0]) return;
+    if (RtlDosPathNameToNtPathName_U_WithStatus( parent_dir, &nt_dir, NULL, NULL ))
+        return;
+
+    InitializeObjectAttributes( &attr, &nt_dir, OBJ_CASE_INSENSITIVE, 0, NULL );
+    if (NtOpenFile( &hdir, FILE_LIST_DIRECTORY | SYNCHRONIZE, &attr, &io,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT ))
+    {
+        RtlFreeUnicodeString( &nt_dir );
+        return;
+    }
+    RtlFreeUnicodeString( &nt_dir );
+
+    buf = RtlAllocateHeap( GetProcessHeap(), 0, 16384 );
+    if (!buf) { NtClose( hdir ); return; }
+
+    while (!NtQueryDirectoryFile( hdir, 0, NULL, NULL, &io, buf, 16384,
+                                  FileDirectoryInformation, FALSE, NULL, first ))
+    {
+        FILE_DIRECTORY_INFORMATION *di = (FILE_DIRECTORY_INFORMATION *)buf;
+        first = FALSE;
+        for (;;)
+        {
+            SIZE_T nchars = di->FileNameLength / sizeof(WCHAR);
+            if ((di->FileAttributes & FILE_ATTRIBUTE_DIRECTORY) &&
+                nchars > dep_len && di->FileName[dep_len] == '_' &&
+                !wcsnicmp( di->FileName, dep->name, dep_len ) &&
+                parent_len + 1 + nchars + 18 < MAX_PATH)
+            {
+                WCHAR cand_dir[MAX_PATH], cand_manifest[MAX_PATH];
+                memcpy( cand_dir, parent_dir, parent_len * sizeof(WCHAR) );
+                cand_dir[parent_len] = '\\';
+                memcpy( cand_dir + parent_len + 1, di->FileName, nchars * sizeof(WCHAR) );
+                cand_dir[parent_len + 1 + nchars] = 0;
+
+                if (!skip_dir || wcsicmp( cand_dir, skip_dir ))
+                {
+                    SIZE_T xml_len = 0;
+                    WCHAR *xml;
+                    wcscpy( cand_manifest, cand_dir );
+                    wcscat( cand_manifest, L"\\AppxManifest.xml" );
+                    if ((xml = appx_ldr_read_xml_file( cand_manifest, &xml_len )))
+                    {
+                        WCHAR id_name[128], id_arch[32];
+                        UINT64 id_ver = 0;
+                        int score;
+                        appx_ldr_parse_manifest( xml, xml_len, id_name, ARRAY_SIZE(id_name),
+                                                 &id_ver, id_arch, ARRAY_SIZE(id_arch), NULL, NULL );
+                        RtlFreeHeap( GetProcessHeap(), 0, xml );
+                        score = appx_ldr_arch_score( id_arch, wcslen( id_arch ), machine );
+                        if (!wcsicmp( id_name, dep->name ) && score > 0 && id_ver >= dep->min_version &&
+                            (score > *best_score || (score == *best_score && id_ver > *best_ver)))
+                        {
+                            *best_score = score;
+                            *best_ver = id_ver;
+                            wcscpy( best_path, cand_dir );
+                        }
+                    }
+                }
+            }
+            if (!di->NextEntryOffset) break;
+            di = (FILE_DIRECTORY_INFORMATION *)((BYTE *)di + di->NextEntryOffset);
+        }
+    }
+
+    RtlFreeHeap( GetProcessHeap(), 0, buf );
+    NtClose( hdir );
+}
+
+static void appx_ldr_collect_deps( const WCHAR *pkg_root, const WCHAR *manifest_path,
+                                   WORD machine, int depth,
+                                   WCHAR dirs[APPX_MAX_LDR_DIRS][MAX_PATH], UINT *dir_count )
+{
+    WCHAR *xml;
+    SIZE_T xml_len = 0;
+    struct appx_ldr_dep *deps;
+    UINT dep_count = 0, i, k;
+    WCHAR parent_dir[MAX_PATH];
+    const WCHAR *last_sep;
+    HANDLE hkcu = NULL;
+
+    if (depth >= 3 || *dir_count >= APPX_MAX_LDR_DIRS) return;
+    xml = appx_ldr_read_xml_file( manifest_path, &xml_len );
+    if (!xml) return;
+
+    deps = RtlAllocateHeap( GetProcessHeap(), 0, APPX_MAX_LDR_DEPS * sizeof(*deps) );
+    if (!deps)
+    {
+        RtlFreeHeap( GetProcessHeap(), 0, xml );
+        return;
+    }
+
+    appx_ldr_parse_manifest( xml, xml_len, NULL, 0, NULL, NULL, 0, deps, &dep_count );
+    RtlFreeHeap( GetProcessHeap(), 0, xml );
+
+    if (!dep_count)
+    {
+        RtlFreeHeap( GetProcessHeap(), 0, deps );
+        return;
+    }
+
+    parent_dir[0] = 0;
+    last_sep = wcsrchr( pkg_root, '\\' );
+    if (last_sep && (SIZE_T)(last_sep - pkg_root) < ARRAY_SIZE(parent_dir))
+    {
+        SIZE_T plen = (SIZE_T)(last_sep - pkg_root);
+        memcpy( parent_dir, pkg_root, plen * sizeof(WCHAR) );
+        parent_dir[plen] = 0;
+    }
+
+    RtlOpenCurrentUser( KEY_READ, &hkcu );
+
+    for (i = 0; i < dep_count && *dir_count < APPX_MAX_LDR_DIRS; i++)
+    {
+        int best_score = 0;
+        UINT64 best_ver = 0;
+        WCHAR best_path[MAX_PATH] = { 0 };
+        BOOL dup = FALSE;
+
+        if (hkcu)
+            appx_ldr_search_reg_root( hkcu, L"Software\\Wine\\AppX\\Packages",
+                                      &deps[i], machine, &best_score, &best_ver, best_path );
+        appx_ldr_search_reg_root( 0, L"\\Registry\\Machine\\Software\\Wine\\AppX\\Packages",
+                                  &deps[i], machine, &best_score, &best_ver, best_path );
+        if (!best_path[0] && parent_dir[0])
+            appx_ldr_search_siblings( parent_dir, pkg_root, &deps[i], machine,
+                                      &best_score, &best_ver, best_path );
+
+        if (!best_path[0]) continue;
+        for (k = 0; k < *dir_count; k++)
+        {
+            if (!wcsicmp( dirs[k], best_path )) { dup = TRUE; break; }
+        }
+        if (dup) continue;
+
+        wcscpy( dirs[*dir_count], best_path );
+        (*dir_count)++;
+        TRACE( "Resolved AppX dependency %s -> %s\n", debugstr_w(deps[i].name), debugstr_w(best_path) );
+
+        if (depth + 1 < 3 && wcslen( best_path ) + 18 < MAX_PATH)
+        {
+            WCHAR sub_manifest[MAX_PATH];
+            wcscpy( sub_manifest, best_path );
+            wcscat( sub_manifest, L"\\AppxManifest.xml" );
+            appx_ldr_collect_deps( best_path, sub_manifest, machine, depth + 1, dirs, dir_count );
+        }
+    }
+
+    if (hkcu) NtClose( hkcu );
+    RtlFreeHeap( GetProcessHeap(), 0, deps );
+}
+
+static void init_appx_dependency_load_path( const WCHAR *image_path, WORD machine )
+{
+    WCHAR pkg_root[MAX_PATH], manifest_path[MAX_PATH];
+    WCHAR (*dirs)[MAX_PATH];
+    UINT dir_count = 0, i;
+    const WCHAR *end;
+    SIZE_T rlen;
+    UNICODE_STRING nt_name;
+    OBJECT_ATTRIBUTES attr;
+    FILE_BASIC_INFORMATION info;
+    BOOL found = FALSE;
+
+    if (!image_path || !image_path[0] || !default_load_path) return;
+
+    end = get_module_path_end( image_path );
+    rlen = (SIZE_T)(end - image_path);
+    while (rlen > 0 && (image_path[rlen - 1] == '\\' || image_path[rlen - 1] == '/')) rlen--;
+    if (!rlen || rlen + 18 >= MAX_PATH) return;
+
+    memcpy( pkg_root, image_path, rlen * sizeof(WCHAR) );
+    pkg_root[rlen] = 0;
+    wcscpy( manifest_path, pkg_root );
+    wcscat( manifest_path, L"\\AppxManifest.xml" );
+
+    if (!RtlDosPathNameToNtPathName_U_WithStatus( manifest_path, &nt_name, NULL, NULL ))
+    {
+        InitializeObjectAttributes( &attr, &nt_name, OBJ_CASE_INSENSITIVE, 0, NULL );
+        found = !NtQueryAttributesFile( &attr, &info ) && !(info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY);
+        RtlFreeUnicodeString( &nt_name );
+    }
+
+    if (!found)
+    {
+        WCHAR *sep = wcsrchr( pkg_root, '\\' );
+        if (sep && sep > pkg_root + 2)
+        {
+            *sep = 0;
+            if (wcslen( pkg_root ) + 18 < MAX_PATH)
+            {
+                wcscpy( manifest_path, pkg_root );
+                wcscat( manifest_path, L"\\AppxManifest.xml" );
+                if (!RtlDosPathNameToNtPathName_U_WithStatus( manifest_path, &nt_name, NULL, NULL ))
+                {
+                    InitializeObjectAttributes( &attr, &nt_name, OBJ_CASE_INSENSITIVE, 0, NULL );
+                    found = !NtQueryAttributesFile( &attr, &info ) && !(info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY);
+                    RtlFreeUnicodeString( &nt_name );
+                }
+            }
+        }
+    }
+
+    if (!found) return;
+
+    dirs = RtlAllocateHeap( GetProcessHeap(), 0, APPX_MAX_LDR_DIRS * sizeof(*dirs) );
+    if (!dirs) return;
+
+    appx_ldr_collect_deps( pkg_root, manifest_path, machine, 0, dirs, &dir_count );
+
+    if (dir_count > 0)
+    {
+        SIZE_T extra_len = 0, old_len = wcslen( default_load_path );
+        const WCHAR *first_semi = wcschr( default_load_path, ';' );
+        WCHAR *new_path, *dst;
+
+        for (i = 0; i < dir_count; i++)
+            extra_len += wcslen( dirs[i] ) + 1;
+
+        new_path = RtlAllocateHeap( GetProcessHeap(), 0, (old_len + extra_len + 2) * sizeof(WCHAR) );
+        if (new_path)
+        {
+            dst = new_path;
+            if (first_semi)
+            {
+                SIZE_T head_len = (SIZE_T)(first_semi - default_load_path);
+                memcpy( dst, default_load_path, head_len * sizeof(WCHAR) );
+                dst += head_len;
+                for (i = 0; i < dir_count; i++)
+                {
+                    *dst++ = ';';
+                    wcscpy( dst, dirs[i] );
+                    dst += wcslen( dirs[i] );
+                }
+                wcscpy( dst, first_semi );
+            }
+            else
+            {
+                wcscpy( dst, default_load_path );
+                dst += old_len;
+                for (i = 0; i < dir_count; i++)
+                {
+                    *dst++ = ';';
+                    wcscpy( dst, dirs[i] );
+                    dst += wcslen( dirs[i] );
+                }
+            }
+
+            if (default_load_path != NtCurrentTeb()->Peb->ProcessParameters->DllPath.Buffer)
+                RtlFreeHeap( GetProcessHeap(), 0, default_load_path );
+            default_load_path = new_path;
+            TRACE( "Updated AppX default_load_path = %s\n", debugstr_w(default_load_path) );
+        }
+
+        /* Also register via LdrAddDllDirectory so LOAD_LIBRARY_SEARCH_DEFAULT_DIRS finds them */
+        for (i = dir_count; i > 0; i--)
+        {
+            UNICODE_STRING udir;
+            void *cookie = NULL;
+            RtlInitUnicodeString( &udir, dirs[i - 1] );
+            LdrAddDllDirectory( &udir, &cookie );
+        }
+    }
+
+    RtlFreeHeap( GetProcessHeap(), 0, dirs );
+}
+
 /******************************************************************
  *		loader_init
  *
@@ -4647,6 +5393,12 @@ void loader_init( CONTEXT *context, void **entry )
         if (needs_elevation())
             elevate_token();
         get_env_var( L"WINESYSTEMDLLPATH", 0, &system_dll_path );
+        {
+            IMAGE_NT_HEADERS *main_nt = RtlImageNtHeader( wm->ldr.DllBase );
+            if (main_nt)
+                init_appx_dependency_load_path( peb->ProcessParameters->ImagePathName.Buffer,
+                                                main_nt->FileHeader.Machine );
+        }
         if (wm->ldr.Flags & LDR_COR_ILONLY)
             status = fixup_imports_ilonly( wm, NULL, entry );
         else

@@ -58,7 +58,11 @@ SOURCES = \
 	bits2_0.idl \
 	bits2_5.idl \
 	bits3_0.idl \
+	bits4_0.idl \
 	bits5_0.idl \
+	bits10_1.idl \
+	bits10_2.idl \
+	bits10_3.idl \
 	bitsmsg.h \
 	bluetoothapis.h \
 	bluetoothleapis.h \
@@ -243,6 +247,7 @@ SOURCES = \
 	ddrawi.h \
 	ddstream.idl \
 	delayloadhandler.h \
+	deliveryoptimization.idl \
 	devenum.idl \
 	devfiltertypes.h \
 	devguid.h \
@@ -1035,14 +1040,21 @@ SOURCES = \
 	windns.h \
 	windot11.h \
 	windows.applicationmodel.activation.idl \
+	windows.applicationmodel.appextensions.idl \
+	windows.applicationmodel.appservice.idl \
 	windows.applicationmodel.background.idl \
 	windows.applicationmodel.core.idl \
 	windows.applicationmodel.datatransfer.dragdrop.core.idl \
 	windows.applicationmodel.datatransfer.dragdrop.idl \
 	windows.applicationmodel.datatransfer.idl \
 	windows.applicationmodel.idl \
+	windows.applicationmodel.preview.holographic.idl \
 	windows.applicationmodel.resources.core.idl \
 	windows.applicationmodel.resources.idl \
+	windows.applicationmodel.store.idl \
+	windows.applicationmodel.store.preview.dosettings.idl \
+	windows.applicationmodel.store.preview.installcontrol.idl \
+	windows.applicationmodel.useractivities.idl \
 	windows.data.json.idl \
 	windows.data.xml.dom.idl \
 	windows.devices.bluetooth.advertisement.idl \
@@ -1057,6 +1069,7 @@ SOURCES = \
 	windows.devices.radios.idl \
 	windows.devices.usb.idl \
 	windows.foundation.collections.idl \
+	windows.foundation.diagnostics.idl \
 	windows.foundation.idl \
 	windows.foundation.metadata.idl \
 	windows.foundation.numerics.idl \
@@ -1079,6 +1092,7 @@ SOURCES = \
 	windows.graphics.imaging.idl \
 	windows.h \
 	windows.management.deployment.idl \
+	windows.management.deployment.preview.idl \
 	windows.media.capture.idl \
 	windows.media.closedcaptioning.idl \
 	windows.media.core.idl \
@@ -1092,6 +1106,7 @@ SOURCES = \
 	windows.media.speechrecognition.idl \
 	windows.media.speechsynthesis.idl \
 	windows.media.transcoding.idl \
+	windows.networking.backgroundtransfer.idl \
 	windows.networking.connectivity.idl \
 	windows.networking.idl \
 	windows.networking.sockets.idl \
@@ -1099,14 +1114,17 @@ SOURCES = \
 	windows.perception.spatial.idl \
 	windows.perception.spatial.surfaces.idl \
 	windows.security.authentication.onlineid.idl \
+	windows.security.authentication.web.core.idl \
 	windows.security.authorization.appcapabilityaccess.idl \
 	windows.security.credentials.idl \
 	windows.security.credentials.ui.idl \
+	windows.security.cryptography.certificates.idl \
 	windows.security.cryptography.core.idl \
 	windows.security.cryptography.idl \
 	windows.security.enterprisedata.idl \
 	windows.security.exchangeactivesyncprovisioning.idl \
 	windows.security.isolation.idl \
+	windows.services.store.idl \
 	windows.storage.fileproperties.idl \
 	windows.storage.idl \
 	windows.storage.search.idl \
@@ -1117,20 +1135,44 @@ SOURCES = \
 	windows.system.profile.systemmanufacturers.idl \
 	windows.system.threading.idl \
 	windows.system.userprofile.idl \
+	windows.ui.applicationsettings.idl \
+	windows.ui.composition.desktop.idl \
+	windows.ui.composition.effects.idl \
 	windows.ui.composition.idl \
+	windows.ui.composition.interactions.idl \
 	windows.ui.composition.interop.idl \
 	windows.ui.core.idl \
 	windows.ui.idl \
 	windows.ui.input.idl \
 	windows.ui.notifications.idl \
+	windows.ui.popups.idl \
+	windows.ui.startscreen.idl \
 	windows.ui.text.core.idl \
 	windows.ui.text.idl \
 	windows.ui.viewmanagement.core.idl \
 	windows.ui.viewmanagement.idl \
 	windows.ui.windowmanagement.idl \
+	windows.ui.xaml.automation.idl \
+	windows.ui.xaml.automation.peers.idl \
+	windows.ui.xaml.controls.idl \
+	windows.ui.xaml.controls.primitives.idl \
+	windows.ui.xaml.data.idl \
+	windows.ui.xaml.documents.idl \
 	windows.ui.xaml.hosting.desktopwindowxamlsource.idl \
+	windows.ui.xaml.hosting.idl \
 	windows.ui.xaml.idl \
+	windows.ui.xaml.input.idl \
 	windows.ui.xaml.interop.idl \
+	windows.ui.xaml.markup.idl \
+	windows.ui.xaml.media.animation.idl \
+	windows.ui.xaml.media.idl \
+	windows.ui.xaml.media.imaging.idl \
+	windows.ui.xaml.navigation.idl \
+	windows.ui.xaml.shapes.idl \
+	windows.web.http.filters.idl \
+	windows.web.http.headers.idl \
+	windows.web.http.idl \
+	windows.web.idl \
 	windowscontracts.idl \
 	windowsx.h \
 	wine/afd.h \

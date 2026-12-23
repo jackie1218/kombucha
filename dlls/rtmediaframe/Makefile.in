@@ -1,0 +1,6 @@
+MODULE  = rtmediaframe.dll
+IMPORTS = combase ole32 windowscodecs uuid
+
+SOURCES = \
+	classes.idl \
+	main.c

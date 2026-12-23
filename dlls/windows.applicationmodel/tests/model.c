@@ -487,7 +487,6 @@ static void test_PackageManager(void)
     hr = IPackageManager_FindPackagesByNamePublisher( manager, NULL, str2, &packages );
     ok( hr == E_INVALIDARG, "got hr %#lx.\n", hr );
     hr = IPackageManager_FindPackagesByNamePublisher( manager, str, str2, &packages );
-    todo_wine
     ok( hr == S_OK || broken(hr == E_ACCESSDENIED) /* Requires admin privileges */, "got hr %#lx.\n", hr );
     if (hr == S_OK) IIterable_Package_Release( packages );
     WindowsDeleteString( str );
@@ -497,7 +496,6 @@ static void test_PackageManager(void)
     ok( hr == S_OK, "got hr %#lx.\n", hr );
 
     hr = IPackageManager2_FindPackagesWithPackageTypes( manager2, 1, &packages );
-    todo_wine
     ok( hr == S_OK || broken(hr == E_ACCESSDENIED) /* Requires admin privileges */, "got hr %#lx.\n", hr );
     if (hr == S_OK) IIterable_Package_Release( packages );
 
@@ -505,31 +503,37 @@ static void test_PackageManager(void)
     ok( ref == 2, "got ref %ld.\n", ref );
 
     hr = IPackageManager_FindPackages( manager, &packages );
-    todo_wine
     ok( hr == S_OK || broken(hr == E_ACCESSDENIED) /* w8adm */, "got hr %#lx.\n", hr );
     if (hr != S_OK)
     {
-        todo_wine
         win_skip("Unable to list packages, skipping package manager tests\n");
         goto skip_tests;
     }
 
     hr = IIterable_Package_First( packages, &iter );
     ok( hr == S_OK, "got hr %#lx.\n", hr );
-    hr = IIterator_Package_get_Current( iter, &package );
-    ok( hr == S_OK, "got hr %#lx.\n", hr );
-    hr = IPackage_get_InstalledLocation( package, &storage_folder );
-    ok( hr == S_OK, "got hr %#lx.\n", hr );
-    hr = IStorageFolder_QueryInterface( storage_folder, &IID_IStorageItem, (void **)&storage_item );
-    ok( hr == S_OK, "got hr %#lx.\n", hr );
-    hr = IStorageItem_get_Path( storage_item, &str );
-    ok( hr == S_OK, "got hr %#lx.\n", hr );
-    WindowsDeleteString( str );
-    ref = IStorageItem_Release( storage_item );
-    ok( ref == 1, "got ref %ld.\n", ref );
-    ref = IStorageFolder_Release( storage_folder );
-    ok( !ref, "got ref %ld.\n", ref );
-    IPackage_Release( package );
+    {
+        boolean has_current = FALSE;
+        hr = IIterator_Package_get_HasCurrent( iter, &has_current );
+        ok( hr == S_OK, "got hr %#lx.\n", hr );
+        if (has_current)
+        {
+            hr = IIterator_Package_get_Current( iter, &package );
+            ok( hr == S_OK, "got hr %#lx.\n", hr );
+            hr = IPackage_get_InstalledLocation( package, &storage_folder );
+            ok( hr == S_OK, "got hr %#lx.\n", hr );
+            hr = IStorageFolder_QueryInterface( storage_folder, &IID_IStorageItem, (void **)&storage_item );
+            ok( hr == S_OK, "got hr %#lx.\n", hr );
+            hr = IStorageItem_get_Path( storage_item, &str );
+            ok( hr == S_OK, "got hr %#lx.\n", hr );
+            WindowsDeleteString( str );
+            ref = IStorageItem_Release( storage_item );
+            ok( ref == 1, "got ref %ld.\n", ref );
+            ref = IStorageFolder_Release( storage_folder );
+            ok( !ref, "got ref %ld.\n", ref );
+            IPackage_Release( package );
+        }
+    }
     ref = IIterator_Package_Release( iter );
     ok( !ref, "got ref %ld.\n", ref );
     ref = IIterable_Package_Release( packages );
@@ -968,7 +972,50 @@ static void test_packaged_child( const WCHAR *expected_dir )
     ok( hr == S_OK, "SourceUriSchemeName hr %#lx\n", hr );
     check_hstring_eq( str, L"", "SourceUriSchemeName" );
     WindowsDeleteString( str );
+    {
+        IVector_Package *related = NULL;
+        UINT32 rel_size = 99;
+        hr = IPackage9_FindRelatedPackages( pkg9, &related );
+        ok( hr == S_OK && related != NULL, "FindRelatedPackages hr %#lx\n", hr );
+        if (related)
+        {
+            hr = IVector_Package_get_Size( related, &rel_size );
+            ok( hr == S_OK && rel_size == 0, "related Size hr %#lx size %u\n", hr, rel_size );
+            IVector_Package_Release( related );
+        }
+    }
     IPackage9_Release( pkg9 );
+
+    {
+        IPackage6 *pkg6 = NULL;
+        IAsyncOperation_PackageUpdateAvailabilityResult *avail_op = NULL;
+        IPackageUpdateAvailabilityResult *avail_res = NULL;
+        PackageUpdateAvailability avail = PackageUpdateAvailability_Error;
+        HRESULT ext_err = E_FAIL;
+
+        hr = IPackage_QueryInterface( pkg, &IID_IPackage6, (void **)&pkg6 );
+        ok( hr == S_OK, "QI IPackage6 hr %#lx\n", hr );
+        if (pkg6)
+        {
+            hr = IPackage6_CheckUpdateAvailabilityAsync( pkg6, &avail_op );
+            ok( hr == S_OK && avail_op != NULL, "CheckUpdateAvailabilityAsync hr %#lx\n", hr );
+            if (avail_op)
+            {
+                hr = IAsyncOperation_PackageUpdateAvailabilityResult_GetResults( avail_op, &avail_res );
+                ok( hr == S_OK && avail_res != NULL, "GetResults hr %#lx\n", hr );
+                if (avail_res)
+                {
+                    hr = IPackageUpdateAvailabilityResult_get_Availability( avail_res, &avail );
+                    ok( hr == S_OK && avail == PackageUpdateAvailability_NoUpdates, "Availability hr %#lx val %d\n", hr, avail );
+                    hr = IPackageUpdateAvailabilityResult_get_ExtendedError( avail_res, &ext_err );
+                    ok( hr == S_OK && ext_err == S_OK, "ExtendedError hr %#lx err %#lx\n", hr, ext_err );
+                    IPackageUpdateAvailabilityResult_Release( avail_res );
+                }
+                IAsyncOperation_PackageUpdateAvailabilityResult_Release( avail_op );
+            }
+            IPackage6_Release( pkg6 );
+        }
+    }
 
     IPackage_Release( pkg );
     IPackageStatics_Release( pkg_statics );
@@ -1116,6 +1163,110 @@ static void test_Package_packaged( const char *exe_path )
     RemoveDirectoryW( pkg_dir );
 }
 
+static void test_PackageCatalog_and_FullTrust(void)
+{
+    static const IID iid_ref_tracker = {0x11d3b13a, 0x180e, 0x4789, {0xa8, 0xbe, 0x77, 0x12, 0x88, 0x28, 0x93, 0xe6}};
+    IActivationFactory *factory = NULL;
+    IPackageCatalogStatics *cat_statics = NULL;
+    IPackageCatalog *catalog = NULL;
+    IPackageCatalog2 *cat2 = NULL;
+    IFullTrustProcessLauncherStatics *ft_s1 = NULL;
+    IFullTrustProcessLauncherStatics2 *ft_s2 = NULL;
+    IUnknown *unk = NULL;
+    HSTRING str;
+    HRESULT hr;
+
+    hr = WindowsCreateString( RuntimeClass_Windows_ApplicationModel_PackageCatalog,
+                              wcslen( RuntimeClass_Windows_ApplicationModel_PackageCatalog ), &str );
+    ok( hr == S_OK, "got hr %#lx\n", hr );
+    hr = RoGetActivationFactory( str, &IID_IActivationFactory, (void **)&factory );
+    WindowsDeleteString( str );
+    ok( hr == S_OK && factory != NULL, "PackageCatalog factory hr %#lx\n", hr );
+    if (factory)
+    {
+        hr = IActivationFactory_QueryInterface( factory, &iid_ref_tracker, (void **)&unk );
+        ok( hr == E_NOINTERFACE && unk == NULL, "IReferenceTracker on factory got %#lx\n", hr );
+
+        hr = IActivationFactory_QueryInterface( factory, &IID_IPackageCatalogStatics, (void **)&cat_statics );
+        ok( hr == S_OK && cat_statics != NULL, "QI IPackageCatalogStatics hr %#lx\n", hr );
+        if (cat_statics)
+        {
+            hr = IPackageCatalogStatics_OpenForCurrentUser( cat_statics, &catalog );
+            ok( hr == S_OK && catalog != NULL, "OpenForCurrentUser hr %#lx\n", hr );
+            if (catalog)
+            {
+                hr = IPackageCatalog_QueryInterface( catalog, &iid_ref_tracker, (void **)&unk );
+                ok( hr == E_NOINTERFACE && unk == NULL, "IReferenceTracker on catalog got %#lx\n", hr );
+
+                hr = IPackageCatalog_QueryInterface( catalog, &IID_IPackageCatalog2, (void **)&cat2 );
+                ok( hr == S_OK && cat2 != NULL, "QI IPackageCatalog2 hr %#lx\n", hr );
+                if (cat2)
+                {
+                    IAsyncOperation_PackageCatalogAddOptionalPackageResult *op = NULL;
+                    IPackageCatalogAddOptionalPackageResult *res = NULL;
+                    HSTRING opt_name;
+
+                    WindowsCreateString( L"NonExistent.Optional_1234567890abc", 34, &opt_name );
+                    hr = IPackageCatalog2_AddOptionalPackageAsync( cat2, opt_name, &op );
+                    WindowsDeleteString( opt_name );
+                    ok( hr == S_OK && op != NULL, "AddOptionalPackageAsync hr %#lx\n", hr );
+                    if (op)
+                    {
+                        hr = IAsyncOperation_PackageCatalogAddOptionalPackageResult_GetResults( op, &res );
+                        ok( hr == S_OK && res != NULL, "AddOptionalPackageAsync GetResults hr %#lx\n", hr );
+                        if (res) IPackageCatalogAddOptionalPackageResult_Release( res );
+                        IAsyncOperation_PackageCatalogAddOptionalPackageResult_Release( op );
+                    }
+                    IPackageCatalog2_Release( cat2 );
+                }
+                IPackageCatalog_Release( catalog );
+            }
+            IPackageCatalogStatics_Release( cat_statics );
+        }
+        IActivationFactory_Release( factory );
+    }
+
+    factory = NULL;
+    hr = WindowsCreateString( RuntimeClass_Windows_ApplicationModel_FullTrustProcessLauncher,
+                              wcslen( RuntimeClass_Windows_ApplicationModel_FullTrustProcessLauncher ), &str );
+    ok( hr == S_OK, "got hr %#lx\n", hr );
+    hr = RoGetActivationFactory( str, &IID_IActivationFactory, (void **)&factory );
+    WindowsDeleteString( str );
+    ok( hr == S_OK && factory != NULL, "FullTrustProcessLauncher factory hr %#lx\n", hr );
+    if (factory)
+    {
+        hr = IActivationFactory_QueryInterface( factory, &IID_IFullTrustProcessLauncherStatics, (void **)&ft_s1 );
+        ok( hr == S_OK && ft_s1 != NULL, "QI IFullTrustProcessLauncherStatics hr %#lx\n", hr );
+        if (ft_s1) IFullTrustProcessLauncherStatics_Release( ft_s1 );
+
+        hr = IActivationFactory_QueryInterface( factory, &IID_IFullTrustProcessLauncherStatics2, (void **)&ft_s2 );
+        ok( hr == S_OK && ft_s2 != NULL, "QI IFullTrustProcessLauncherStatics2 hr %#lx\n", hr );
+        if (ft_s2)
+        {
+            IAsyncOperation_FullTrustProcessLaunchResult *op = NULL;
+            IFullTrustProcessLaunchResult *res = NULL;
+            FullTrustLaunchResult lres = FullTrustLaunchResult_Success;
+
+            hr = IFullTrustProcessLauncherStatics2_LaunchFullTrustProcessForCurrentAppWithArgumentsAsync( ft_s2, NULL, &op );
+            ok( hr == S_OK && op != NULL, "LaunchWithArgs hr %#lx\n", hr );
+            if (op)
+            {
+                hr = IAsyncOperation_FullTrustProcessLaunchResult_GetResults( op, &res );
+                ok( hr == S_OK && res != NULL, "GetResults hr %#lx\n", hr );
+                if (res)
+                {
+                    hr = IFullTrustProcessLaunchResult_get_LaunchResult( res, &lres );
+                    ok( hr == S_OK && lres == FullTrustLaunchResult_FileNotFound, "LaunchResult hr %#lx res %d\n", hr, lres );
+                    IFullTrustProcessLaunchResult_Release( res );
+                }
+                IAsyncOperation_FullTrustProcessLaunchResult_Release( op );
+            }
+            IFullTrustProcessLauncherStatics2_Release( ft_s2 );
+        }
+        IActivationFactory_Release( factory );
+    }
+}
+
 START_TEST(model)
 {
     char **argv;
@@ -1140,6 +1291,7 @@ START_TEST(model)
     test_PackageStatics();
     test_DesignMode();
     test_AppInfo_unpackaged();
+    test_PackageCatalog_and_FullTrust();
     test_Package_packaged( argv[0] );
 
     RoUninitialize();

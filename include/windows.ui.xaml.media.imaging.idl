@@ -1,0 +1,277 @@
+/*
+ * Copyright 2026 Kombucha contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.storage.streams.idl";
+import "windows.ui.xaml.idl";
+import "windows.ui.xaml.media.idl";
+
+namespace Windows.UI.Xaml.Media.Imaging {
+    typedef enum BitmapCreateOptions BitmapCreateOptions;
+    typedef enum DecodePixelType DecodePixelType;
+    typedef enum SvgImageSourceLoadStatus SvgImageSourceLoadStatus;
+
+    interface IBitmapImage;
+    interface IBitmapImage2;
+    interface IBitmapImage3;
+    interface IBitmapImageFactory;
+    interface IBitmapImageStatics;
+    interface IBitmapImageStatics2;
+    interface IBitmapImageStatics3;
+    interface IBitmapSource;
+    interface IBitmapSourceFactory;
+    interface IBitmapSourceStatics;
+    interface IDownloadProgressEventArgs;
+    interface ISurfaceImageSource;
+    interface ISurfaceImageSourceFactory;
+    interface ISvgImageSource;
+    interface ISvgImageSourceFactory;
+    interface ISvgImageSourceFailedEventArgs;
+    interface ISvgImageSourceOpenedEventArgs;
+    interface ISvgImageSourceStatics;
+    interface IWriteableBitmap;
+    interface IWriteableBitmapFactory;
+
+    runtimeclass BitmapImage;
+    runtimeclass BitmapSource;
+    runtimeclass DownloadProgressEventArgs;
+    runtimeclass SurfaceImageSource;
+    runtimeclass SvgImageSource;
+    runtimeclass SvgImageSourceFailedEventArgs;
+    runtimeclass SvgImageSourceOpenedEventArgs;
+    runtimeclass WriteableBitmap;
+
+    declare {
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.UI.Xaml.Media.Imaging.SvgImageSourceLoadStatus>;
+        interface Windows.Foundation.IAsyncOperation<Windows.UI.Xaml.Media.Imaging.SvgImageSourceLoadStatus>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.Media.Imaging.SvgImageSource *, Windows.UI.Xaml.Media.Imaging.SvgImageSourceOpenedEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.Media.Imaging.SvgImageSource *, Windows.UI.Xaml.Media.Imaging.SvgImageSourceFailedEventArgs *>;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), flags]
+    enum BitmapCreateOptions { None = 0x0, IgnoreImageCache = 0x8 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum DecodePixelType { Physical = 0, Logical = 1 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0)]
+    enum SvgImageSourceLoadStatus { Success = 0, NetworkError = 1, InvalidFormat = 2, Other = 3 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(1abaee23-74ee-4cc7-99ba-b171e3cda61e)]
+    delegate HRESULT DownloadProgressEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.Media.Imaging.DownloadProgressEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.DownloadProgressEventArgs), uuid(7311e0d4-fe94-4e70-9b90-cdd47ac23afb)]
+    interface IDownloadProgressEventArgs : IInspectable
+    {
+        [propget] HRESULT Progress([out, retval] INT32 *value);
+        [propput] HRESULT Progress([in] INT32 value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.BitmapSource), uuid(23d86411-202f-41b2-8c5b-a8a3b333800b)]
+    interface IBitmapSource : IInspectable
+    {
+        [propget] HRESULT PixelWidth([out, retval] INT32 *value);
+        [propget] HRESULT PixelHeight([out, retval] INT32 *value);
+        HRESULT SetSource([in] Windows.Storage.Streams.IRandomAccessStream *stream_source);
+        HRESULT SetSourceAsync([in] Windows.Storage.Streams.IRandomAccessStream *stream_source, [out, retval] Windows.Foundation.IAsyncAction **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.BitmapSource), uuid(e240420e-d4a7-49a4-a0b4-a59fdd77e508)]
+    interface IBitmapSourceFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Media.Imaging.BitmapSource **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.BitmapSource), uuid(9a9c9981-827b-4e51-891b-8a15b511842d)]
+    interface IBitmapSourceStatics : IInspectable
+    {
+        [propget] HRESULT PixelWidthProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT PixelHeightProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.BitmapImage), uuid(31af3271-e3b4-442d-a341-4c0226b2725b)]
+    interface IBitmapImage : IInspectable
+    {
+        [propget] HRESULT CreateOptions([out, retval] Windows.UI.Xaml.Media.Imaging.BitmapCreateOptions *value);
+        [propput] HRESULT CreateOptions([in] Windows.UI.Xaml.Media.Imaging.BitmapCreateOptions value);
+        [propget] HRESULT UriSource([out, retval] Windows.Foundation.Uri **value);
+        [propput] HRESULT UriSource([in] Windows.Foundation.Uri *value);
+        [propget] HRESULT DecodePixelWidth([out, retval] INT32 *value);
+        [propput] HRESULT DecodePixelWidth([in] INT32 value);
+        [propget] HRESULT DecodePixelHeight([out, retval] INT32 *value);
+        [propput] HRESULT DecodePixelHeight([in] INT32 value);
+        [eventadd] HRESULT DownloadProgress([in] Windows.UI.Xaml.Media.Imaging.DownloadProgressEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT DownloadProgress([in] EventRegistrationToken token);
+        [eventadd] HRESULT ImageOpened([in] Windows.UI.Xaml.RoutedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT ImageOpened([in] EventRegistrationToken token);
+        [eventadd] HRESULT ImageFailed([in] Windows.UI.Xaml.ExceptionRoutedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT ImageFailed([in] EventRegistrationToken token);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.BitmapImage), uuid(1069c1b6-8c9b-4762-be3d-759f5698f2b3)]
+    interface IBitmapImage2 : IInspectable
+    {
+        [propget] HRESULT DecodePixelType([out, retval] Windows.UI.Xaml.Media.Imaging.DecodePixelType *value);
+        [propput] HRESULT DecodePixelType([in] Windows.UI.Xaml.Media.Imaging.DecodePixelType value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.BitmapImage), uuid(f1de6f26-3c73-453f-a7ba-9b85c18b3733)]
+    interface IBitmapImage3 : IInspectable
+    {
+        [propget] HRESULT IsAnimatedBitmap([out, retval] boolean *value);
+        [propget] HRESULT IsPlaying([out, retval] boolean *value);
+        [propget] HRESULT AutoPlay([out, retval] boolean *value);
+        [propput] HRESULT AutoPlay([in] boolean value);
+        HRESULT Play();
+        HRESULT Stop();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.BitmapImage), uuid(c9132978-4810-4e5e-8087-03671ee60d85)]
+    interface IBitmapImageFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithUriSource([in] Windows.Foundation.Uri *uri_source, [out, retval] Windows.UI.Xaml.Media.Imaging.BitmapImage **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.BitmapImage), uuid(9e282143-70e8-437c-9fa4-2cbf295cff84)]
+    interface IBitmapImageStatics : IInspectable
+    {
+        [propget] HRESULT CreateOptionsProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT UriSourceProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT DecodePixelWidthProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT DecodePixelHeightProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.BitmapImage), uuid(c5f5576a-75af-41a4-b893-8fe91fee2882)]
+    interface IBitmapImageStatics2 : IInspectable
+    {
+        [propget] HRESULT DecodePixelTypeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.BitmapImage), uuid(2b44e30d-f6d5-4411-a8cd-bf7603c4faa0)]
+    interface IBitmapImageStatics3 : IInspectable
+    {
+        [propget] HRESULT IsAnimatedBitmapProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT IsPlayingProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT AutoPlayProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.WriteableBitmap), uuid(bf0b7e6f-df7c-4a85-8413-a1216285835c)]
+    interface IWriteableBitmap : IInspectable
+    {
+        [propget] HRESULT PixelBuffer([out, retval] Windows.Storage.Streams.IBuffer **value);
+        HRESULT Invalidate();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.WriteableBitmap), uuid(5563ebb1-3ef2-42c5-9c6d-1cf5dcc041ff)]
+    interface IWriteableBitmapFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithDimensions([in] INT32 pixel_width, [in] INT32 pixel_height, [out, retval] Windows.UI.Xaml.Media.Imaging.WriteableBitmap **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.SurfaceImageSource), uuid(62f7d416-c714-4c4c-8273-f839bc58135c)]
+    interface ISurfaceImageSource : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.SurfaceImageSource), uuid(3ab2212a-ef65-4a5f-bfac-73993e8c12c9)]
+    interface ISurfaceImageSourceFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithDimensions([in] INT32 pixel_width, [in] INT32 pixel_height, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Media.Imaging.SurfaceImageSource **value);
+        HRESULT CreateInstanceWithDimensionsAndOpacity([in] INT32 pixel_width, [in] INT32 pixel_height, [in] boolean is_opaque, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Media.Imaging.SurfaceImageSource **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.SvgImageSourceOpenedEventArgs), uuid(85ef4c16-748e-4008-95c7-6a23dd7316db)]
+    interface ISvgImageSourceOpenedEventArgs : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.SvgImageSourceFailedEventArgs), uuid(68bb3170-3ccc-4035-ac01-9834543d744e)]
+    interface ISvgImageSourceFailedEventArgs : IInspectable
+    {
+        [propget] HRESULT Status([out, retval] Windows.UI.Xaml.Media.Imaging.SvgImageSourceLoadStatus *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.SvgImageSource), uuid(03e1cec3-0ca8-4a4e-8d7c-c808a0838586)]
+    interface ISvgImageSource : IInspectable
+    {
+        [propget] HRESULT UriSource([out, retval] Windows.Foundation.Uri **value);
+        [propput] HRESULT UriSource([in] Windows.Foundation.Uri *value);
+        [propget] HRESULT RasterizePixelWidth([out, retval] DOUBLE *value);
+        [propput] HRESULT RasterizePixelWidth([in] DOUBLE value);
+        [propget] HRESULT RasterizePixelHeight([out, retval] DOUBLE *value);
+        [propput] HRESULT RasterizePixelHeight([in] DOUBLE value);
+        [eventadd] HRESULT Opened([in] Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.Media.Imaging.SvgImageSource *, Windows.UI.Xaml.Media.Imaging.SvgImageSourceOpenedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Opened([in] EventRegistrationToken token);
+        [eventadd] HRESULT OpenFailed([in] Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.Media.Imaging.SvgImageSource *, Windows.UI.Xaml.Media.Imaging.SvgImageSourceFailedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT OpenFailed([in] EventRegistrationToken token);
+        HRESULT SetSourceAsync([in] Windows.Storage.Streams.IRandomAccessStream *stream_source, [out, retval] Windows.Foundation.IAsyncOperation<Windows.UI.Xaml.Media.Imaging.SvgImageSourceLoadStatus> **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.SvgImageSource), uuid(c794e9e7-cf23-4d72-bf1a-dfaa16d8ea52)]
+    interface ISvgImageSourceFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Media.Imaging.SvgImageSource **value);
+        HRESULT CreateInstanceWithUriSource([in] Windows.Foundation.Uri *uri_source, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Media.Imaging.SvgImageSource **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Media.Imaging.SvgImageSource), uuid(9c6638ce-bed1-4aab-acbb-d3e2185d315a)]
+    interface ISvgImageSourceStatics : IInspectable
+    {
+        [propget] HRESULT UriSourceProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT RasterizePixelWidthProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT RasterizePixelHeightProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    /* Runtime Classes */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass DownloadProgressEventArgs { [default] interface Windows.UI.Xaml.Media.Imaging.IDownloadProgressEventArgs; }
+
+    [composable(Windows.UI.Xaml.Media.Imaging.IBitmapSourceFactory, protected, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.Imaging.IBitmapSourceStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass BitmapSource { [default] interface Windows.UI.Xaml.Media.Imaging.IBitmapSource; }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), activatable(Windows.UI.Xaml.Media.Imaging.IBitmapImageFactory, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.Imaging.IBitmapImageStatics, Windows.Foundation.UniversalApiContract, 1.0), static(Windows.UI.Xaml.Media.Imaging.IBitmapImageStatics2, Windows.Foundation.UniversalApiContract, 1.0), static(Windows.UI.Xaml.Media.Imaging.IBitmapImageStatics3, Windows.Foundation.UniversalApiContract, 3.0), threading(both)]
+    runtimeclass BitmapImage
+    {
+        [default] interface Windows.UI.Xaml.Media.Imaging.IBitmapImage;
+        interface Windows.UI.Xaml.Media.Imaging.IBitmapImage2;
+        [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.UI.Xaml.Media.Imaging.IBitmapImage3;
+    }
+
+    [activatable(Windows.UI.Xaml.Media.Imaging.IWriteableBitmapFactory, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass WriteableBitmap { [default] interface Windows.UI.Xaml.Media.Imaging.IWriteableBitmap; }
+
+    [composable(Windows.UI.Xaml.Media.Imaging.ISurfaceImageSourceFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass SurfaceImageSource { [default] interface Windows.UI.Xaml.Media.Imaging.ISurfaceImageSource; }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), marshaling_behavior(agile)]
+    runtimeclass SvgImageSourceOpenedEventArgs { [default] interface Windows.UI.Xaml.Media.Imaging.ISvgImageSourceOpenedEventArgs; }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), marshaling_behavior(agile)]
+    runtimeclass SvgImageSourceFailedEventArgs { [default] interface Windows.UI.Xaml.Media.Imaging.ISvgImageSourceFailedEventArgs; }
+
+    [composable(Windows.UI.Xaml.Media.Imaging.ISvgImageSourceFactory, public, Windows.Foundation.UniversalApiContract, 4.0), contract(Windows.Foundation.UniversalApiContract, 4.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.Imaging.ISvgImageSourceStatics, Windows.Foundation.UniversalApiContract, 4.0), threading(both)]
+    runtimeclass SvgImageSource { [default] interface Windows.UI.Xaml.Media.Imaging.ISvgImageSource; }
+}

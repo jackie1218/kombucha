@@ -842,6 +842,187 @@ static void test_JsonValueStatics(void)
     ok( ref == 1, "got ref %ld.\n", ref );
 }
 
+static const IID IID_IJsonArrayStatics_test =
+    { 0xdb1434a9, 0xe164, 0x499f, { 0x93, 0xe2, 0x8a, 0x8f, 0x49, 0xbb, 0x90, 0xba } };
+
+typedef struct IJsonArrayStatics_test IJsonArrayStatics_test;
+typedef struct IJsonArrayStatics_testVtbl
+{
+    HRESULT (WINAPI *QueryInterface)( IJsonArrayStatics_test *, REFIID, void ** );
+    ULONG (WINAPI *AddRef)( IJsonArrayStatics_test * );
+    ULONG (WINAPI *Release)( IJsonArrayStatics_test * );
+    HRESULT (WINAPI *GetIids)( IJsonArrayStatics_test *, ULONG *, IID ** );
+    HRESULT (WINAPI *GetRuntimeClassName)( IJsonArrayStatics_test *, HSTRING * );
+    HRESULT (WINAPI *GetTrustLevel)( IJsonArrayStatics_test *, TrustLevel * );
+    HRESULT (WINAPI *Parse)( IJsonArrayStatics_test *, HSTRING, IJsonArray ** );
+    HRESULT (WINAPI *TryParse)( IJsonArrayStatics_test *, HSTRING, IJsonArray **, boolean * );
+} IJsonArrayStatics_testVtbl;
+struct IJsonArrayStatics_test { const IJsonArrayStatics_testVtbl *lpVtbl; };
+
+static void test_JsonArrayCollection(void)
+{
+    static const WCHAR *json_array_name = L"Windows.Data.Json.JsonArray";
+    static const WCHAR *json_value_name = L"Windows.Data.Json.JsonValue";
+    IActivationFactory *factory = NULL;
+    IJsonArrayStatics_test *arr_statics = NULL;
+    IJsonValueStatics *val_statics = NULL;
+    IInspectable *insp = NULL;
+    IJsonArray *arr = NULL, *parsed = NULL;
+    IVector_IJsonValue *vec = NULL;
+    IVectorView_IJsonValue *view = NULL;
+    IIterable_IJsonValue *iter_able = NULL;
+    IIterator_IJsonValue *iter = NULL;
+    IJsonValue *jval = NULL, *item1 = NULL, *item2 = NULL, *got = NULL;
+    IStringable *stringable = NULL;
+    JsonValueType vtype;
+    UINT32 size = 0;
+    boolean ok_b = FALSE, has_cur = FALSE;
+    HSTRING str = NULL, out_s = NULL;
+    HRESULT hr;
+
+    hr = WindowsCreateString( json_value_name, wcslen( json_value_name ), &str );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = RoGetActivationFactory( str, &IID_IJsonValueStatics, (void **)&val_statics );
+    WindowsDeleteString( str );
+    if (hr == REGDB_E_CLASSNOTREG) return;
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+
+    hr = WindowsCreateString( json_array_name, wcslen( json_array_name ), &str );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = RoGetActivationFactory( str, &IID_IActivationFactory, (void **)&factory );
+    WindowsDeleteString( str );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+
+    hr = IActivationFactory_QueryInterface( factory, &IID_IJsonArrayStatics_test, (void **)&arr_statics );
+    ok( hr == S_OK, "IJsonArrayStatics QI got hr %#lx.\n", hr );
+    IActivationFactory_Release( factory );
+
+    /* Activate empty JsonArray and test IVector<IJsonValue> + IJsonValue + IStringable */
+    hr = WindowsCreateString( json_array_name, wcslen( json_array_name ), &str );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = RoActivateInstance( str, &insp );
+    WindowsDeleteString( str );
+    ok( hr == S_OK, "RoActivateInstance got hr %#lx.\n", hr );
+
+    hr = IInspectable_QueryInterface( insp, &IID_IVector_IJsonValue, (void **)&vec );
+    ok( hr == S_OK, "IVector<IJsonValue> QI got hr %#lx.\n", hr );
+    hr = IInspectable_QueryInterface( insp, &IID_IIterable_IJsonValue, (void **)&iter_able );
+    ok( hr == S_OK, "IIterable<IJsonValue> QI got hr %#lx.\n", hr );
+    hr = IInspectable_QueryInterface( insp, &IID_IJsonValue, (void **)&jval );
+    ok( hr == S_OK, "IJsonValue QI got hr %#lx.\n", hr );
+    hr = IInspectable_QueryInterface( insp, &IID_IStringable, (void **)&stringable );
+    ok( hr == S_OK, "IStringable QI got hr %#lx.\n", hr );
+    hr = IInspectable_QueryInterface( insp, &IID_IJsonArray, (void **)&arr );
+    ok( hr == S_OK, "IJsonArray QI got hr %#lx.\n", hr );
+    IInspectable_Release( insp );
+
+    hr = IJsonValue_get_ValueType( jval, &vtype );
+    ok( hr == S_OK && vtype == JsonValueType_Array, "got hr %#lx, vtype %d.\n", hr, vtype );
+
+    hr = WindowsCreateString( L"alpha", 5, &str );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IJsonValueStatics_CreateStringValue( val_statics, str, &item1 );
+    WindowsDeleteString( str );
+    ok( hr == S_OK, "CreateStringValue got hr %#lx.\n", hr );
+    hr = IJsonValueStatics_CreateNumberValue( val_statics, 42.0, &item2 );
+    ok( hr == S_OK, "CreateNumberValue got hr %#lx.\n", hr );
+
+    hr = IVector_IJsonValue_Append( vec, item1 );
+    ok( hr == S_OK, "Append(item1) got hr %#lx.\n", hr );
+    hr = IVector_IJsonValue_Append( vec, item2 );
+    ok( hr == S_OK, "Append(item2) got hr %#lx.\n", hr );
+    hr = IVector_IJsonValue_get_Size( vec, &size );
+    ok( hr == S_OK && size == 2, "got hr %#lx, size %u.\n", hr, size );
+
+    hr = IVector_IJsonValue_GetAt( vec, 0, &got );
+    ok( hr == S_OK && got != NULL, "GetAt(0) got hr %#lx.\n", hr );
+    if (got) IJsonValue_Release( got );
+
+    hr = IVector_IJsonValue_GetView( vec, &view );
+    ok( hr == S_OK && view != NULL, "GetView got hr %#lx.\n", hr );
+    if (view)
+    {
+        UINT32 vsz = 0;
+        hr = IVectorView_IJsonValue_get_Size( view, &vsz );
+        ok( hr == S_OK && vsz == 2, "view size got %u.\n", vsz );
+        IVectorView_IJsonValue_Release( view );
+    }
+
+    hr = IIterable_IJsonValue_First( iter_able, &iter );
+    ok( hr == S_OK && iter != NULL, "First got hr %#lx.\n", hr );
+    if (iter)
+    {
+        UINT32 count = 0;
+        while (SUCCEEDED(IIterator_IJsonValue_get_HasCurrent( iter, &has_cur )) && has_cur)
+        {
+            IJsonValue *cur = NULL;
+            hr = IIterator_IJsonValue_get_Current( iter, &cur );
+            ok( hr == S_OK && cur != NULL, "Current got hr %#lx.\n", hr );
+            if (cur) IJsonValue_Release( cur );
+            count++;
+            if (FAILED(IIterator_IJsonValue_MoveNext( iter, &has_cur )) || !has_cur) break;
+        }
+        ok( count == 2, "iterated %u items, expected 2.\n", count );
+        IIterator_IJsonValue_Release( iter );
+    }
+
+    hr = IJsonValue_Stringify( jval, &out_s );
+    ok( hr == S_OK && out_s != NULL, "Stringify got hr %#lx.\n", hr );
+    if (out_s)
+    {
+        ok( !wcscmp( WindowsGetStringRawBuffer( out_s, NULL ), L"[\"alpha\",42]" ),
+            "unexpected Stringify: %s.\n", wine_dbgstr_w( WindowsGetStringRawBuffer( out_s, NULL ) ) );
+        WindowsDeleteString( out_s );
+    }
+
+    hr = IStringable_ToString( stringable, &out_s );
+    ok( hr == S_OK && out_s != NULL, "ToString got hr %#lx.\n", hr );
+    if (out_s) WindowsDeleteString( out_s );
+
+    hr = IVector_IJsonValue_RemoveAt( vec, 0 );
+    ok( hr == S_OK, "RemoveAt got hr %#lx.\n", hr );
+    hr = IVector_IJsonValue_get_Size( vec, &size );
+    ok( hr == S_OK && size == 1, "size after RemoveAt got %u.\n", size );
+    hr = IVector_IJsonValue_Clear( vec );
+    ok( hr == S_OK, "Clear got hr %#lx.\n", hr );
+    hr = IVector_IJsonValue_get_Size( vec, &size );
+    ok( hr == S_OK && size == 0, "size after Clear got %u.\n", size );
+
+    /* IJsonArrayStatics::Parse & TryParse */
+    hr = WindowsCreateString( L"[1,true,\"ok\"]", 13, &str );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = arr_statics->lpVtbl->Parse( arr_statics, str, &parsed );
+    ok( hr == S_OK && parsed != NULL, "Parse got hr %#lx.\n", hr );
+    if (parsed)
+    {
+        IVector_IJsonValue *pvec = NULL;
+        hr = IJsonArray_QueryInterface( parsed, &IID_IVector_IJsonValue, (void **)&pvec );
+        ok( hr == S_OK, "parsed IVector QI got hr %#lx.\n", hr );
+        if (pvec)
+        {
+            hr = IVector_IJsonValue_get_Size( pvec, &size );
+            ok( hr == S_OK && size == 3, "parsed size got %u.\n", size );
+            IVector_IJsonValue_Release( pvec );
+        }
+        IJsonArray_Release( parsed );
+    }
+    parsed = NULL;
+    hr = arr_statics->lpVtbl->TryParse( arr_statics, str, &parsed, &ok_b );
+    ok( hr == S_OK && ok_b == TRUE && parsed != NULL, "TryParse got hr %#lx, ok %d.\n", hr, ok_b );
+    if (parsed) IJsonArray_Release( parsed );
+    WindowsDeleteString( str );
+
+    IJsonValue_Release( item1 );
+    IJsonValue_Release( item2 );
+    IJsonArray_Release( arr );
+    IStringable_Release( stringable );
+    IJsonValue_Release( jval );
+    IIterable_IJsonValue_Release( iter_able );
+    IVector_IJsonValue_Release( vec );
+    arr_statics->lpVtbl->Release( arr_statics );
+    IJsonValueStatics_Release( val_statics );
+}
+
 START_TEST(web)
 {
     HRESULT hr;
@@ -850,6 +1031,7 @@ START_TEST(web)
     ok( hr == S_OK, "RoInitialize failed, hr %#lx\n", hr );
 
     test_JsonArrayStatics();
+    test_JsonArrayCollection();
     test_JsonObjectStatics();
     test_JsonValueStatics();
 

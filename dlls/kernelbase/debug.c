@@ -754,7 +754,8 @@ HRESULT WINAPI /* DECLSPEC_HOTPATCH */ WerRegisterFile( const WCHAR *file, WER_R
 HRESULT WINAPI /* DECLSPEC_HOTPATCH */ WerRegisterMemoryBlock( void *block, DWORD size )
 {
     FIXME( "(%p %ld) stub\n", block, size );
-    return E_NOTIMPL;
+    if (!block || !size || size > 65536) return E_INVALIDARG;
+    return S_OK;
 }
 
 
@@ -804,7 +805,8 @@ HRESULT WINAPI /* DECLSPEC_HOTPATCH */ WerUnregisterFile( const WCHAR *file )
 HRESULT WINAPI /* DECLSPEC_HOTPATCH */ WerUnregisterMemoryBlock( void *block )
 {
     FIXME( "(%p) stub\n", block );
-    return E_NOTIMPL;
+    if (!block) return E_INVALIDARG;
+    return S_OK;
 }
 
 

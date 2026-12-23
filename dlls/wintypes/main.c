@@ -22,6 +22,8 @@
 #include "cor.h"
 #include "rometadataapi.h"
 #include "appmodel.h"
+#define PSAPI_VERSION 2
+#include "psapi.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(wintypes);
 
@@ -43,6 +45,7 @@ present_contracts[] =
     { L"Windows.System.Profile.SystemManufacturers.SystemManufacturersContract", 3, 0 },
     { L"Windows.Devices.Printers.PrintersContract", 1, 0 },
     { L"Windows.ApplicationModel.FullTrustAppContract", 2, 0 },
+    { L"Windows.Management.Deployment.Preview.DeploymentPreviewContract", 1, 0 },
     { L"Windows.ApplicationModel.StartupTaskContract", 3, 0 },
     { L"Windows.ApplicationModel.SocialInfo.SocialInfoContract", 2, 0 },
     { L"Windows.Devices.Custom.CustomDeviceContract", 1, 0 },
@@ -1889,8 +1892,56 @@ static HRESULT STDMETHODCALLTYPE property_value_GetIids(IPropertyValue *iface, U
 
 static HRESULT STDMETHODCALLTYPE property_value_GetRuntimeClassName(IPropertyValue *iface, HSTRING *class_name)
 {
-    FIXME("iface %p, class_name %p stub!\n", iface, class_name);
-    return E_NOTIMPL;
+    struct property_value *impl = impl_from_IPropertyValue(iface);
+    const WCHAR *name;
+
+    TRACE("iface %p, class_name %p.\n", iface, class_name);
+
+    if (!class_name)
+        return E_POINTER;
+
+    switch (impl->type)
+    {
+    case PropertyType_UInt8:        name = L"Windows.Foundation.IReference`1<Byte>"; break;
+    case PropertyType_Int16:        name = L"Windows.Foundation.IReference`1<Int16>"; break;
+    case PropertyType_UInt16:       name = L"Windows.Foundation.IReference`1<UInt16>"; break;
+    case PropertyType_Int32:        name = L"Windows.Foundation.IReference`1<Int32>"; break;
+    case PropertyType_UInt32:       name = L"Windows.Foundation.IReference`1<UInt32>"; break;
+    case PropertyType_Int64:        name = L"Windows.Foundation.IReference`1<Int64>"; break;
+    case PropertyType_UInt64:       name = L"Windows.Foundation.IReference`1<UInt64>"; break;
+    case PropertyType_Single:       name = L"Windows.Foundation.IReference`1<Single>"; break;
+    case PropertyType_Double:       name = L"Windows.Foundation.IReference`1<Double>"; break;
+    case PropertyType_Char16:       name = L"Windows.Foundation.IReference`1<Char16>"; break;
+    case PropertyType_Boolean:      name = L"Windows.Foundation.IReference`1<Boolean>"; break;
+    case PropertyType_String:       name = L"Windows.Foundation.IReference`1<String>"; break;
+    case PropertyType_Guid:         name = L"Windows.Foundation.IReference`1<Guid>"; break;
+    case PropertyType_DateTime:     name = L"Windows.Foundation.IReference`1<Windows.Foundation.DateTime>"; break;
+    case PropertyType_TimeSpan:     name = L"Windows.Foundation.IReference`1<Windows.Foundation.TimeSpan>"; break;
+    case PropertyType_Point:        name = L"Windows.Foundation.IReference`1<Windows.Foundation.Point>"; break;
+    case PropertyType_Size:         name = L"Windows.Foundation.IReference`1<Windows.Foundation.Size>"; break;
+    case PropertyType_Rect:         name = L"Windows.Foundation.IReference`1<Windows.Foundation.Rect>"; break;
+    case PropertyType_UInt8Array:   name = L"Windows.Foundation.IReferenceArray`1<Byte>"; break;
+    case PropertyType_Int16Array:   name = L"Windows.Foundation.IReferenceArray`1<Int16>"; break;
+    case PropertyType_UInt16Array:  name = L"Windows.Foundation.IReferenceArray`1<UInt16>"; break;
+    case PropertyType_Int32Array:   name = L"Windows.Foundation.IReferenceArray`1<Int32>"; break;
+    case PropertyType_UInt32Array:  name = L"Windows.Foundation.IReferenceArray`1<UInt32>"; break;
+    case PropertyType_Int64Array:   name = L"Windows.Foundation.IReferenceArray`1<Int64>"; break;
+    case PropertyType_UInt64Array:  name = L"Windows.Foundation.IReferenceArray`1<UInt64>"; break;
+    case PropertyType_SingleArray:  name = L"Windows.Foundation.IReferenceArray`1<Single>"; break;
+    case PropertyType_DoubleArray:  name = L"Windows.Foundation.IReferenceArray`1<Double>"; break;
+    case PropertyType_Char16Array:  name = L"Windows.Foundation.IReferenceArray`1<Char16>"; break;
+    case PropertyType_BooleanArray: name = L"Windows.Foundation.IReferenceArray`1<Boolean>"; break;
+    case PropertyType_StringArray:  name = L"Windows.Foundation.IReferenceArray`1<String>"; break;
+    case PropertyType_GuidArray:    name = L"Windows.Foundation.IReferenceArray`1<Guid>"; break;
+    case PropertyType_DateTimeArray:name = L"Windows.Foundation.IReferenceArray`1<Windows.Foundation.DateTime>"; break;
+    case PropertyType_TimeSpanArray:name = L"Windows.Foundation.IReferenceArray`1<Windows.Foundation.TimeSpan>"; break;
+    case PropertyType_PointArray:   name = L"Windows.Foundation.IReferenceArray`1<Windows.Foundation.Point>"; break;
+    case PropertyType_SizeArray:    name = L"Windows.Foundation.IReferenceArray`1<Windows.Foundation.Size>"; break;
+    case PropertyType_RectArray:    name = L"Windows.Foundation.IReferenceArray`1<Windows.Foundation.Rect>"; break;
+    default:                        name = L"Windows.Foundation.IPropertyValue"; break;
+    }
+
+    return WindowsCreateString(name, wcslen(name), class_name);
 }
 
 static HRESULT STDMETHODCALLTYPE property_value_GetTrustLevel(IPropertyValue *iface, TrustLevel *trust_level)
@@ -3056,6 +3107,3639 @@ static struct property_value_statics property_value_statics =
 
 IPropertyValueStatics *property_value_statics_iface = &property_value_statics.IPropertyValueStatics_iface;
 
+/* =====================================================================
+ * Windows.Foundation.GuidHelper
+ * ===================================================================== */
+struct guid_helper_statics
+{
+    IActivationFactory IActivationFactory_iface;
+    IGuidHelperStatics IGuidHelperStatics_iface;
+    LONG ref;
+};
+
+static inline struct guid_helper_statics *impl_from_guid_helper_factory(IActivationFactory *iface)
+{
+    return CONTAINING_RECORD(iface, struct guid_helper_statics, IActivationFactory_iface);
+}
+
+static HRESULT WINAPI guid_helper_factory_QueryInterface(IActivationFactory *iface, REFIID iid, void **out)
+{
+    struct guid_helper_statics *impl = impl_from_guid_helper_factory(iface);
+
+    TRACE("iface %p, iid %s, out %p.\n", iface, debugstr_guid(iid), out);
+    if (!out) return E_POINTER;
+
+    if (IsEqualGUID(iid, &IID_IUnknown) ||
+        IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IAgileObject) ||
+        IsEqualGUID(iid, &IID_IActivationFactory))
+    {
+        *out = &impl->IActivationFactory_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+
+    if (IsEqualGUID(iid, &IID_IGuidHelperStatics))
+    {
+        *out = &impl->IGuidHelperStatics_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+
+    FIXME("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(iid));
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI guid_helper_factory_AddRef(IActivationFactory *iface)
+{
+    struct guid_helper_statics *impl = impl_from_guid_helper_factory(iface);
+    return InterlockedIncrement(&impl->ref);
+}
+
+static ULONG WINAPI guid_helper_factory_Release(IActivationFactory *iface)
+{
+    struct guid_helper_statics *impl = impl_from_guid_helper_factory(iface);
+    return InterlockedDecrement(&impl->ref);
+}
+
+static HRESULT WINAPI guid_helper_factory_GetIids(IActivationFactory *iface, ULONG *iid_count, IID **iids)
+{
+    if (!iid_count || !iids) return E_POINTER;
+    *iid_count = 1;
+    if (!(*iids = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*iids)[0] = IID_IGuidHelperStatics;
+    return S_OK;
+}
+
+static HRESULT WINAPI guid_helper_factory_GetRuntimeClassName(IActivationFactory *iface, HSTRING *class_name)
+{
+    if (!class_name) return E_POINTER;
+    return WindowsCreateString(L"Windows.Foundation.GuidHelper",
+                               ARRAY_SIZE(L"Windows.Foundation.GuidHelper") - 1, class_name);
+}
+
+static HRESULT WINAPI guid_helper_factory_GetTrustLevel(IActivationFactory *iface, TrustLevel *trust_level)
+{
+    if (!trust_level) return E_POINTER;
+    *trust_level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI guid_helper_factory_ActivateInstance(IActivationFactory *iface, IInspectable **instance)
+{
+    if (instance) *instance = NULL;
+    return E_NOTIMPL;
+}
+
+static const struct IActivationFactoryVtbl guid_helper_factory_vtbl =
+{
+    guid_helper_factory_QueryInterface,
+    guid_helper_factory_AddRef,
+    guid_helper_factory_Release,
+    guid_helper_factory_GetIids,
+    guid_helper_factory_GetRuntimeClassName,
+    guid_helper_factory_GetTrustLevel,
+    guid_helper_factory_ActivateInstance,
+};
+
+DEFINE_IINSPECTABLE(guid_helper_statics, IGuidHelperStatics, struct guid_helper_statics, IActivationFactory_iface)
+
+static HRESULT WINAPI guid_helper_statics_CreateNewGuid(IGuidHelperStatics *iface, GUID *result)
+{
+    TRACE("iface %p, result %p.\n", iface, result);
+    if (!result) return E_POINTER;
+    return CoCreateGuid(result);
+}
+
+static HRESULT WINAPI guid_helper_statics_get_Empty(IGuidHelperStatics *iface, GUID *value)
+{
+    TRACE("iface %p, value %p.\n", iface, value);
+    if (!value) return E_POINTER;
+    memset(value, 0, sizeof(*value));
+    return S_OK;
+}
+
+static HRESULT WINAPI guid_helper_statics_Equals(IGuidHelperStatics *iface, const GUID *target,
+                                                 const GUID *value, boolean *result)
+{
+    TRACE("iface %p, target %s, value %s, result %p.\n",
+          iface, debugstr_guid(target), debugstr_guid(value), result);
+    if (!result) return E_POINTER;
+    if (!target || !value)
+    {
+        *result = FALSE;
+        return E_POINTER;
+    }
+    *result = IsEqualGUID(target, value) ? TRUE : FALSE;
+    return S_OK;
+}
+
+static const struct IGuidHelperStaticsVtbl guid_helper_statics_vtbl =
+{
+    guid_helper_statics_QueryInterface,
+    guid_helper_statics_AddRef,
+    guid_helper_statics_Release,
+    guid_helper_statics_GetIids,
+    guid_helper_statics_GetRuntimeClassName,
+    guid_helper_statics_GetTrustLevel,
+    guid_helper_statics_CreateNewGuid,
+    guid_helper_statics_get_Empty,
+    guid_helper_statics_Equals,
+};
+
+static struct guid_helper_statics guid_helper_statics =
+{
+    {&guid_helper_factory_vtbl},
+    {&guid_helper_statics_vtbl},
+    1,
+};
+
+/* =====================================================================
+ * Windows.System.Diagnostics.ProcessDiagnosticInfo
+ * ===================================================================== */
+static INT64 filetime_to_int64(FILETIME ft)
+{
+    return ((INT64)ft.dwHighDateTime << 32) | (UINT64)ft.dwLowDateTime;
+}
+
+/* --- ProcessCpuUsageReport --- */
+struct process_cpu_usage_report
+{
+    IProcessCpuUsageReport IProcessCpuUsageReport_iface;
+    LONG ref;
+    INT64 kernel_time;
+    INT64 user_time;
+};
+
+static inline struct process_cpu_usage_report *impl_from_cpu_report(IProcessCpuUsageReport *iface)
+{
+    return CONTAINING_RECORD(iface, struct process_cpu_usage_report, IProcessCpuUsageReport_iface);
+}
+
+static HRESULT WINAPI cpu_report_QueryInterface(IProcessCpuUsageReport *iface, REFIID iid, void **out)
+{
+    if (!out) return E_POINTER;
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IProcessCpuUsageReport))
+    {
+        *out = iface;
+        IProcessCpuUsageReport_AddRef(iface);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI cpu_report_AddRef(IProcessCpuUsageReport *iface)
+{
+    return InterlockedIncrement(&impl_from_cpu_report(iface)->ref);
+}
+
+static ULONG WINAPI cpu_report_Release(IProcessCpuUsageReport *iface)
+{
+    struct process_cpu_usage_report *impl = impl_from_cpu_report(iface);
+    ULONG ref = InterlockedDecrement(&impl->ref);
+    if (!ref) free(impl);
+    return ref;
+}
+
+static HRESULT WINAPI cpu_report_GetIids(IProcessCpuUsageReport *iface, ULONG *count, IID **iids)
+{
+    if (!count || !iids) return E_POINTER;
+    *count = 1;
+    if (!(*iids = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*iids)[0] = IID_IProcessCpuUsageReport;
+    return S_OK;
+}
+
+static HRESULT WINAPI cpu_report_GetRuntimeClassName(IProcessCpuUsageReport *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.System.Diagnostics.ProcessCpuUsageReport";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+
+static HRESULT WINAPI cpu_report_GetTrustLevel(IProcessCpuUsageReport *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI cpu_report_get_KernelTime(IProcessCpuUsageReport *iface, TimeSpan *value)
+{
+    if (!value) return E_POINTER;
+    value->Duration = impl_from_cpu_report(iface)->kernel_time;
+    return S_OK;
+}
+
+static HRESULT WINAPI cpu_report_get_UserTime(IProcessCpuUsageReport *iface, TimeSpan *value)
+{
+    if (!value) return E_POINTER;
+    value->Duration = impl_from_cpu_report(iface)->user_time;
+    return S_OK;
+}
+
+static const struct IProcessCpuUsageReportVtbl cpu_report_vtbl =
+{
+    cpu_report_QueryInterface,
+    cpu_report_AddRef,
+    cpu_report_Release,
+    cpu_report_GetIids,
+    cpu_report_GetRuntimeClassName,
+    cpu_report_GetTrustLevel,
+    cpu_report_get_KernelTime,
+    cpu_report_get_UserTime,
+};
+
+/* --- ProcessCpuUsage --- */
+struct process_cpu_usage
+{
+    IProcessCpuUsage IProcessCpuUsage_iface;
+    LONG ref;
+    DWORD pid;
+};
+
+static inline struct process_cpu_usage *impl_from_cpu_usage(IProcessCpuUsage *iface)
+{
+    return CONTAINING_RECORD(iface, struct process_cpu_usage, IProcessCpuUsage_iface);
+}
+
+static HRESULT WINAPI cpu_usage_QueryInterface(IProcessCpuUsage *iface, REFIID iid, void **out)
+{
+    if (!out) return E_POINTER;
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IProcessCpuUsage))
+    {
+        *out = iface;
+        IProcessCpuUsage_AddRef(iface);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI cpu_usage_AddRef(IProcessCpuUsage *iface)
+{
+    return InterlockedIncrement(&impl_from_cpu_usage(iface)->ref);
+}
+
+static ULONG WINAPI cpu_usage_Release(IProcessCpuUsage *iface)
+{
+    struct process_cpu_usage *impl = impl_from_cpu_usage(iface);
+    ULONG ref = InterlockedDecrement(&impl->ref);
+    if (!ref) free(impl);
+    return ref;
+}
+
+static HRESULT WINAPI cpu_usage_GetIids(IProcessCpuUsage *iface, ULONG *count, IID **iids)
+{
+    if (!count || !iids) return E_POINTER;
+    *count = 1;
+    if (!(*iids = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*iids)[0] = IID_IProcessCpuUsage;
+    return S_OK;
+}
+
+static HRESULT WINAPI cpu_usage_GetRuntimeClassName(IProcessCpuUsage *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.System.Diagnostics.ProcessCpuUsage";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+
+static HRESULT WINAPI cpu_usage_GetTrustLevel(IProcessCpuUsage *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI cpu_usage_GetReport(IProcessCpuUsage *iface, IProcessCpuUsageReport **value)
+{
+    struct process_cpu_usage *impl = impl_from_cpu_usage(iface);
+    struct process_cpu_usage_report *rep;
+    FILETIME ct = {0}, et = {0}, kt = {0}, ut = {0};
+    HANDLE proc;
+
+    if (!value) return E_POINTER;
+    *value = NULL;
+    if (!(rep = calloc(1, sizeof(*rep)))) return E_OUTOFMEMORY;
+    rep->IProcessCpuUsageReport_iface.lpVtbl = &cpu_report_vtbl;
+    rep->ref = 1;
+
+    if (impl->pid == GetCurrentProcessId())
+        GetProcessTimes(GetCurrentProcess(), &ct, &et, &kt, &ut);
+    else if ((proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, impl->pid)))
+    {
+        GetProcessTimes(proc, &ct, &et, &kt, &ut);
+        CloseHandle(proc);
+    }
+    rep->kernel_time = filetime_to_int64(kt);
+    rep->user_time = filetime_to_int64(ut);
+    *value = &rep->IProcessCpuUsageReport_iface;
+    return S_OK;
+}
+
+static const struct IProcessCpuUsageVtbl cpu_usage_vtbl =
+{
+    cpu_usage_QueryInterface,
+    cpu_usage_AddRef,
+    cpu_usage_Release,
+    cpu_usage_GetIids,
+    cpu_usage_GetRuntimeClassName,
+    cpu_usage_GetTrustLevel,
+    cpu_usage_GetReport,
+};
+
+/* --- ProcessDiskUsageReport --- */
+struct process_disk_usage_report
+{
+    IProcessDiskUsageReport IProcessDiskUsageReport_iface;
+    LONG ref;
+    IO_COUNTERS counters;
+};
+
+static inline struct process_disk_usage_report *impl_from_disk_report(IProcessDiskUsageReport *iface)
+{
+    return CONTAINING_RECORD(iface, struct process_disk_usage_report, IProcessDiskUsageReport_iface);
+}
+
+static HRESULT WINAPI disk_report_QueryInterface(IProcessDiskUsageReport *iface, REFIID iid, void **out)
+{
+    if (!out) return E_POINTER;
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IProcessDiskUsageReport))
+    {
+        *out = iface;
+        IProcessDiskUsageReport_AddRef(iface);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI disk_report_AddRef(IProcessDiskUsageReport *iface)
+{
+    return InterlockedIncrement(&impl_from_disk_report(iface)->ref);
+}
+
+static ULONG WINAPI disk_report_Release(IProcessDiskUsageReport *iface)
+{
+    struct process_disk_usage_report *impl = impl_from_disk_report(iface);
+    ULONG ref = InterlockedDecrement(&impl->ref);
+    if (!ref) free(impl);
+    return ref;
+}
+
+static HRESULT WINAPI disk_report_GetIids(IProcessDiskUsageReport *iface, ULONG *count, IID **iids)
+{
+    if (!count || !iids) return E_POINTER;
+    *count = 1;
+    if (!(*iids = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*iids)[0] = IID_IProcessDiskUsageReport;
+    return S_OK;
+}
+
+static HRESULT WINAPI disk_report_GetRuntimeClassName(IProcessDiskUsageReport *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.System.Diagnostics.ProcessDiskUsageReport";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+
+static HRESULT WINAPI disk_report_GetTrustLevel(IProcessDiskUsageReport *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI disk_report_get_ReadOperationCount(IProcessDiskUsageReport *iface, INT64 *v)
+{
+    if (!v) return E_POINTER;
+    *v = (INT64)impl_from_disk_report(iface)->counters.ReadOperationCount;
+    return S_OK;
+}
+
+static HRESULT WINAPI disk_report_get_WriteOperationCount(IProcessDiskUsageReport *iface, INT64 *v)
+{
+    if (!v) return E_POINTER;
+    *v = (INT64)impl_from_disk_report(iface)->counters.WriteOperationCount;
+    return S_OK;
+}
+
+static HRESULT WINAPI disk_report_get_OtherOperationCount(IProcessDiskUsageReport *iface, INT64 *v)
+{
+    if (!v) return E_POINTER;
+    *v = (INT64)impl_from_disk_report(iface)->counters.OtherOperationCount;
+    return S_OK;
+}
+
+static HRESULT WINAPI disk_report_get_BytesReadCount(IProcessDiskUsageReport *iface, INT64 *v)
+{
+    if (!v) return E_POINTER;
+    *v = (INT64)impl_from_disk_report(iface)->counters.ReadTransferCount;
+    return S_OK;
+}
+
+static HRESULT WINAPI disk_report_get_BytesWrittenCount(IProcessDiskUsageReport *iface, INT64 *v)
+{
+    if (!v) return E_POINTER;
+    *v = (INT64)impl_from_disk_report(iface)->counters.WriteTransferCount;
+    return S_OK;
+}
+
+static HRESULT WINAPI disk_report_get_OtherBytesCount(IProcessDiskUsageReport *iface, INT64 *v)
+{
+    if (!v) return E_POINTER;
+    *v = (INT64)impl_from_disk_report(iface)->counters.OtherTransferCount;
+    return S_OK;
+}
+
+static const struct IProcessDiskUsageReportVtbl disk_report_vtbl =
+{
+    disk_report_QueryInterface,
+    disk_report_AddRef,
+    disk_report_Release,
+    disk_report_GetIids,
+    disk_report_GetRuntimeClassName,
+    disk_report_GetTrustLevel,
+    disk_report_get_ReadOperationCount,
+    disk_report_get_WriteOperationCount,
+    disk_report_get_OtherOperationCount,
+    disk_report_get_BytesReadCount,
+    disk_report_get_BytesWrittenCount,
+    disk_report_get_OtherBytesCount,
+};
+
+/* --- ProcessDiskUsage --- */
+struct process_disk_usage
+{
+    IProcessDiskUsage IProcessDiskUsage_iface;
+    LONG ref;
+    DWORD pid;
+};
+
+static inline struct process_disk_usage *impl_from_disk_usage(IProcessDiskUsage *iface)
+{
+    return CONTAINING_RECORD(iface, struct process_disk_usage, IProcessDiskUsage_iface);
+}
+
+static HRESULT WINAPI disk_usage_QueryInterface(IProcessDiskUsage *iface, REFIID iid, void **out)
+{
+    if (!out) return E_POINTER;
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IProcessDiskUsage))
+    {
+        *out = iface;
+        IProcessDiskUsage_AddRef(iface);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI disk_usage_AddRef(IProcessDiskUsage *iface)
+{
+    return InterlockedIncrement(&impl_from_disk_usage(iface)->ref);
+}
+
+static ULONG WINAPI disk_usage_Release(IProcessDiskUsage *iface)
+{
+    struct process_disk_usage *impl = impl_from_disk_usage(iface);
+    ULONG ref = InterlockedDecrement(&impl->ref);
+    if (!ref) free(impl);
+    return ref;
+}
+
+static HRESULT WINAPI disk_usage_GetIids(IProcessDiskUsage *iface, ULONG *count, IID **iids)
+{
+    if (!count || !iids) return E_POINTER;
+    *count = 1;
+    if (!(*iids = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*iids)[0] = IID_IProcessDiskUsage;
+    return S_OK;
+}
+
+static HRESULT WINAPI disk_usage_GetRuntimeClassName(IProcessDiskUsage *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.System.Diagnostics.ProcessDiskUsage";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+
+static HRESULT WINAPI disk_usage_GetTrustLevel(IProcessDiskUsage *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI disk_usage_GetReport(IProcessDiskUsage *iface, IProcessDiskUsageReport **value)
+{
+    struct process_disk_usage *impl = impl_from_disk_usage(iface);
+    struct process_disk_usage_report *rep;
+    HANDLE proc;
+
+    if (!value) return E_POINTER;
+    *value = NULL;
+    if (!(rep = calloc(1, sizeof(*rep)))) return E_OUTOFMEMORY;
+    rep->IProcessDiskUsageReport_iface.lpVtbl = &disk_report_vtbl;
+    rep->ref = 1;
+
+    if (impl->pid == GetCurrentProcessId())
+        GetProcessIoCounters(GetCurrentProcess(), &rep->counters);
+    else if ((proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, impl->pid)))
+    {
+        GetProcessIoCounters(proc, &rep->counters);
+        CloseHandle(proc);
+    }
+    *value = &rep->IProcessDiskUsageReport_iface;
+    return S_OK;
+}
+
+static const struct IProcessDiskUsageVtbl disk_usage_vtbl =
+{
+    disk_usage_QueryInterface,
+    disk_usage_AddRef,
+    disk_usage_Release,
+    disk_usage_GetIids,
+    disk_usage_GetRuntimeClassName,
+    disk_usage_GetTrustLevel,
+    disk_usage_GetReport,
+};
+
+/* --- ProcessMemoryUsageReport --- */
+struct process_memory_usage_report
+{
+    IProcessMemoryUsageReport IProcessMemoryUsageReport_iface;
+    LONG ref;
+    PROCESS_MEMORY_COUNTERS pmc;
+};
+
+static inline struct process_memory_usage_report *impl_from_mem_report(IProcessMemoryUsageReport *iface)
+{
+    return CONTAINING_RECORD(iface, struct process_memory_usage_report, IProcessMemoryUsageReport_iface);
+}
+
+static HRESULT WINAPI mem_report_QueryInterface(IProcessMemoryUsageReport *iface, REFIID iid, void **out)
+{
+    if (!out) return E_POINTER;
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IProcessMemoryUsageReport))
+    {
+        *out = iface;
+        IProcessMemoryUsageReport_AddRef(iface);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI mem_report_AddRef(IProcessMemoryUsageReport *iface)
+{
+    return InterlockedIncrement(&impl_from_mem_report(iface)->ref);
+}
+
+static ULONG WINAPI mem_report_Release(IProcessMemoryUsageReport *iface)
+{
+    struct process_memory_usage_report *impl = impl_from_mem_report(iface);
+    ULONG ref = InterlockedDecrement(&impl->ref);
+    if (!ref) free(impl);
+    return ref;
+}
+
+static HRESULT WINAPI mem_report_GetIids(IProcessMemoryUsageReport *iface, ULONG *count, IID **iids)
+{
+    if (!count || !iids) return E_POINTER;
+    *count = 1;
+    if (!(*iids = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*iids)[0] = IID_IProcessMemoryUsageReport;
+    return S_OK;
+}
+
+static HRESULT WINAPI mem_report_GetRuntimeClassName(IProcessMemoryUsageReport *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.System.Diagnostics.ProcessMemoryUsageReport";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+
+static HRESULT WINAPI mem_report_GetTrustLevel(IProcessMemoryUsageReport *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI mem_report_get_NonPagedPoolSizeInBytes(IProcessMemoryUsageReport *iface, UINT64 *v)
+{
+    if (!v) return E_POINTER;
+    *v = impl_from_mem_report(iface)->pmc.QuotaNonPagedPoolUsage;
+    return S_OK;
+}
+
+static HRESULT WINAPI mem_report_get_PageFaultCount(IProcessMemoryUsageReport *iface, UINT32 *v)
+{
+    if (!v) return E_POINTER;
+    *v = impl_from_mem_report(iface)->pmc.PageFaultCount;
+    return S_OK;
+}
+
+static HRESULT WINAPI mem_report_get_PageFileSizeInBytes(IProcessMemoryUsageReport *iface, UINT64 *v)
+{
+    if (!v) return E_POINTER;
+    *v = impl_from_mem_report(iface)->pmc.PagefileUsage;
+    return S_OK;
+}
+
+static HRESULT WINAPI mem_report_get_PagedPoolSizeInBytes(IProcessMemoryUsageReport *iface, UINT64 *v)
+{
+    if (!v) return E_POINTER;
+    *v = impl_from_mem_report(iface)->pmc.QuotaPagedPoolUsage;
+    return S_OK;
+}
+
+static HRESULT WINAPI mem_report_get_PeakNonPagedPoolSizeInBytes(IProcessMemoryUsageReport *iface, UINT64 *v)
+{
+    if (!v) return E_POINTER;
+    *v = impl_from_mem_report(iface)->pmc.QuotaPeakNonPagedPoolUsage;
+    return S_OK;
+}
+
+static HRESULT WINAPI mem_report_get_PeakPageFileSizeInBytes(IProcessMemoryUsageReport *iface, UINT64 *v)
+{
+    if (!v) return E_POINTER;
+    *v = impl_from_mem_report(iface)->pmc.PeakPagefileUsage;
+    return S_OK;
+}
+
+static HRESULT WINAPI mem_report_get_PeakPagedPoolSizeInBytes(IProcessMemoryUsageReport *iface, UINT64 *v)
+{
+    if (!v) return E_POINTER;
+    *v = impl_from_mem_report(iface)->pmc.QuotaPeakPagedPoolUsage;
+    return S_OK;
+}
+
+static HRESULT WINAPI mem_report_get_PeakVirtualMemorySizeInBytes(IProcessMemoryUsageReport *iface, UINT64 *v)
+{
+    if (!v) return E_POINTER;
+    *v = impl_from_mem_report(iface)->pmc.PeakWorkingSetSize;
+    return S_OK;
+}
+
+static HRESULT WINAPI mem_report_get_PeakWorkingSetSizeInBytes(IProcessMemoryUsageReport *iface, UINT64 *v)
+{
+    if (!v) return E_POINTER;
+    *v = impl_from_mem_report(iface)->pmc.PeakWorkingSetSize;
+    return S_OK;
+}
+
+static HRESULT WINAPI mem_report_get_PrivatePageCount(IProcessMemoryUsageReport *iface, UINT64 *v)
+{
+    if (!v) return E_POINTER;
+    *v = impl_from_mem_report(iface)->pmc.PagefileUsage;
+    return S_OK;
+}
+
+static HRESULT WINAPI mem_report_get_VirtualMemorySizeInBytes(IProcessMemoryUsageReport *iface, UINT64 *v)
+{
+    if (!v) return E_POINTER;
+    *v = impl_from_mem_report(iface)->pmc.WorkingSetSize;
+    return S_OK;
+}
+
+static HRESULT WINAPI mem_report_get_WorkingSetSizeInBytes(IProcessMemoryUsageReport *iface, UINT64 *v)
+{
+    if (!v) return E_POINTER;
+    *v = impl_from_mem_report(iface)->pmc.WorkingSetSize;
+    return S_OK;
+}
+
+static const struct IProcessMemoryUsageReportVtbl mem_report_vtbl =
+{
+    mem_report_QueryInterface,
+    mem_report_AddRef,
+    mem_report_Release,
+    mem_report_GetIids,
+    mem_report_GetRuntimeClassName,
+    mem_report_GetTrustLevel,
+    mem_report_get_NonPagedPoolSizeInBytes,
+    mem_report_get_PageFaultCount,
+    mem_report_get_PageFileSizeInBytes,
+    mem_report_get_PagedPoolSizeInBytes,
+    mem_report_get_PeakNonPagedPoolSizeInBytes,
+    mem_report_get_PeakPageFileSizeInBytes,
+    mem_report_get_PeakPagedPoolSizeInBytes,
+    mem_report_get_PeakVirtualMemorySizeInBytes,
+    mem_report_get_PeakWorkingSetSizeInBytes,
+    mem_report_get_PrivatePageCount,
+    mem_report_get_VirtualMemorySizeInBytes,
+    mem_report_get_WorkingSetSizeInBytes,
+};
+
+/* --- ProcessMemoryUsage --- */
+struct process_memory_usage
+{
+    IProcessMemoryUsage IProcessMemoryUsage_iface;
+    LONG ref;
+    DWORD pid;
+};
+
+static inline struct process_memory_usage *impl_from_mem_usage(IProcessMemoryUsage *iface)
+{
+    return CONTAINING_RECORD(iface, struct process_memory_usage, IProcessMemoryUsage_iface);
+}
+
+static HRESULT WINAPI mem_usage_QueryInterface(IProcessMemoryUsage *iface, REFIID iid, void **out)
+{
+    if (!out) return E_POINTER;
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IProcessMemoryUsage))
+    {
+        *out = iface;
+        IProcessMemoryUsage_AddRef(iface);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI mem_usage_AddRef(IProcessMemoryUsage *iface)
+{
+    return InterlockedIncrement(&impl_from_mem_usage(iface)->ref);
+}
+
+static ULONG WINAPI mem_usage_Release(IProcessMemoryUsage *iface)
+{
+    struct process_memory_usage *impl = impl_from_mem_usage(iface);
+    ULONG ref = InterlockedDecrement(&impl->ref);
+    if (!ref) free(impl);
+    return ref;
+}
+
+static HRESULT WINAPI mem_usage_GetIids(IProcessMemoryUsage *iface, ULONG *count, IID **iids)
+{
+    if (!count || !iids) return E_POINTER;
+    *count = 1;
+    if (!(*iids = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*iids)[0] = IID_IProcessMemoryUsage;
+    return S_OK;
+}
+
+static HRESULT WINAPI mem_usage_GetRuntimeClassName(IProcessMemoryUsage *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.System.Diagnostics.ProcessMemoryUsage";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+
+static HRESULT WINAPI mem_usage_GetTrustLevel(IProcessMemoryUsage *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI mem_usage_GetReport(IProcessMemoryUsage *iface, IProcessMemoryUsageReport **value)
+{
+    struct process_memory_usage *impl = impl_from_mem_usage(iface);
+    struct process_memory_usage_report *rep;
+    HANDLE proc;
+
+    if (!value) return E_POINTER;
+    *value = NULL;
+    if (!(rep = calloc(1, sizeof(*rep)))) return E_OUTOFMEMORY;
+    rep->IProcessMemoryUsageReport_iface.lpVtbl = &mem_report_vtbl;
+    rep->ref = 1;
+    rep->pmc.cb = sizeof(rep->pmc);
+
+    if (impl->pid == GetCurrentProcessId())
+        GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&rep->pmc, sizeof(rep->pmc));
+    else if ((proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, impl->pid)))
+    {
+        GetProcessMemoryInfo(proc, (PROCESS_MEMORY_COUNTERS *)&rep->pmc, sizeof(rep->pmc));
+        CloseHandle(proc);
+    }
+    *value = &rep->IProcessMemoryUsageReport_iface;
+    return S_OK;
+}
+
+static const struct IProcessMemoryUsageVtbl mem_usage_vtbl =
+{
+    mem_usage_QueryInterface,
+    mem_usage_AddRef,
+    mem_usage_Release,
+    mem_usage_GetIids,
+    mem_usage_GetRuntimeClassName,
+    mem_usage_GetTrustLevel,
+    mem_usage_GetReport,
+};
+
+/* --- ProcessDiagnosticInfo instance --- */
+struct process_diagnostic_info
+{
+    IProcessDiagnosticInfo IProcessDiagnosticInfo_iface;
+    IProcessDiagnosticInfo2 IProcessDiagnosticInfo2_iface;
+    LONG ref;
+    DWORD pid;
+    HSTRING exe_name;
+    INT64 start_time;
+};
+
+static inline struct process_diagnostic_info *impl_from_pdi(IProcessDiagnosticInfo *iface)
+{
+    return CONTAINING_RECORD(iface, struct process_diagnostic_info, IProcessDiagnosticInfo_iface);
+}
+
+static HRESULT WINAPI pdi_QueryInterface(IProcessDiagnosticInfo *iface, REFIID iid, void **out)
+{
+    struct process_diagnostic_info *impl = impl_from_pdi(iface);
+    if (!out) return E_POINTER;
+
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IProcessDiagnosticInfo))
+    {
+        *out = &impl->IProcessDiagnosticInfo_iface;
+        IProcessDiagnosticInfo_AddRef(iface);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IProcessDiagnosticInfo2))
+    {
+        *out = &impl->IProcessDiagnosticInfo2_iface;
+        IProcessDiagnosticInfo_AddRef(iface);
+        return S_OK;
+    }
+    FIXME("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(iid));
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI pdi_AddRef(IProcessDiagnosticInfo *iface)
+{
+    return InterlockedIncrement(&impl_from_pdi(iface)->ref);
+}
+
+static ULONG WINAPI pdi_Release(IProcessDiagnosticInfo *iface)
+{
+    struct process_diagnostic_info *impl = impl_from_pdi(iface);
+    ULONG ref = InterlockedDecrement(&impl->ref);
+    if (!ref)
+    {
+        WindowsDeleteString(impl->exe_name);
+        free(impl);
+    }
+    return ref;
+}
+
+static HRESULT WINAPI pdi_GetIids(IProcessDiagnosticInfo *iface, ULONG *count, IID **iids)
+{
+    if (!count || !iids) return E_POINTER;
+    *count = 2;
+    if (!(*iids = CoTaskMemAlloc(2 * sizeof(IID)))) return E_OUTOFMEMORY;
+    (*iids)[0] = IID_IProcessDiagnosticInfo;
+    (*iids)[1] = IID_IProcessDiagnosticInfo2;
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_GetRuntimeClassName(IProcessDiagnosticInfo *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.System.Diagnostics.ProcessDiagnosticInfo";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+
+static HRESULT WINAPI pdi_GetTrustLevel(IProcessDiagnosticInfo *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_get_ProcessId(IProcessDiagnosticInfo *iface, UINT32 *value)
+{
+    if (!value) return E_POINTER;
+    *value = impl_from_pdi(iface)->pid;
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_get_ExecutableFileName(IProcessDiagnosticInfo *iface, HSTRING *value)
+{
+    if (!value) return E_POINTER;
+    return WindowsDuplicateString(impl_from_pdi(iface)->exe_name, value);
+}
+
+static HRESULT WINAPI pdi_get_Parent(IProcessDiagnosticInfo *iface, IProcessDiagnosticInfo **value)
+{
+    if (!value) return E_POINTER;
+    *value = NULL;
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_get_ProcessStartTime(IProcessDiagnosticInfo *iface, DateTime *value)
+{
+    if (!value) return E_POINTER;
+    value->UniversalTime = impl_from_pdi(iface)->start_time;
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_get_DiskUsage(IProcessDiagnosticInfo *iface, IProcessDiskUsage **value)
+{
+    struct process_disk_usage *u;
+    if (!value) return E_POINTER;
+    *value = NULL;
+    if (!(u = calloc(1, sizeof(*u)))) return E_OUTOFMEMORY;
+    u->IProcessDiskUsage_iface.lpVtbl = &disk_usage_vtbl;
+    u->ref = 1;
+    u->pid = impl_from_pdi(iface)->pid;
+    *value = &u->IProcessDiskUsage_iface;
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_get_MemoryUsage(IProcessDiagnosticInfo *iface, IProcessMemoryUsage **value)
+{
+    struct process_memory_usage *u;
+    if (!value) return E_POINTER;
+    *value = NULL;
+    if (!(u = calloc(1, sizeof(*u)))) return E_OUTOFMEMORY;
+    u->IProcessMemoryUsage_iface.lpVtbl = &mem_usage_vtbl;
+    u->ref = 1;
+    u->pid = impl_from_pdi(iface)->pid;
+    *value = &u->IProcessMemoryUsage_iface;
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_get_CpuUsage(IProcessDiagnosticInfo *iface, IProcessCpuUsage **value)
+{
+    struct process_cpu_usage *u;
+    if (!value) return E_POINTER;
+    *value = NULL;
+    if (!(u = calloc(1, sizeof(*u)))) return E_OUTOFMEMORY;
+    u->IProcessCpuUsage_iface.lpVtbl = &cpu_usage_vtbl;
+    u->ref = 1;
+    u->pid = impl_from_pdi(iface)->pid;
+    *value = &u->IProcessCpuUsage_iface;
+    return S_OK;
+}
+
+static const struct IProcessDiagnosticInfoVtbl pdi_vtbl =
+{
+    pdi_QueryInterface,
+    pdi_AddRef,
+    pdi_Release,
+    pdi_GetIids,
+    pdi_GetRuntimeClassName,
+    pdi_GetTrustLevel,
+    pdi_get_ProcessId,
+    pdi_get_ExecutableFileName,
+    pdi_get_Parent,
+    pdi_get_ProcessStartTime,
+    pdi_get_DiskUsage,
+    pdi_get_MemoryUsage,
+    pdi_get_CpuUsage,
+};
+
+DEFINE_IINSPECTABLE(pdi2, IProcessDiagnosticInfo2, struct process_diagnostic_info, IProcessDiagnosticInfo_iface)
+
+static HRESULT WINAPI pdi2_GetAppDiagnosticInfos(IProcessDiagnosticInfo2 *iface, IInspectable **result)
+{
+    FIXME("iface %p, result %p stub!\n", iface, result);
+    if (!result) return E_POINTER;
+    *result = NULL;
+    return E_NOTIMPL;
+}
+
+static HRESULT WINAPI pdi2_get_IsPackaged(IProcessDiagnosticInfo2 *iface, boolean *value)
+{
+    struct process_diagnostic_info *impl = impl_from_IProcessDiagnosticInfo2(iface);
+    UINT32 len = 0;
+
+    if (!value) return E_POINTER;
+    *value = FALSE;
+    if (impl->pid == GetCurrentProcessId())
+    {
+        LONG rc = GetCurrentPackageFullName(&len, NULL);
+        *value = (rc == ERROR_INSUFFICIENT_BUFFER || rc == ERROR_SUCCESS);
+    }
+    return S_OK;
+}
+
+static const struct IProcessDiagnosticInfo2Vtbl pdi2_vtbl =
+{
+    pdi2_QueryInterface,
+    pdi2_AddRef,
+    pdi2_Release,
+    pdi2_GetIids,
+    pdi2_GetRuntimeClassName,
+    pdi2_GetTrustLevel,
+    pdi2_GetAppDiagnosticInfos,
+    pdi2_get_IsPackaged,
+};
+
+static HRESULT pdi_create_for_pid(DWORD pid, IProcessDiagnosticInfo **out)
+{
+    struct process_diagnostic_info *impl;
+    WCHAR path[MAX_PATH] = {0};
+    const WCHAR *base = L"";
+    FILETIME ct = {0}, et = {0}, kt = {0}, ut = {0};
+
+    if (!(impl = calloc(1, sizeof(*impl)))) return E_OUTOFMEMORY;
+    impl->IProcessDiagnosticInfo_iface.lpVtbl = &pdi_vtbl;
+    impl->IProcessDiagnosticInfo2_iface.lpVtbl = &pdi2_vtbl;
+    impl->ref = 1;
+    impl->pid = pid;
+
+    if (pid == GetCurrentProcessId())
+    {
+        if (GetModuleFileNameW(NULL, path, ARRAY_SIZE(path)))
+        {
+            const WCHAR *slash = wcsrchr(path, '\\');
+            base = slash ? slash + 1 : path;
+        }
+        GetProcessTimes(GetCurrentProcess(), &ct, &et, &kt, &ut);
+    }
+    else
+    {
+        DWORD plen = ARRAY_SIZE(path);
+        HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+        if (!proc)
+        {
+            free(impl);
+            *out = NULL;
+            return S_OK;
+        }
+        if (QueryFullProcessImageNameW(proc, 0, path, &plen))
+        {
+            const WCHAR *slash = wcsrchr(path, '\\');
+            base = slash ? slash + 1 : path;
+        }
+        GetProcessTimes(proc, &ct, &et, &kt, &ut);
+        CloseHandle(proc);
+    }
+
+    WindowsCreateString(base, wcslen(base), &impl->exe_name);
+    impl->start_time = filetime_to_int64(ct);
+    *out = &impl->IProcessDiagnosticInfo_iface;
+    return S_OK;
+}
+
+/* --- IVectorView<ProcessDiagnosticInfo*> / IIterator<ProcessDiagnosticInfo*> --- */
+struct pdi_iterator
+{
+    IIterator_IProcessDiagnosticInfo IIterator_iface;
+    LONG ref;
+    IProcessDiagnosticInfo *item;
+    UINT32 pos;
+};
+
+static inline struct pdi_iterator *impl_from_pdi_iter(IIterator_IProcessDiagnosticInfo *iface)
+{
+    return CONTAINING_RECORD(iface, struct pdi_iterator, IIterator_iface);
+}
+
+static HRESULT WINAPI pdi_iter_QueryInterface(IIterator_IProcessDiagnosticInfo *iface, REFIID iid, void **out)
+{
+    if (!out) return E_POINTER;
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IIterator_IProcessDiagnosticInfo))
+    {
+        *out = iface;
+        IIterator_IProcessDiagnosticInfo_AddRef(iface);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI pdi_iter_AddRef(IIterator_IProcessDiagnosticInfo *iface)
+{
+    return InterlockedIncrement(&impl_from_pdi_iter(iface)->ref);
+}
+
+static ULONG WINAPI pdi_iter_Release(IIterator_IProcessDiagnosticInfo *iface)
+{
+    struct pdi_iterator *impl = impl_from_pdi_iter(iface);
+    ULONG ref = InterlockedDecrement(&impl->ref);
+    if (!ref)
+    {
+        if (impl->item) IProcessDiagnosticInfo_Release(impl->item);
+        free(impl);
+    }
+    return ref;
+}
+
+static HRESULT WINAPI pdi_iter_GetIids(IIterator_IProcessDiagnosticInfo *iface, ULONG *count, IID **iids)
+{
+    if (!count || !iids) return E_POINTER;
+    *count = 1;
+    if (!(*iids = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*iids)[0] = IID_IIterator_IProcessDiagnosticInfo;
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_iter_GetRuntimeClassName(IIterator_IProcessDiagnosticInfo *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.Foundation.Collections.IIterator`1<Windows.System.Diagnostics.ProcessDiagnosticInfo>";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+
+static HRESULT WINAPI pdi_iter_GetTrustLevel(IIterator_IProcessDiagnosticInfo *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_iter_get_Current(IIterator_IProcessDiagnosticInfo *iface, IProcessDiagnosticInfo **value)
+{
+    struct pdi_iterator *impl = impl_from_pdi_iter(iface);
+    if (!value) return E_POINTER;
+    *value = NULL;
+    if (!impl->item || impl->pos > 0) return E_BOUNDS;
+    *value = impl->item;
+    IProcessDiagnosticInfo_AddRef(*value);
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_iter_get_HasCurrent(IIterator_IProcessDiagnosticInfo *iface, boolean *value)
+{
+    struct pdi_iterator *impl = impl_from_pdi_iter(iface);
+    if (!value) return E_POINTER;
+    *value = (impl->item && impl->pos == 0) ? TRUE : FALSE;
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_iter_MoveNext(IIterator_IProcessDiagnosticInfo *iface, boolean *value)
+{
+    struct pdi_iterator *impl = impl_from_pdi_iter(iface);
+    if (!value) return E_POINTER;
+    if (impl->item && impl->pos == 0) impl->pos = 1;
+    *value = FALSE;
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_iter_GetMany(IIterator_IProcessDiagnosticInfo *iface, UINT32 size,
+                                       IProcessDiagnosticInfo **items, UINT32 *count)
+{
+    struct pdi_iterator *impl = impl_from_pdi_iter(iface);
+    if (!count) return E_POINTER;
+    *count = 0;
+    if (size && !items) return E_POINTER;
+    if (size && impl->item && impl->pos == 0)
+    {
+        items[0] = impl->item;
+        IProcessDiagnosticInfo_AddRef(items[0]);
+        impl->pos = 1;
+        *count = 1;
+    }
+    return S_OK;
+}
+
+static const struct IIterator_IProcessDiagnosticInfoVtbl pdi_iter_vtbl =
+{
+    pdi_iter_QueryInterface,
+    pdi_iter_AddRef,
+    pdi_iter_Release,
+    pdi_iter_GetIids,
+    pdi_iter_GetRuntimeClassName,
+    pdi_iter_GetTrustLevel,
+    pdi_iter_get_Current,
+    pdi_iter_get_HasCurrent,
+    pdi_iter_MoveNext,
+    pdi_iter_GetMany,
+};
+
+struct pdi_vector_view
+{
+    IVectorView_IProcessDiagnosticInfo IVectorView_iface;
+    IIterable_IProcessDiagnosticInfo IIterable_iface;
+    LONG ref;
+    IProcessDiagnosticInfo *item;
+};
+
+static inline struct pdi_vector_view *impl_from_pdi_vv(IVectorView_IProcessDiagnosticInfo *iface)
+{
+    return CONTAINING_RECORD(iface, struct pdi_vector_view, IVectorView_iface);
+}
+
+static HRESULT WINAPI pdi_vv_QueryInterface(IVectorView_IProcessDiagnosticInfo *iface, REFIID iid, void **out)
+{
+    struct pdi_vector_view *impl = impl_from_pdi_vv(iface);
+    if (!out) return E_POINTER;
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IVectorView_IProcessDiagnosticInfo))
+    {
+        *out = &impl->IVectorView_iface;
+        IVectorView_IProcessDiagnosticInfo_AddRef(iface);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IIterable_IProcessDiagnosticInfo))
+    {
+        *out = &impl->IIterable_iface;
+        IVectorView_IProcessDiagnosticInfo_AddRef(iface);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI pdi_vv_AddRef(IVectorView_IProcessDiagnosticInfo *iface)
+{
+    return InterlockedIncrement(&impl_from_pdi_vv(iface)->ref);
+}
+
+static ULONG WINAPI pdi_vv_Release(IVectorView_IProcessDiagnosticInfo *iface)
+{
+    struct pdi_vector_view *impl = impl_from_pdi_vv(iface);
+    ULONG ref = InterlockedDecrement(&impl->ref);
+    if (!ref)
+    {
+        if (impl->item) IProcessDiagnosticInfo_Release(impl->item);
+        free(impl);
+    }
+    return ref;
+}
+
+static HRESULT WINAPI pdi_vv_GetIids(IVectorView_IProcessDiagnosticInfo *iface, ULONG *count, IID **iids)
+{
+    if (!count || !iids) return E_POINTER;
+    *count = 2;
+    if (!(*iids = CoTaskMemAlloc(2 * sizeof(IID)))) return E_OUTOFMEMORY;
+    (*iids)[0] = IID_IVectorView_IProcessDiagnosticInfo;
+    (*iids)[1] = IID_IIterable_IProcessDiagnosticInfo;
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_vv_GetRuntimeClassName(IVectorView_IProcessDiagnosticInfo *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.Foundation.Collections.IVectorView`1<Windows.System.Diagnostics.ProcessDiagnosticInfo>";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+
+static HRESULT WINAPI pdi_vv_GetTrustLevel(IVectorView_IProcessDiagnosticInfo *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_vv_GetAt(IVectorView_IProcessDiagnosticInfo *iface, UINT32 index, IProcessDiagnosticInfo **value)
+{
+    struct pdi_vector_view *impl = impl_from_pdi_vv(iface);
+    if (!value) return E_POINTER;
+    *value = NULL;
+    if (!impl->item || index != 0) return E_BOUNDS;
+    *value = impl->item;
+    IProcessDiagnosticInfo_AddRef(*value);
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_vv_get_Size(IVectorView_IProcessDiagnosticInfo *iface, UINT32 *value)
+{
+    struct pdi_vector_view *impl = impl_from_pdi_vv(iface);
+    if (!value) return E_POINTER;
+    *value = impl->item ? 1 : 0;
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_vv_IndexOf(IVectorView_IProcessDiagnosticInfo *iface, IProcessDiagnosticInfo *element,
+                                     UINT32 *index, boolean *found)
+{
+    struct pdi_vector_view *impl = impl_from_pdi_vv(iface);
+    if (index) *index = 0;
+    if (!found) return E_POINTER;
+    *found = (impl->item && element == impl->item) ? TRUE : FALSE;
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_vv_GetMany(IVectorView_IProcessDiagnosticInfo *iface, UINT32 start_index, UINT32 size,
+                                     IProcessDiagnosticInfo **items, UINT32 *count)
+{
+    struct pdi_vector_view *impl = impl_from_pdi_vv(iface);
+    if (!count) return E_POINTER;
+    *count = 0;
+    if (size && !items) return E_POINTER;
+    if (start_index == 0 && size > 0 && impl->item)
+    {
+        items[0] = impl->item;
+        IProcessDiagnosticInfo_AddRef(items[0]);
+        *count = 1;
+    }
+    return S_OK;
+}
+
+static const struct IVectorView_IProcessDiagnosticInfoVtbl pdi_vv_vtbl =
+{
+    pdi_vv_QueryInterface,
+    pdi_vv_AddRef,
+    pdi_vv_Release,
+    pdi_vv_GetIids,
+    pdi_vv_GetRuntimeClassName,
+    pdi_vv_GetTrustLevel,
+    pdi_vv_GetAt,
+    pdi_vv_get_Size,
+    pdi_vv_IndexOf,
+    pdi_vv_GetMany,
+};
+
+DEFINE_IINSPECTABLE_(pdi_vv_iterable, IIterable_IProcessDiagnosticInfo, struct pdi_vector_view,
+                     impl_from_pdi_vv_iter, IIterable_iface, &impl->IVectorView_iface)
+
+static HRESULT WINAPI pdi_vv_iterable_First(IIterable_IProcessDiagnosticInfo *iface,
+                                            IIterator_IProcessDiagnosticInfo **first)
+{
+    struct pdi_vector_view *impl = impl_from_pdi_vv_iter(iface);
+    struct pdi_iterator *iter;
+
+    if (!first) return E_POINTER;
+    *first = NULL;
+    if (!(iter = calloc(1, sizeof(*iter)))) return E_OUTOFMEMORY;
+    iter->IIterator_iface.lpVtbl = &pdi_iter_vtbl;
+    iter->ref = 1;
+    iter->item = impl->item;
+    if (iter->item) IProcessDiagnosticInfo_AddRef(iter->item);
+    *first = &iter->IIterator_iface;
+    return S_OK;
+}
+
+static const struct IIterable_IProcessDiagnosticInfoVtbl pdi_vv_iter_vtbl =
+{
+    pdi_vv_iterable_QueryInterface,
+    pdi_vv_iterable_AddRef,
+    pdi_vv_iterable_Release,
+    pdi_vv_iterable_GetIids,
+    pdi_vv_iterable_GetRuntimeClassName,
+    pdi_vv_iterable_GetTrustLevel,
+    pdi_vv_iterable_First,
+};
+
+/* --- ProcessDiagnosticInfo Statics --- */
+struct process_diagnostic_info_statics
+{
+    IActivationFactory IActivationFactory_iface;
+    IProcessDiagnosticInfoStatics IProcessDiagnosticInfoStatics_iface;
+    IProcessDiagnosticInfoStatics2 IProcessDiagnosticInfoStatics2_iface;
+    LONG ref;
+};
+
+static inline struct process_diagnostic_info_statics *impl_from_pdi_factory(IActivationFactory *iface)
+{
+    return CONTAINING_RECORD(iface, struct process_diagnostic_info_statics, IActivationFactory_iface);
+}
+
+static HRESULT WINAPI pdi_factory_QueryInterface(IActivationFactory *iface, REFIID iid, void **out)
+{
+    struct process_diagnostic_info_statics *impl = impl_from_pdi_factory(iface);
+
+    TRACE("iface %p, iid %s, out %p.\n", iface, debugstr_guid(iid), out);
+    if (!out) return E_POINTER;
+
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IActivationFactory))
+    {
+        *out = &impl->IActivationFactory_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IProcessDiagnosticInfoStatics))
+    {
+        *out = &impl->IProcessDiagnosticInfoStatics_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IProcessDiagnosticInfoStatics2))
+    {
+        *out = &impl->IProcessDiagnosticInfoStatics2_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    FIXME("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(iid));
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI pdi_factory_AddRef(IActivationFactory *iface)
+{
+    return InterlockedIncrement(&impl_from_pdi_factory(iface)->ref);
+}
+
+static ULONG WINAPI pdi_factory_Release(IActivationFactory *iface)
+{
+    return InterlockedDecrement(&impl_from_pdi_factory(iface)->ref);
+}
+
+static HRESULT WINAPI pdi_factory_GetIids(IActivationFactory *iface, ULONG *count, IID **iids)
+{
+    if (!count || !iids) return E_POINTER;
+    *count = 2;
+    if (!(*iids = CoTaskMemAlloc(2 * sizeof(IID)))) return E_OUTOFMEMORY;
+    (*iids)[0] = IID_IProcessDiagnosticInfoStatics;
+    (*iids)[1] = IID_IProcessDiagnosticInfoStatics2;
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_factory_GetRuntimeClassName(IActivationFactory *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.System.Diagnostics.ProcessDiagnosticInfo";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+
+static HRESULT WINAPI pdi_factory_GetTrustLevel(IActivationFactory *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_factory_ActivateInstance(IActivationFactory *iface, IInspectable **instance)
+{
+    if (instance) *instance = NULL;
+    return E_NOTIMPL;
+}
+
+static const struct IActivationFactoryVtbl pdi_factory_vtbl =
+{
+    pdi_factory_QueryInterface,
+    pdi_factory_AddRef,
+    pdi_factory_Release,
+    pdi_factory_GetIids,
+    pdi_factory_GetRuntimeClassName,
+    pdi_factory_GetTrustLevel,
+    pdi_factory_ActivateInstance,
+};
+
+DEFINE_IINSPECTABLE(pdi_statics, IProcessDiagnosticInfoStatics, struct process_diagnostic_info_statics, IActivationFactory_iface)
+
+static HRESULT WINAPI pdi_statics_GetForProcesses(IProcessDiagnosticInfoStatics *iface,
+                                                  IVectorView_IProcessDiagnosticInfo **processes)
+{
+    struct pdi_vector_view *vv;
+    HRESULT hr;
+
+    TRACE("iface %p, processes %p.\n", iface, processes);
+    if (!processes) return E_POINTER;
+    *processes = NULL;
+
+    if (!(vv = calloc(1, sizeof(*vv)))) return E_OUTOFMEMORY;
+    vv->IVectorView_iface.lpVtbl = &pdi_vv_vtbl;
+    vv->IIterable_iface.lpVtbl = &pdi_vv_iter_vtbl;
+    vv->ref = 1;
+    if (FAILED(hr = pdi_create_for_pid(GetCurrentProcessId(), &vv->item)))
+    {
+        free(vv);
+        return hr;
+    }
+    *processes = &vv->IVectorView_iface;
+    return S_OK;
+}
+
+static HRESULT WINAPI pdi_statics_GetForCurrentProcess(IProcessDiagnosticInfoStatics *iface,
+                                                       IProcessDiagnosticInfo **process)
+{
+    TRACE("iface %p, process %p.\n", iface, process);
+    if (!process) return E_POINTER;
+    *process = NULL;
+    return pdi_create_for_pid(GetCurrentProcessId(), process);
+}
+
+static const struct IProcessDiagnosticInfoStaticsVtbl pdi_statics_vtbl =
+{
+    pdi_statics_QueryInterface,
+    pdi_statics_AddRef,
+    pdi_statics_Release,
+    pdi_statics_GetIids,
+    pdi_statics_GetRuntimeClassName,
+    pdi_statics_GetTrustLevel,
+    pdi_statics_GetForProcesses,
+    pdi_statics_GetForCurrentProcess,
+};
+
+DEFINE_IINSPECTABLE(pdi_statics2, IProcessDiagnosticInfoStatics2, struct process_diagnostic_info_statics, IActivationFactory_iface)
+
+static HRESULT WINAPI pdi_statics2_TryGetForProcessId(IProcessDiagnosticInfoStatics2 *iface,
+                                                      UINT32 process_id, IProcessDiagnosticInfo **result)
+{
+    TRACE("iface %p, process_id %u, result %p.\n", iface, process_id, result);
+    if (!result) return E_POINTER;
+    *result = NULL;
+    return pdi_create_for_pid(process_id, result);
+}
+
+static const struct IProcessDiagnosticInfoStatics2Vtbl pdi_statics2_vtbl =
+{
+    pdi_statics2_QueryInterface,
+    pdi_statics2_AddRef,
+    pdi_statics2_Release,
+    pdi_statics2_GetIids,
+    pdi_statics2_GetRuntimeClassName,
+    pdi_statics2_GetTrustLevel,
+    pdi_statics2_TryGetForProcessId,
+};
+
+static struct process_diagnostic_info_statics process_diagnostic_info_statics =
+{
+    {&pdi_factory_vtbl},
+    {&pdi_statics_vtbl},
+    {&pdi_statics2_vtbl},
+    1,
+};
+
+/* =====================================================================
+ * Windows.UI.ViewManagement.ApplicationViewScaling
+ * ===================================================================== */
+struct app_view_scaling_statics
+{
+    IActivationFactory IActivationFactory_iface;
+    IApplicationViewScalingStatics IApplicationViewScalingStatics_iface;
+    LONG ref;
+    boolean disable_scaling;
+};
+
+static inline struct app_view_scaling_statics *impl_from_avs_factory(IActivationFactory *iface)
+{
+    return CONTAINING_RECORD(iface, struct app_view_scaling_statics, IActivationFactory_iface);
+}
+
+static HRESULT WINAPI avs_factory_QueryInterface(IActivationFactory *iface, REFIID iid, void **out)
+{
+    struct app_view_scaling_statics *impl = impl_from_avs_factory(iface);
+
+    TRACE("iface %p, iid %s, out %p.\n", iface, debugstr_guid(iid), out);
+    if (!out) return E_POINTER;
+
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IActivationFactory))
+    {
+        *out = &impl->IActivationFactory_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IApplicationViewScalingStatics))
+    {
+        *out = &impl->IApplicationViewScalingStatics_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    FIXME("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(iid));
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI avs_factory_AddRef(IActivationFactory *iface)
+{
+    return InterlockedIncrement(&impl_from_avs_factory(iface)->ref);
+}
+
+static ULONG WINAPI avs_factory_Release(IActivationFactory *iface)
+{
+    return InterlockedDecrement(&impl_from_avs_factory(iface)->ref);
+}
+
+static HRESULT WINAPI avs_factory_GetIids(IActivationFactory *iface, ULONG *count, IID **iids)
+{
+    if (!count || !iids) return E_POINTER;
+    *count = 1;
+    if (!(*iids = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*iids)[0] = IID_IApplicationViewScalingStatics;
+    return S_OK;
+}
+
+static HRESULT WINAPI avs_factory_GetRuntimeClassName(IActivationFactory *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.UI.ViewManagement.ApplicationViewScaling";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+
+static HRESULT WINAPI avs_factory_GetTrustLevel(IActivationFactory *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI avs_factory_ActivateInstance(IActivationFactory *iface, IInspectable **instance)
+{
+    if (instance) *instance = NULL;
+    return E_NOTIMPL;
+}
+
+static const struct IActivationFactoryVtbl avs_factory_vtbl =
+{
+    avs_factory_QueryInterface,
+    avs_factory_AddRef,
+    avs_factory_Release,
+    avs_factory_GetIids,
+    avs_factory_GetRuntimeClassName,
+    avs_factory_GetTrustLevel,
+    avs_factory_ActivateInstance,
+};
+
+DEFINE_IINSPECTABLE(avs_statics, IApplicationViewScalingStatics, struct app_view_scaling_statics, IActivationFactory_iface)
+
+static HRESULT WINAPI avs_statics_get_DisableLayoutScaling(IApplicationViewScalingStatics *iface, boolean *value)
+{
+    struct app_view_scaling_statics *impl = impl_from_IApplicationViewScalingStatics(iface);
+    if (!value) return E_POINTER;
+    *value = impl->disable_scaling;
+    return S_OK;
+}
+
+static HRESULT WINAPI avs_statics_TrySetDisableLayoutScaling(IApplicationViewScalingStatics *iface,
+                                                             boolean disable_layout_scaling, boolean *succeeded)
+{
+    struct app_view_scaling_statics *impl = impl_from_IApplicationViewScalingStatics(iface);
+    if (!succeeded) return E_POINTER;
+    impl->disable_scaling = disable_layout_scaling ? TRUE : FALSE;
+    *succeeded = TRUE;
+    return S_OK;
+}
+
+static const struct IApplicationViewScalingStaticsVtbl avs_statics_vtbl =
+{
+    avs_statics_QueryInterface,
+    avs_statics_AddRef,
+    avs_statics_Release,
+    avs_statics_GetIids,
+    avs_statics_GetRuntimeClassName,
+    avs_statics_GetTrustLevel,
+    avs_statics_get_DisableLayoutScaling,
+    avs_statics_TrySetDisableLayoutScaling,
+};
+
+static struct app_view_scaling_statics app_view_scaling_statics =
+{
+    {&avs_factory_vtbl},
+    {&avs_statics_vtbl},
+    1,
+    FALSE,
+};
+
+/* =====================================================================
+ * Windows.System.Power.PowerManager
+ * ===================================================================== */
+struct power_event_entry
+{
+    struct power_event_entry *next;
+    EventRegistrationToken token;
+    IUnknown *handler;
+};
+
+struct power_manager_statics
+{
+    IActivationFactory IActivationFactory_iface;
+    IPowerManagerStatics IPowerManagerStatics_iface;
+    IPowerManagerStatics2 IPowerManagerStatics2_iface;
+    IAgileObject IAgileObject_iface;
+    LONG ref;
+    SRWLOCK lock;
+    INT64 next_token;
+    struct power_event_entry *handlers;
+};
+
+static inline struct power_manager_statics *impl_from_pm_factory(IActivationFactory *iface)
+{
+    return CONTAINING_RECORD(iface, struct power_manager_statics, IActivationFactory_iface);
+}
+
+static HRESULT WINAPI pm_factory_QueryInterface(IActivationFactory *iface, REFIID iid, void **out)
+{
+    struct power_manager_statics *impl = impl_from_pm_factory(iface);
+
+    TRACE("iface %p, iid %s, out %p.\n", iface, debugstr_guid(iid), out);
+
+    if (IsEqualGUID(iid, &IID_IUnknown) ||
+        IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IActivationFactory))
+    {
+        *out = &impl->IActivationFactory_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IPowerManagerStatics))
+    {
+        *out = &impl->IPowerManagerStatics_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IPowerManagerStatics2))
+    {
+        *out = &impl->IPowerManagerStatics2_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IAgileObject))
+    {
+        *out = &impl->IAgileObject_iface;
+        IUnknown_AddRef((IUnknown *)*out);
+        return S_OK;
+    }
+    FIXME("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(iid));
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI pm_factory_AddRef(IActivationFactory *iface)
+{
+    struct power_manager_statics *impl = impl_from_pm_factory(iface);
+    return InterlockedIncrement(&impl->ref);
+}
+
+static ULONG WINAPI pm_factory_Release(IActivationFactory *iface)
+{
+    struct power_manager_statics *impl = impl_from_pm_factory(iface);
+    return InterlockedDecrement(&impl->ref);
+}
+
+static HRESULT WINAPI pm_factory_GetIids(IActivationFactory *iface, ULONG *count, IID **iids)
+{
+    if (!count || !iids) return E_POINTER;
+    *count = 2;
+    if (!(*iids = CoTaskMemAlloc(2 * sizeof(IID)))) return E_OUTOFMEMORY;
+    (*iids)[0] = IID_IPowerManagerStatics;
+    (*iids)[1] = IID_IPowerManagerStatics2;
+    return S_OK;
+}
+
+static HRESULT WINAPI pm_factory_GetRuntimeClassName(IActivationFactory *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.System.Power.PowerManager";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+
+static HRESULT WINAPI pm_factory_GetTrustLevel(IActivationFactory *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI pm_factory_ActivateInstance(IActivationFactory *iface, IInspectable **instance)
+{
+    if (instance) *instance = NULL;
+    return E_NOTIMPL;
+}
+
+static const struct IActivationFactoryVtbl pm_factory_vtbl =
+{
+    pm_factory_QueryInterface,
+    pm_factory_AddRef,
+    pm_factory_Release,
+    pm_factory_GetIids,
+    pm_factory_GetRuntimeClassName,
+    pm_factory_GetTrustLevel,
+    pm_factory_ActivateInstance,
+};
+
+static HRESULT WINAPI pm_agile_QueryInterface(IAgileObject *iface, REFIID iid, void **out)
+{
+    struct power_manager_statics *impl = CONTAINING_RECORD(iface, struct power_manager_statics, IAgileObject_iface);
+    return pm_factory_QueryInterface(&impl->IActivationFactory_iface, iid, out);
+}
+
+static ULONG WINAPI pm_agile_AddRef(IAgileObject *iface)
+{
+    struct power_manager_statics *impl = CONTAINING_RECORD(iface, struct power_manager_statics, IAgileObject_iface);
+    return pm_factory_AddRef(&impl->IActivationFactory_iface);
+}
+
+static ULONG WINAPI pm_agile_Release(IAgileObject *iface)
+{
+    struct power_manager_statics *impl = CONTAINING_RECORD(iface, struct power_manager_statics, IAgileObject_iface);
+    return pm_factory_Release(&impl->IActivationFactory_iface);
+}
+
+static const struct IAgileObjectVtbl pm_agile_vtbl =
+{
+    pm_agile_QueryInterface,
+    pm_agile_AddRef,
+    pm_agile_Release,
+};
+
+static HRESULT pm_add_handler(struct power_manager_statics *impl, IUnknown *handler, EventRegistrationToken *token)
+{
+    struct power_event_entry *entry;
+
+    if (!token) return E_POINTER;
+    token->value = 0;
+    if (!handler) return E_INVALIDARG;
+    if (!(entry = calloc(1, sizeof(*entry)))) return E_OUTOFMEMORY;
+
+    IUnknown_AddRef(handler);
+    entry->handler = handler;
+
+    AcquireSRWLockExclusive(&impl->lock);
+    entry->token.value = ++impl->next_token;
+    entry->next = impl->handlers;
+    impl->handlers = entry;
+    ReleaseSRWLockExclusive(&impl->lock);
+
+    *token = entry->token;
+    return S_OK;
+}
+
+static HRESULT pm_remove_handler(struct power_manager_statics *impl, EventRegistrationToken token)
+{
+    struct power_event_entry **pp, *entry;
+    IUnknown *handler = NULL;
+
+    AcquireSRWLockExclusive(&impl->lock);
+    for (pp = &impl->handlers; *pp; pp = &(*pp)->next)
+    {
+        if ((*pp)->token.value == token.value)
+        {
+            entry = *pp;
+            *pp = entry->next;
+            handler = entry->handler;
+            free(entry);
+            break;
+        }
+    }
+    ReleaseSRWLockExclusive(&impl->lock);
+
+    if (handler) IUnknown_Release(handler);
+    return S_OK;
+}
+
+DEFINE_IINSPECTABLE(pm_statics, IPowerManagerStatics, struct power_manager_statics, IActivationFactory_iface)
+
+static HRESULT WINAPI pm_statics_get_EnergySaverStatus(IPowerManagerStatics *iface, INT32 *value)
+{
+    SYSTEM_POWER_STATUS sps;
+    if (!value) return E_POINTER;
+    if (GetSystemPowerStatus(&sps) && sps.SystemStatusFlag)
+        *value = 2; /* EnergySaverStatus_On */
+    else
+        *value = 1; /* EnergySaverStatus_Off */
+    return S_OK;
+}
+
+static HRESULT WINAPI pm_statics_add_EnergySaverStatusChanged(IPowerManagerStatics *iface, IUnknown *handler,
+                                                              EventRegistrationToken *token)
+{
+    return pm_add_handler(impl_from_IPowerManagerStatics(iface), handler, token);
+}
+
+static HRESULT WINAPI pm_statics_remove_EnergySaverStatusChanged(IPowerManagerStatics *iface,
+                                                                 EventRegistrationToken token)
+{
+    return pm_remove_handler(impl_from_IPowerManagerStatics(iface), token);
+}
+
+static HRESULT WINAPI pm_statics_get_BatteryStatus(IPowerManagerStatics *iface, INT32 *value)
+{
+    SYSTEM_POWER_STATUS sps;
+    if (!value) return E_POINTER;
+    if (!GetSystemPowerStatus(&sps) || (sps.BatteryFlag & 128) || sps.BatteryFlag == 255)
+        *value = 0; /* BatteryStatus_NotPresent */
+    else if (sps.BatteryFlag & 8)
+        *value = 3; /* BatteryStatus_Charging */
+    else if (sps.ACLineStatus == 1)
+        *value = 2; /* BatteryStatus_Idle */
+    else
+        *value = 1; /* BatteryStatus_Discharging */
+    return S_OK;
+}
+
+static HRESULT WINAPI pm_statics_add_BatteryStatusChanged(IPowerManagerStatics *iface, IUnknown *handler,
+                                                          EventRegistrationToken *token)
+{
+    return pm_add_handler(impl_from_IPowerManagerStatics(iface), handler, token);
+}
+
+static HRESULT WINAPI pm_statics_remove_BatteryStatusChanged(IPowerManagerStatics *iface,
+                                                             EventRegistrationToken token)
+{
+    return pm_remove_handler(impl_from_IPowerManagerStatics(iface), token);
+}
+
+static HRESULT WINAPI pm_statics_get_PowerSupplyStatus(IPowerManagerStatics *iface, INT32 *value)
+{
+    SYSTEM_POWER_STATUS sps;
+    if (!value) return E_POINTER;
+    if (!GetSystemPowerStatus(&sps) || sps.ACLineStatus == 1)
+        *value = 2; /* PowerSupplyStatus_Adequate */
+    else if (sps.ACLineStatus == 0)
+        *value = 0; /* PowerSupplyStatus_NotPresent */
+    else
+        *value = 2; /* PowerSupplyStatus_Adequate */
+    return S_OK;
+}
+
+static HRESULT WINAPI pm_statics_add_PowerSupplyStatusChanged(IPowerManagerStatics *iface, IUnknown *handler,
+                                                              EventRegistrationToken *token)
+{
+    return pm_add_handler(impl_from_IPowerManagerStatics(iface), handler, token);
+}
+
+static HRESULT WINAPI pm_statics_remove_PowerSupplyStatusChanged(IPowerManagerStatics *iface,
+                                                                 EventRegistrationToken token)
+{
+    return pm_remove_handler(impl_from_IPowerManagerStatics(iface), token);
+}
+
+static HRESULT WINAPI pm_statics_get_RemainingChargePercent(IPowerManagerStatics *iface, INT32 *value)
+{
+    SYSTEM_POWER_STATUS sps;
+    if (!value) return E_POINTER;
+    if (GetSystemPowerStatus(&sps) && sps.BatteryLifePercent <= 100)
+        *value = sps.BatteryLifePercent;
+    else
+        *value = 100;
+    return S_OK;
+}
+
+static HRESULT WINAPI pm_statics_add_RemainingChargePercentChanged(IPowerManagerStatics *iface, IUnknown *handler,
+                                                                   EventRegistrationToken *token)
+{
+    return pm_add_handler(impl_from_IPowerManagerStatics(iface), handler, token);
+}
+
+static HRESULT WINAPI pm_statics_remove_RemainingChargePercentChanged(IPowerManagerStatics *iface,
+                                                                      EventRegistrationToken token)
+{
+    return pm_remove_handler(impl_from_IPowerManagerStatics(iface), token);
+}
+
+static HRESULT WINAPI pm_statics_get_RemainingDischargeTime(IPowerManagerStatics *iface, TimeSpan *value)
+{
+    SYSTEM_POWER_STATUS sps;
+    if (!value) return E_POINTER;
+    if (GetSystemPowerStatus(&sps) && sps.BatteryLifeTime != (DWORD)-1)
+        value->Duration = (INT64)sps.BatteryLifeTime * 10000000LL;
+    else
+        value->Duration = 0;
+    return S_OK;
+}
+
+static HRESULT WINAPI pm_statics_add_RemainingDischargeTimeChanged(IPowerManagerStatics *iface, IUnknown *handler,
+                                                                   EventRegistrationToken *token)
+{
+    return pm_add_handler(impl_from_IPowerManagerStatics(iface), handler, token);
+}
+
+static HRESULT WINAPI pm_statics_remove_RemainingDischargeTimeChanged(IPowerManagerStatics *iface,
+                                                                      EventRegistrationToken token)
+{
+    return pm_remove_handler(impl_from_IPowerManagerStatics(iface), token);
+}
+
+static const struct IPowerManagerStaticsVtbl pm_statics_vtbl =
+{
+    pm_statics_QueryInterface,
+    pm_statics_AddRef,
+    pm_statics_Release,
+    pm_statics_GetIids,
+    pm_statics_GetRuntimeClassName,
+    pm_statics_GetTrustLevel,
+    pm_statics_get_EnergySaverStatus,
+    pm_statics_add_EnergySaverStatusChanged,
+    pm_statics_remove_EnergySaverStatusChanged,
+    pm_statics_get_BatteryStatus,
+    pm_statics_add_BatteryStatusChanged,
+    pm_statics_remove_BatteryStatusChanged,
+    pm_statics_get_PowerSupplyStatus,
+    pm_statics_add_PowerSupplyStatusChanged,
+    pm_statics_remove_PowerSupplyStatusChanged,
+    pm_statics_get_RemainingChargePercent,
+    pm_statics_add_RemainingChargePercentChanged,
+    pm_statics_remove_RemainingChargePercentChanged,
+    pm_statics_get_RemainingDischargeTime,
+    pm_statics_add_RemainingDischargeTimeChanged,
+    pm_statics_remove_RemainingDischargeTimeChanged,
+};
+
+DEFINE_IINSPECTABLE(pm_statics2, IPowerManagerStatics2, struct power_manager_statics, IActivationFactory_iface)
+
+static HRESULT WINAPI pm_statics2_get_EnergySaverStatus2(IPowerManagerStatics2 *iface, INT32 *value)
+{
+    SYSTEM_POWER_STATUS sps;
+    if (!value) return E_POINTER;
+    if (GetSystemPowerStatus(&sps) && sps.SystemStatusFlag)
+        *value = 2; /* EnergySaverStatus_On */
+    else
+        *value = 1; /* EnergySaverStatus_Off */
+    return S_OK;
+}
+
+static HRESULT WINAPI pm_statics2_get_IsEnergySaverStatus2Supported(IPowerManagerStatics2 *iface, boolean *value)
+{
+    if (!value) return E_POINTER;
+    *value = FALSE;
+    return S_OK;
+}
+
+static HRESULT WINAPI pm_statics2_add_EnergySaverStatus2Changed(IPowerManagerStatics2 *iface, IUnknown *handler,
+                                                                EventRegistrationToken *token)
+{
+    return pm_add_handler(impl_from_IPowerManagerStatics2(iface), handler, token);
+}
+
+static HRESULT WINAPI pm_statics2_remove_EnergySaverStatus2Changed(IPowerManagerStatics2 *iface,
+                                                                   EventRegistrationToken token)
+{
+    return pm_remove_handler(impl_from_IPowerManagerStatics2(iface), token);
+}
+
+static const struct IPowerManagerStatics2Vtbl pm_statics2_vtbl =
+{
+    pm_statics2_QueryInterface,
+    pm_statics2_AddRef,
+    pm_statics2_Release,
+    pm_statics2_GetIids,
+    pm_statics2_GetRuntimeClassName,
+    pm_statics2_GetTrustLevel,
+    pm_statics2_get_EnergySaverStatus2,
+    pm_statics2_get_IsEnergySaverStatus2Supported,
+    pm_statics2_add_EnergySaverStatus2Changed,
+    pm_statics2_remove_EnergySaverStatus2Changed,
+};
+
+static struct power_manager_statics power_manager_statics =
+{
+    {&pm_factory_vtbl},
+    {&pm_statics_vtbl},
+    {&pm_statics2_vtbl},
+    {&pm_agile_vtbl},
+    1,
+    SRWLOCK_INIT,
+    0,
+    NULL,
+};
+
+/* =====================================================================
+ * Windows.Devices.Sensors.SimpleOrientationSensor / Accelerometer / Gyrometer
+ * ===================================================================== */
+struct null_sensor_statics
+{
+    IActivationFactory IActivationFactory_iface;
+    ISimpleOrientationSensorStatics ISimpleOrientationSensorStatics_iface;
+    IAccelerometerStatics IAccelerometerStatics_iface;
+    IAccelerometerStatics2 IAccelerometerStatics2_iface;
+    IGyrometerStatics IGyrometerStatics_iface;
+    IAgileObject IAgileObject_iface;
+    const WCHAR *class_name;
+    const IID *statics_iid;
+    const IID *statics2_iid;
+    LONG ref;
+};
+
+static inline struct null_sensor_statics *impl_from_sensor_factory(IActivationFactory *iface)
+{
+    return CONTAINING_RECORD(iface, struct null_sensor_statics, IActivationFactory_iface);
+}
+
+static HRESULT WINAPI sensor_factory_QueryInterface(IActivationFactory *iface, REFIID iid, void **out)
+{
+    struct null_sensor_statics *impl = impl_from_sensor_factory(iface);
+
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IActivationFactory))
+    {
+        *out = &impl->IActivationFactory_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IAgileObject))
+    {
+        *out = &impl->IAgileObject_iface;
+        IUnknown_AddRef((IUnknown *)*out);
+        return S_OK;
+    }
+    if (impl->statics_iid && IsEqualGUID(iid, impl->statics_iid))
+    {
+        if (IsEqualGUID(iid, &IID_ISimpleOrientationSensorStatics))
+            *out = &impl->ISimpleOrientationSensorStatics_iface;
+        else if (IsEqualGUID(iid, &IID_IAccelerometerStatics))
+            *out = &impl->IAccelerometerStatics_iface;
+        else if (IsEqualGUID(iid, &IID_IGyrometerStatics))
+            *out = &impl->IGyrometerStatics_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    if (impl->statics2_iid && IsEqualGUID(iid, impl->statics2_iid))
+    {
+        *out = &impl->IAccelerometerStatics2_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    FIXME("%s not implemented for %s, returning E_NOINTERFACE.\n", debugstr_guid(iid), debugstr_w(impl->class_name));
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI sensor_factory_AddRef(IActivationFactory *iface)
+{
+    return InterlockedIncrement(&impl_from_sensor_factory(iface)->ref);
+}
+
+static ULONG WINAPI sensor_factory_Release(IActivationFactory *iface)
+{
+    return InterlockedDecrement(&impl_from_sensor_factory(iface)->ref);
+}
+
+static HRESULT WINAPI sensor_factory_GetIids(IActivationFactory *iface, ULONG *count, IID **iids)
+{
+    struct null_sensor_statics *impl = impl_from_sensor_factory(iface);
+    ULONG n = (impl->statics_iid ? 1 : 0) + (impl->statics2_iid ? 1 : 0);
+    if (!count || !iids) return E_POINTER;
+    *count = n;
+    if (!(*iids = CoTaskMemAlloc(n * sizeof(IID)))) return E_OUTOFMEMORY;
+    if (impl->statics_iid) (*iids)[0] = *impl->statics_iid;
+    if (impl->statics2_iid) (*iids)[1] = *impl->statics2_iid;
+    return S_OK;
+}
+
+static HRESULT WINAPI sensor_factory_GetRuntimeClassName(IActivationFactory *iface, HSTRING *name)
+{
+    struct null_sensor_statics *impl = impl_from_sensor_factory(iface);
+    if (!name) return E_POINTER;
+    return WindowsCreateString(impl->class_name, wcslen(impl->class_name), name);
+}
+
+static HRESULT WINAPI sensor_factory_GetTrustLevel(IActivationFactory *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI sensor_factory_ActivateInstance(IActivationFactory *iface, IInspectable **instance)
+{
+    if (instance) *instance = NULL;
+    return E_NOTIMPL;
+}
+
+static const struct IActivationFactoryVtbl sensor_factory_vtbl =
+{
+    sensor_factory_QueryInterface,
+    sensor_factory_AddRef,
+    sensor_factory_Release,
+    sensor_factory_GetIids,
+    sensor_factory_GetRuntimeClassName,
+    sensor_factory_GetTrustLevel,
+    sensor_factory_ActivateInstance,
+};
+
+static HRESULT WINAPI sensor_agile_QueryInterface(IAgileObject *iface, REFIID iid, void **out)
+{
+    struct null_sensor_statics *impl = CONTAINING_RECORD(iface, struct null_sensor_statics, IAgileObject_iface);
+    return sensor_factory_QueryInterface(&impl->IActivationFactory_iface, iid, out);
+}
+
+static ULONG WINAPI sensor_agile_AddRef(IAgileObject *iface)
+{
+    struct null_sensor_statics *impl = CONTAINING_RECORD(iface, struct null_sensor_statics, IAgileObject_iface);
+    return sensor_factory_AddRef(&impl->IActivationFactory_iface);
+}
+
+static ULONG WINAPI sensor_agile_Release(IAgileObject *iface)
+{
+    struct null_sensor_statics *impl = CONTAINING_RECORD(iface, struct null_sensor_statics, IAgileObject_iface);
+    return sensor_factory_Release(&impl->IActivationFactory_iface);
+}
+
+static const struct IAgileObjectVtbl sensor_agile_vtbl =
+{
+    sensor_agile_QueryInterface,
+    sensor_agile_AddRef,
+    sensor_agile_Release,
+};
+
+DEFINE_IINSPECTABLE(sos_statics, ISimpleOrientationSensorStatics, struct null_sensor_statics, IActivationFactory_iface)
+static HRESULT WINAPI sos_statics_GetDefault(ISimpleOrientationSensorStatics *iface, IInspectable **result)
+{
+    if (!result) return E_POINTER;
+    *result = NULL;
+    return S_OK;
+}
+static const struct ISimpleOrientationSensorStaticsVtbl sos_statics_vtbl =
+{
+    sos_statics_QueryInterface, sos_statics_AddRef, sos_statics_Release,
+    sos_statics_GetIids, sos_statics_GetRuntimeClassName, sos_statics_GetTrustLevel,
+    sos_statics_GetDefault,
+};
+
+DEFINE_IINSPECTABLE(accel_statics, IAccelerometerStatics, struct null_sensor_statics, IActivationFactory_iface)
+static HRESULT WINAPI accel_statics_GetDefault(IAccelerometerStatics *iface, IInspectable **result)
+{
+    if (!result) return E_POINTER;
+    *result = NULL;
+    return S_OK;
+}
+static const struct IAccelerometerStaticsVtbl accel_statics_vtbl =
+{
+    accel_statics_QueryInterface, accel_statics_AddRef, accel_statics_Release,
+    accel_statics_GetIids, accel_statics_GetRuntimeClassName, accel_statics_GetTrustLevel,
+    accel_statics_GetDefault,
+};
+
+DEFINE_IINSPECTABLE(accel_statics2, IAccelerometerStatics2, struct null_sensor_statics, IActivationFactory_iface)
+static HRESULT WINAPI accel_statics2_GetDefaultWithReadingType(IAccelerometerStatics2 *iface, INT32 reading_type,
+                                                               IInspectable **result)
+{
+    if (!result) return E_POINTER;
+    *result = NULL;
+    return S_OK;
+}
+static const struct IAccelerometerStatics2Vtbl accel_statics2_vtbl =
+{
+    accel_statics2_QueryInterface, accel_statics2_AddRef, accel_statics2_Release,
+    accel_statics2_GetIids, accel_statics2_GetRuntimeClassName, accel_statics2_GetTrustLevel,
+    accel_statics2_GetDefaultWithReadingType,
+};
+
+DEFINE_IINSPECTABLE(gyro_statics, IGyrometerStatics, struct null_sensor_statics, IActivationFactory_iface)
+static HRESULT WINAPI gyro_statics_GetDefault(IGyrometerStatics *iface, IInspectable **result)
+{
+    if (!result) return E_POINTER;
+    *result = NULL;
+    return S_OK;
+}
+static const struct IGyrometerStaticsVtbl gyro_statics_vtbl =
+{
+    gyro_statics_QueryInterface, gyro_statics_AddRef, gyro_statics_Release,
+    gyro_statics_GetIids, gyro_statics_GetRuntimeClassName, gyro_statics_GetTrustLevel,
+    gyro_statics_GetDefault,
+};
+
+static struct null_sensor_statics simple_orientation_sensor_statics =
+{
+    {&sensor_factory_vtbl}, {&sos_statics_vtbl}, {&accel_statics_vtbl},
+    {&accel_statics2_vtbl}, {&gyro_statics_vtbl}, {&sensor_agile_vtbl},
+    L"Windows.Devices.Sensors.SimpleOrientationSensor",
+    &IID_ISimpleOrientationSensorStatics, NULL, 1,
+};
+
+static struct null_sensor_statics accelerometer_statics =
+{
+    {&sensor_factory_vtbl}, {&sos_statics_vtbl}, {&accel_statics_vtbl},
+    {&accel_statics2_vtbl}, {&gyro_statics_vtbl}, {&sensor_agile_vtbl},
+    L"Windows.Devices.Sensors.Accelerometer",
+    &IID_IAccelerometerStatics, &IID_IAccelerometerStatics2, 1,
+};
+
+static struct null_sensor_statics gyrometer_statics =
+{
+    {&sensor_factory_vtbl}, {&sos_statics_vtbl}, {&accel_statics_vtbl},
+    {&accel_statics2_vtbl}, {&gyro_statics_vtbl}, {&sensor_agile_vtbl},
+    L"Windows.Devices.Sensors.Gyrometer",
+    &IID_IGyrometerStatics, NULL, 1,
+};
+
+/* =====================================================================
+ * Windows.Devices.Power.Battery & BatteryReport
+ * ===================================================================== */
+struct battery_report_impl
+{
+    IBatteryReport IBatteryReport_iface;
+    IAgileObject IAgileObject_iface;
+    LONG ref;
+    INT32 status;
+};
+
+static inline struct battery_report_impl *impl_from_IBatteryReport(IBatteryReport *iface)
+{
+    return CONTAINING_RECORD(iface, struct battery_report_impl, IBatteryReport_iface);
+}
+
+static HRESULT WINAPI battery_report_QueryInterface(IBatteryReport *iface, REFIID iid, void **out)
+{
+    struct battery_report_impl *impl = impl_from_IBatteryReport(iface);
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IBatteryReport))
+    {
+        *out = &impl->IBatteryReport_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IAgileObject))
+    {
+        *out = &impl->IAgileObject_iface;
+        IUnknown_AddRef((IUnknown *)*out);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI battery_report_AddRef(IBatteryReport *iface)
+{
+    return InterlockedIncrement(&impl_from_IBatteryReport(iface)->ref);
+}
+
+static ULONG WINAPI battery_report_Release(IBatteryReport *iface)
+{
+    struct battery_report_impl *impl = impl_from_IBatteryReport(iface);
+    ULONG ref = InterlockedDecrement(&impl->ref);
+    if (!ref) free(impl);
+    return ref;
+}
+
+static HRESULT WINAPI battery_report_GetIids(IBatteryReport *iface, ULONG *count, IID **iids)
+{
+    if (!count || !iids) return E_POINTER;
+    *count = 1;
+    if (!(*iids = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*iids)[0] = IID_IBatteryReport;
+    return S_OK;
+}
+
+static HRESULT WINAPI battery_report_GetRuntimeClassName(IBatteryReport *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.Devices.Power.BatteryReport";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+
+static HRESULT WINAPI battery_report_GetTrustLevel(IBatteryReport *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI battery_report_get_ChargeRateInMilliwatts(IBatteryReport *iface, IInspectable **value)
+{
+    if (!value) return E_POINTER;
+    *value = NULL;
+    return S_OK;
+}
+
+static HRESULT WINAPI battery_report_get_DesignCapacityInMilliwattHours(IBatteryReport *iface, IInspectable **value)
+{
+    if (!value) return E_POINTER;
+    *value = NULL;
+    return S_OK;
+}
+
+static HRESULT WINAPI battery_report_get_FullChargeCapacityInMilliwattHours(IBatteryReport *iface, IInspectable **value)
+{
+    if (!value) return E_POINTER;
+    *value = NULL;
+    return S_OK;
+}
+
+static HRESULT WINAPI battery_report_get_RemainingCapacityInMilliwattHours(IBatteryReport *iface, IInspectable **value)
+{
+    if (!value) return E_POINTER;
+    *value = NULL;
+    return S_OK;
+}
+
+static HRESULT WINAPI battery_report_get_Status(IBatteryReport *iface, INT32 *value)
+{
+    if (!value) return E_POINTER;
+    *value = impl_from_IBatteryReport(iface)->status;
+    return S_OK;
+}
+
+static const struct IBatteryReportVtbl battery_report_vtbl =
+{
+    battery_report_QueryInterface, battery_report_AddRef, battery_report_Release,
+    battery_report_GetIids, battery_report_GetRuntimeClassName, battery_report_GetTrustLevel,
+    battery_report_get_ChargeRateInMilliwatts,
+    battery_report_get_DesignCapacityInMilliwattHours,
+    battery_report_get_FullChargeCapacityInMilliwattHours,
+    battery_report_get_RemainingCapacityInMilliwattHours,
+    battery_report_get_Status,
+};
+
+static HRESULT WINAPI battery_report_agile_QI(IAgileObject *iface, REFIID iid, void **out)
+{
+    struct battery_report_impl *impl = CONTAINING_RECORD(iface, struct battery_report_impl, IAgileObject_iface);
+    return battery_report_QueryInterface(&impl->IBatteryReport_iface, iid, out);
+}
+static ULONG WINAPI battery_report_agile_AddRef(IAgileObject *iface)
+{
+    struct battery_report_impl *impl = CONTAINING_RECORD(iface, struct battery_report_impl, IAgileObject_iface);
+    return battery_report_AddRef(&impl->IBatteryReport_iface);
+}
+static ULONG WINAPI battery_report_agile_Release(IAgileObject *iface)
+{
+    struct battery_report_impl *impl = CONTAINING_RECORD(iface, struct battery_report_impl, IAgileObject_iface);
+    return battery_report_Release(&impl->IBatteryReport_iface);
+}
+static const struct IAgileObjectVtbl battery_report_agile_vtbl =
+{
+    battery_report_agile_QI, battery_report_agile_AddRef, battery_report_agile_Release,
+};
+
+struct battery_impl
+{
+    IBattery IBattery_iface;
+    IAgileObject IAgileObject_iface;
+    LONG ref;
+    SRWLOCK lock;
+    INT64 next_token;
+    struct power_event_entry *handlers;
+};
+
+static inline struct battery_impl *impl_from_IBattery(IBattery *iface)
+{
+    return CONTAINING_RECORD(iface, struct battery_impl, IBattery_iface);
+}
+
+static HRESULT WINAPI battery_QueryInterface(IBattery *iface, REFIID iid, void **out)
+{
+    struct battery_impl *impl = impl_from_IBattery(iface);
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) || IsEqualGUID(iid, &IID_IBattery))
+    {
+        *out = &impl->IBattery_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IAgileObject))
+    {
+        *out = &impl->IAgileObject_iface;
+        IUnknown_AddRef((IUnknown *)*out);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI battery_AddRef(IBattery *iface)
+{
+    return InterlockedIncrement(&impl_from_IBattery(iface)->ref);
+}
+
+static ULONG WINAPI battery_Release(IBattery *iface)
+{
+    return InterlockedDecrement(&impl_from_IBattery(iface)->ref);
+}
+
+static HRESULT WINAPI battery_GetIids(IBattery *iface, ULONG *count, IID **iids)
+{
+    if (!count || !iids) return E_POINTER;
+    *count = 1;
+    if (!(*iids = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*iids)[0] = IID_IBattery;
+    return S_OK;
+}
+
+static HRESULT WINAPI battery_GetRuntimeClassName(IBattery *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.Devices.Power.Battery";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+
+static HRESULT WINAPI battery_GetTrustLevel(IBattery *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI battery_get_DeviceId(IBattery *iface, HSTRING *value)
+{
+    static const WCHAR id[] = L"AggregateBattery";
+    if (!value) return E_POINTER;
+    return WindowsCreateString(id, ARRAY_SIZE(id) - 1, value);
+}
+
+static HRESULT WINAPI battery_GetReport(IBattery *iface, IBatteryReport **result)
+{
+    struct battery_report_impl *report;
+    SYSTEM_POWER_STATUS sps;
+
+    if (!result) return E_POINTER;
+    if (!(report = calloc(1, sizeof(*report)))) return E_OUTOFMEMORY;
+    report->IBatteryReport_iface.lpVtbl = &battery_report_vtbl;
+    report->IAgileObject_iface.lpVtbl = &battery_report_agile_vtbl;
+    report->ref = 1;
+    if (!GetSystemPowerStatus(&sps) || (sps.BatteryFlag & 128) || sps.BatteryFlag == 255)
+        report->status = 0; /* BatteryStatus_NotPresent */
+    else if (sps.BatteryFlag & 8)
+        report->status = 3; /* BatteryStatus_Charging */
+    else if (sps.ACLineStatus == 1)
+        report->status = 2; /* BatteryStatus_Idle */
+    else
+        report->status = 1; /* BatteryStatus_Discharging */
+    *result = &report->IBatteryReport_iface;
+    return S_OK;
+}
+
+static HRESULT WINAPI battery_add_ReportUpdated(IBattery *iface, IUnknown *handler, EventRegistrationToken *token)
+{
+    struct battery_impl *impl = impl_from_IBattery(iface);
+    struct power_event_entry *entry;
+    if (!token) return E_POINTER;
+    token->value = 0;
+    if (!handler) return E_INVALIDARG;
+    if (!(entry = calloc(1, sizeof(*entry)))) return E_OUTOFMEMORY;
+    IUnknown_AddRef(handler);
+    entry->handler = handler;
+    AcquireSRWLockExclusive(&impl->lock);
+    entry->token.value = ++impl->next_token;
+    entry->next = impl->handlers;
+    impl->handlers = entry;
+    ReleaseSRWLockExclusive(&impl->lock);
+    *token = entry->token;
+    return S_OK;
+}
+
+static HRESULT WINAPI battery_remove_ReportUpdated(IBattery *iface, EventRegistrationToken token)
+{
+    struct battery_impl *impl = impl_from_IBattery(iface);
+    struct power_event_entry **pp, *entry;
+    IUnknown *handler = NULL;
+    AcquireSRWLockExclusive(&impl->lock);
+    for (pp = &impl->handlers; *pp; pp = &(*pp)->next)
+    {
+        if ((*pp)->token.value == token.value)
+        {
+            entry = *pp;
+            *pp = entry->next;
+            handler = entry->handler;
+            free(entry);
+            break;
+        }
+    }
+    ReleaseSRWLockExclusive(&impl->lock);
+    if (handler) IUnknown_Release(handler);
+    return S_OK;
+}
+
+static const struct IBatteryVtbl battery_vtbl =
+{
+    battery_QueryInterface, battery_AddRef, battery_Release,
+    battery_GetIids, battery_GetRuntimeClassName, battery_GetTrustLevel,
+    battery_get_DeviceId, battery_GetReport, battery_add_ReportUpdated, battery_remove_ReportUpdated,
+};
+
+static HRESULT WINAPI battery_agile_QI(IAgileObject *iface, REFIID iid, void **out)
+{
+    struct battery_impl *impl = CONTAINING_RECORD(iface, struct battery_impl, IAgileObject_iface);
+    return battery_QueryInterface(&impl->IBattery_iface, iid, out);
+}
+static ULONG WINAPI battery_agile_AddRef(IAgileObject *iface)
+{
+    struct battery_impl *impl = CONTAINING_RECORD(iface, struct battery_impl, IAgileObject_iface);
+    return battery_AddRef(&impl->IBattery_iface);
+}
+static ULONG WINAPI battery_agile_Release(IAgileObject *iface)
+{
+    struct battery_impl *impl = CONTAINING_RECORD(iface, struct battery_impl, IAgileObject_iface);
+    return battery_Release(&impl->IBattery_iface);
+}
+static const struct IAgileObjectVtbl battery_agile_vtbl =
+{
+    battery_agile_QI, battery_agile_AddRef, battery_agile_Release,
+};
+
+static struct battery_impl aggregate_battery =
+{
+    {&battery_vtbl}, {&battery_agile_vtbl}, 1, SRWLOCK_INIT, 0, NULL,
+};
+
+struct battery_statics_impl
+{
+    IActivationFactory IActivationFactory_iface;
+    IBatteryStatics IBatteryStatics_iface;
+    IAgileObject IAgileObject_iface;
+    LONG ref;
+};
+
+static inline struct battery_statics_impl *impl_from_battery_factory(IActivationFactory *iface)
+{
+    return CONTAINING_RECORD(iface, struct battery_statics_impl, IActivationFactory_iface);
+}
+
+static HRESULT WINAPI battery_factory_QueryInterface(IActivationFactory *iface, REFIID iid, void **out)
+{
+    struct battery_statics_impl *impl = impl_from_battery_factory(iface);
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IActivationFactory))
+    {
+        *out = &impl->IActivationFactory_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IBatteryStatics))
+    {
+        *out = &impl->IBatteryStatics_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IAgileObject))
+    {
+        *out = &impl->IAgileObject_iface;
+        IUnknown_AddRef((IUnknown *)*out);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI battery_factory_AddRef(IActivationFactory *iface)
+{
+    return InterlockedIncrement(&impl_from_battery_factory(iface)->ref);
+}
+static ULONG WINAPI battery_factory_Release(IActivationFactory *iface)
+{
+    return InterlockedDecrement(&impl_from_battery_factory(iface)->ref);
+}
+static HRESULT WINAPI battery_factory_GetIids(IActivationFactory *iface, ULONG *count, IID **iids)
+{
+    if (!count || !iids) return E_POINTER;
+    *count = 1;
+    if (!(*iids = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*iids)[0] = IID_IBatteryStatics;
+    return S_OK;
+}
+static HRESULT WINAPI battery_factory_GetRuntimeClassName(IActivationFactory *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.Devices.Power.Battery";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+static HRESULT WINAPI battery_factory_GetTrustLevel(IActivationFactory *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+static HRESULT WINAPI battery_factory_ActivateInstance(IActivationFactory *iface, IInspectable **instance)
+{
+    if (instance) *instance = NULL;
+    return E_NOTIMPL;
+}
+static const struct IActivationFactoryVtbl battery_factory_vtbl =
+{
+    battery_factory_QueryInterface, battery_factory_AddRef, battery_factory_Release,
+    battery_factory_GetIids, battery_factory_GetRuntimeClassName, battery_factory_GetTrustLevel,
+    battery_factory_ActivateInstance,
+};
+
+static HRESULT WINAPI battery_statics_agile_QI(IAgileObject *iface, REFIID iid, void **out)
+{
+    struct battery_statics_impl *impl = CONTAINING_RECORD(iface, struct battery_statics_impl, IAgileObject_iface);
+    return battery_factory_QueryInterface(&impl->IActivationFactory_iface, iid, out);
+}
+static ULONG WINAPI battery_statics_agile_AddRef(IAgileObject *iface)
+{
+    struct battery_statics_impl *impl = CONTAINING_RECORD(iface, struct battery_statics_impl, IAgileObject_iface);
+    return battery_factory_AddRef(&impl->IActivationFactory_iface);
+}
+static ULONG WINAPI battery_statics_agile_Release(IAgileObject *iface)
+{
+    struct battery_statics_impl *impl = CONTAINING_RECORD(iface, struct battery_statics_impl, IAgileObject_iface);
+    return battery_factory_Release(&impl->IActivationFactory_iface);
+}
+static const struct IAgileObjectVtbl battery_statics_agile_vtbl =
+{
+    battery_statics_agile_QI, battery_statics_agile_AddRef, battery_statics_agile_Release,
+};
+
+DEFINE_IINSPECTABLE(battery_statics, IBatteryStatics, struct battery_statics_impl, IActivationFactory_iface)
+static HRESULT WINAPI battery_statics_get_AggregateBattery(IBatteryStatics *iface, IBattery **result)
+{
+    if (!result) return E_POINTER;
+    *result = &aggregate_battery.IBattery_iface;
+    IBattery_AddRef(*result);
+    return S_OK;
+}
+static HRESULT WINAPI battery_statics_FromIdAsync(IBatteryStatics *iface, HSTRING device_id, IInspectable **result)
+{
+    if (result) *result = NULL;
+    return E_NOTIMPL;
+}
+static HRESULT WINAPI battery_statics_GetDeviceSelector(IBatteryStatics *iface, HSTRING *result)
+{
+    static const WCHAR sel[] = L"System.Devices.InterfaceClassGuid:=\"{72631E54-78A4-11D0-BCF7-00AA00B7B32A}\"";
+    if (!result) return E_POINTER;
+    return WindowsCreateString(sel, ARRAY_SIZE(sel) - 1, result);
+}
+static const struct IBatteryStaticsVtbl battery_statics_vtbl =
+{
+    battery_statics_QueryInterface, battery_statics_AddRef, battery_statics_Release,
+    battery_statics_GetIids, battery_statics_GetRuntimeClassName, battery_statics_GetTrustLevel,
+    battery_statics_get_AggregateBattery, battery_statics_FromIdAsync, battery_statics_GetDeviceSelector,
+};
+
+static struct battery_statics_impl battery_statics =
+{
+    {&battery_factory_vtbl}, {&battery_statics_vtbl}, {&battery_statics_agile_vtbl}, 1,
+};
+
+/* =====================================================================
+ * Windows.System.Display.DisplayRequest
+ * ===================================================================== */
+struct display_request_impl
+{
+    IDisplayRequest IDisplayRequest_iface;
+    LONG ref;
+    LONG active_count;
+};
+
+static inline struct display_request_impl *impl_from_IDisplayRequest(IDisplayRequest *iface)
+{
+    return CONTAINING_RECORD(iface, struct display_request_impl, IDisplayRequest_iface);
+}
+
+static HRESULT WINAPI display_req_QueryInterface(IDisplayRequest *iface, REFIID iid, void **out)
+{
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) || IsEqualGUID(iid, &IID_IDisplayRequest))
+    {
+        *out = iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG WINAPI display_req_AddRef(IDisplayRequest *iface)
+{
+    return InterlockedIncrement(&impl_from_IDisplayRequest(iface)->ref);
+}
+static ULONG WINAPI display_req_Release(IDisplayRequest *iface)
+{
+    struct display_request_impl *impl = impl_from_IDisplayRequest(iface);
+    ULONG ref = InterlockedDecrement(&impl->ref);
+    if (!ref) free(impl);
+    return ref;
+}
+static HRESULT WINAPI display_req_GetIids(IDisplayRequest *iface, ULONG *count, IID **iids)
+{
+    if (!count || !iids) return E_POINTER;
+    *count = 1;
+    if (!(*iids = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*iids)[0] = IID_IDisplayRequest;
+    return S_OK;
+}
+static HRESULT WINAPI display_req_GetRuntimeClassName(IDisplayRequest *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.System.Display.DisplayRequest";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+static HRESULT WINAPI display_req_GetTrustLevel(IDisplayRequest *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+static HRESULT WINAPI display_req_RequestActive(IDisplayRequest *iface)
+{
+    InterlockedIncrement(&impl_from_IDisplayRequest(iface)->active_count);
+    return S_OK;
+}
+static HRESULT WINAPI display_req_RequestRelease(IDisplayRequest *iface)
+{
+    struct display_request_impl *impl = impl_from_IDisplayRequest(iface);
+    if (impl->active_count > 0) InterlockedDecrement(&impl->active_count);
+    return S_OK;
+}
+static const struct IDisplayRequestVtbl display_request_vtbl =
+{
+    display_req_QueryInterface, display_req_AddRef, display_req_Release,
+    display_req_GetIids, display_req_GetRuntimeClassName, display_req_GetTrustLevel,
+    display_req_RequestActive, display_req_RequestRelease,
+};
+
+static HRESULT WINAPI display_req_factory_QI(IActivationFactory *iface, REFIID iid, void **out)
+{
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) || IsEqualGUID(iid, &IID_IActivationFactory))
+    {
+        *out = iface;
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG WINAPI display_req_factory_AddRef(IActivationFactory *iface) { return 2; }
+static ULONG WINAPI display_req_factory_Release(IActivationFactory *iface) { return 1; }
+static HRESULT WINAPI display_req_factory_GetIids(IActivationFactory *iface, ULONG *c, IID **i)
+{
+    if (!c || !i) return E_POINTER;
+    *c = 0; *i = NULL;
+    return S_OK;
+}
+static HRESULT WINAPI display_req_factory_GetRuntimeClassName(IActivationFactory *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.System.Display.DisplayRequest";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+static HRESULT WINAPI display_req_factory_GetTrustLevel(IActivationFactory *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+static HRESULT WINAPI display_req_factory_ActivateInstance(IActivationFactory *iface, IInspectable **instance)
+{
+    struct display_request_impl *impl;
+    if (!instance) return E_POINTER;
+    if (!(impl = calloc(1, sizeof(*impl)))) return E_OUTOFMEMORY;
+    impl->IDisplayRequest_iface.lpVtbl = &display_request_vtbl;
+    impl->ref = 1;
+    *instance = (IInspectable *)&impl->IDisplayRequest_iface;
+    return S_OK;
+}
+static const struct IActivationFactoryVtbl display_request_factory_vtbl =
+{
+    display_req_factory_QI, display_req_factory_AddRef, display_req_factory_Release,
+    display_req_factory_GetIids, display_req_factory_GetRuntimeClassName,
+    display_req_factory_GetTrustLevel, display_req_factory_ActivateInstance,
+};
+static IActivationFactory display_request_factory = { &display_request_factory_vtbl };
+
+/* =====================================================================
+ * Windows.System.Diagnostics.Telemetry.PlatformTelemetryClient & Settings
+ * ===================================================================== */
+struct pt_settings_impl
+{
+    IPlatformTelemetryRegistrationSettings IPlatformTelemetryRegistrationSettings_iface;
+    LONG ref;
+    UINT32 storage_size;
+    UINT32 upload_quota_size;
+};
+
+static inline struct pt_settings_impl *impl_from_pt_settings(IPlatformTelemetryRegistrationSettings *iface)
+{
+    return CONTAINING_RECORD(iface, struct pt_settings_impl, IPlatformTelemetryRegistrationSettings_iface);
+}
+
+static HRESULT WINAPI pt_settings_QI(IPlatformTelemetryRegistrationSettings *iface, REFIID iid, void **out)
+{
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IPlatformTelemetryRegistrationSettings))
+    {
+        *out = iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG WINAPI pt_settings_AddRef(IPlatformTelemetryRegistrationSettings *iface)
+{
+    return InterlockedIncrement(&impl_from_pt_settings(iface)->ref);
+}
+static ULONG WINAPI pt_settings_Release(IPlatformTelemetryRegistrationSettings *iface)
+{
+    struct pt_settings_impl *impl = impl_from_pt_settings(iface);
+    ULONG ref = InterlockedDecrement(&impl->ref);
+    if (!ref) free(impl);
+    return ref;
+}
+static HRESULT WINAPI pt_settings_GetIids(IPlatformTelemetryRegistrationSettings *iface, ULONG *c, IID **i)
+{
+    if (!c || !i) return E_POINTER;
+    *c = 1;
+    if (!(*i = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*i)[0] = IID_IPlatformTelemetryRegistrationSettings;
+    return S_OK;
+}
+static HRESULT WINAPI pt_settings_GetRuntimeClassName(IPlatformTelemetryRegistrationSettings *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.System.Diagnostics.Telemetry.PlatformTelemetryRegistrationSettings";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+static HRESULT WINAPI pt_settings_GetTrustLevel(IPlatformTelemetryRegistrationSettings *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+static HRESULT WINAPI pt_settings_get_StorageSize(IPlatformTelemetryRegistrationSettings *iface, UINT32 *val)
+{
+    if (!val) return E_POINTER;
+    *val = impl_from_pt_settings(iface)->storage_size;
+    return S_OK;
+}
+static HRESULT WINAPI pt_settings_put_StorageSize(IPlatformTelemetryRegistrationSettings *iface, UINT32 val)
+{
+    impl_from_pt_settings(iface)->storage_size = val;
+    return S_OK;
+}
+static HRESULT WINAPI pt_settings_get_UploadQuotaSize(IPlatformTelemetryRegistrationSettings *iface, UINT32 *val)
+{
+    if (!val) return E_POINTER;
+    *val = impl_from_pt_settings(iface)->upload_quota_size;
+    return S_OK;
+}
+static HRESULT WINAPI pt_settings_put_UploadQuotaSize(IPlatformTelemetryRegistrationSettings *iface, UINT32 val)
+{
+    impl_from_pt_settings(iface)->upload_quota_size = val;
+    return S_OK;
+}
+static const struct IPlatformTelemetryRegistrationSettingsVtbl pt_settings_vtbl =
+{
+    pt_settings_QI, pt_settings_AddRef, pt_settings_Release,
+    pt_settings_GetIids, pt_settings_GetRuntimeClassName, pt_settings_GetTrustLevel,
+    pt_settings_get_StorageSize, pt_settings_put_StorageSize,
+    pt_settings_get_UploadQuotaSize, pt_settings_put_UploadQuotaSize,
+};
+
+static HRESULT WINAPI pt_settings_factory_QI(IActivationFactory *iface, REFIID iid, void **out)
+{
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) || IsEqualGUID(iid, &IID_IActivationFactory))
+    {
+        *out = iface;
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG WINAPI pt_settings_factory_AddRef(IActivationFactory *iface) { return 2; }
+static ULONG WINAPI pt_settings_factory_Release(IActivationFactory *iface) { return 1; }
+static HRESULT WINAPI pt_settings_factory_GetIids(IActivationFactory *iface, ULONG *c, IID **i)
+{
+    if (!c || !i) return E_POINTER;
+    *c = 0; *i = NULL;
+    return S_OK;
+}
+static HRESULT WINAPI pt_settings_factory_GetRuntimeClassName(IActivationFactory *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.System.Diagnostics.Telemetry.PlatformTelemetryRegistrationSettings";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+static HRESULT WINAPI pt_settings_factory_GetTrustLevel(IActivationFactory *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+static HRESULT WINAPI pt_settings_factory_ActivateInstance(IActivationFactory *iface, IInspectable **instance)
+{
+    struct pt_settings_impl *impl;
+    if (!instance) return E_POINTER;
+    if (!(impl = calloc(1, sizeof(*impl)))) return E_OUTOFMEMORY;
+    impl->IPlatformTelemetryRegistrationSettings_iface.lpVtbl = &pt_settings_vtbl;
+    impl->ref = 1;
+    *instance = (IInspectable *)&impl->IPlatformTelemetryRegistrationSettings_iface;
+    return S_OK;
+}
+static const struct IActivationFactoryVtbl pt_settings_factory_vtbl =
+{
+    pt_settings_factory_QI, pt_settings_factory_AddRef, pt_settings_factory_Release,
+    pt_settings_factory_GetIids, pt_settings_factory_GetRuntimeClassName,
+    pt_settings_factory_GetTrustLevel, pt_settings_factory_ActivateInstance,
+};
+static IActivationFactory pt_settings_factory = { &pt_settings_factory_vtbl };
+
+struct pt_result_impl
+{
+    IPlatformTelemetryRegistrationResult IPlatformTelemetryRegistrationResult_iface;
+    LONG ref;
+};
+static HRESULT WINAPI pt_result_QI(IPlatformTelemetryRegistrationResult *iface, REFIID iid, void **out)
+{
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IPlatformTelemetryRegistrationResult))
+    {
+        *out = iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG WINAPI pt_result_AddRef(IPlatformTelemetryRegistrationResult *iface)
+{
+    return InterlockedIncrement(&CONTAINING_RECORD(iface, struct pt_result_impl, IPlatformTelemetryRegistrationResult_iface)->ref);
+}
+static ULONG WINAPI pt_result_Release(IPlatformTelemetryRegistrationResult *iface)
+{
+    struct pt_result_impl *impl = CONTAINING_RECORD(iface, struct pt_result_impl, IPlatformTelemetryRegistrationResult_iface);
+    ULONG ref = InterlockedDecrement(&impl->ref);
+    if (!ref) free(impl);
+    return ref;
+}
+static HRESULT WINAPI pt_result_GetIids(IPlatformTelemetryRegistrationResult *iface, ULONG *c, IID **i)
+{
+    if (!c || !i) return E_POINTER;
+    *c = 1;
+    if (!(*i = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*i)[0] = IID_IPlatformTelemetryRegistrationResult;
+    return S_OK;
+}
+static HRESULT WINAPI pt_result_GetRuntimeClassName(IPlatformTelemetryRegistrationResult *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.System.Diagnostics.Telemetry.PlatformTelemetryRegistrationResult";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+static HRESULT WINAPI pt_result_GetTrustLevel(IPlatformTelemetryRegistrationResult *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+static HRESULT WINAPI pt_result_get_Status(IPlatformTelemetryRegistrationResult *iface, INT32 *val)
+{
+    if (!val) return E_POINTER;
+    *val = 0; /* PlatformTelemetryRegistrationStatus_Success */
+    return S_OK;
+}
+static const struct IPlatformTelemetryRegistrationResultVtbl pt_result_vtbl =
+{
+    pt_result_QI, pt_result_AddRef, pt_result_Release,
+    pt_result_GetIids, pt_result_GetRuntimeClassName, pt_result_GetTrustLevel,
+    pt_result_get_Status,
+};
+
+struct pt_client_statics_impl
+{
+    IActivationFactory IActivationFactory_iface;
+    IPlatformTelemetryClientStatics IPlatformTelemetryClientStatics_iface;
+    LONG ref;
+};
+static inline struct pt_client_statics_impl *impl_from_pt_client_factory(IActivationFactory *iface)
+{
+    return CONTAINING_RECORD(iface, struct pt_client_statics_impl, IActivationFactory_iface);
+}
+static HRESULT WINAPI pt_client_factory_QI(IActivationFactory *iface, REFIID iid, void **out)
+{
+    struct pt_client_statics_impl *impl = impl_from_pt_client_factory(iface);
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) || IsEqualGUID(iid, &IID_IActivationFactory))
+    {
+        *out = &impl->IActivationFactory_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IPlatformTelemetryClientStatics))
+    {
+        *out = &impl->IPlatformTelemetryClientStatics_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG WINAPI pt_client_factory_AddRef(IActivationFactory *iface)
+{
+    return InterlockedIncrement(&impl_from_pt_client_factory(iface)->ref);
+}
+static ULONG WINAPI pt_client_factory_Release(IActivationFactory *iface)
+{
+    return InterlockedDecrement(&impl_from_pt_client_factory(iface)->ref);
+}
+static HRESULT WINAPI pt_client_factory_GetIids(IActivationFactory *iface, ULONG *c, IID **i)
+{
+    if (!c || !i) return E_POINTER;
+    *c = 1;
+    if (!(*i = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*i)[0] = IID_IPlatformTelemetryClientStatics;
+    return S_OK;
+}
+static HRESULT WINAPI pt_client_factory_GetRuntimeClassName(IActivationFactory *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.System.Diagnostics.Telemetry.PlatformTelemetryClient";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+static HRESULT WINAPI pt_client_factory_GetTrustLevel(IActivationFactory *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+static HRESULT WINAPI pt_client_factory_ActivateInstance(IActivationFactory *iface, IInspectable **instance)
+{
+    if (instance) *instance = NULL;
+    return E_NOTIMPL;
+}
+static const struct IActivationFactoryVtbl pt_client_factory_vtbl =
+{
+    pt_client_factory_QI, pt_client_factory_AddRef, pt_client_factory_Release,
+    pt_client_factory_GetIids, pt_client_factory_GetRuntimeClassName,
+    pt_client_factory_GetTrustLevel, pt_client_factory_ActivateInstance,
+};
+
+DEFINE_IINSPECTABLE(pt_client_statics, IPlatformTelemetryClientStatics, struct pt_client_statics_impl, IActivationFactory_iface)
+static HRESULT WINAPI pt_client_Register(IPlatformTelemetryClientStatics *iface, HSTRING id,
+                                         IPlatformTelemetryRegistrationResult **result)
+{
+    struct pt_result_impl *res;
+    if (!result) return E_POINTER;
+    if (!(res = calloc(1, sizeof(*res)))) return E_OUTOFMEMORY;
+    res->IPlatformTelemetryRegistrationResult_iface.lpVtbl = &pt_result_vtbl;
+    res->ref = 1;
+    *result = &res->IPlatformTelemetryRegistrationResult_iface;
+    return S_OK;
+}
+static HRESULT WINAPI pt_client_RegisterWithSettings(IPlatformTelemetryClientStatics *iface, HSTRING id,
+                                                     IPlatformTelemetryRegistrationSettings *settings,
+                                                     IPlatformTelemetryRegistrationResult **result)
+{
+    return pt_client_Register(iface, id, result);
+}
+static const struct IPlatformTelemetryClientStaticsVtbl pt_client_statics_vtbl =
+{
+    pt_client_statics_QueryInterface, pt_client_statics_AddRef, pt_client_statics_Release,
+    pt_client_statics_GetIids, pt_client_statics_GetRuntimeClassName, pt_client_statics_GetTrustLevel,
+    pt_client_Register, pt_client_RegisterWithSettings,
+};
+static struct pt_client_statics_impl pt_client_statics =
+{
+    {&pt_client_factory_vtbl}, {&pt_client_statics_vtbl}, 1,
+};
+
+/* =====================================================================
+ * Windows.System.UserProfile.UserProfilePersonalizationSettings
+ * ===================================================================== */
+static HRESULT WINAPI upps_QI(IUserProfilePersonalizationSettings *iface, REFIID iid, void **out)
+{
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IUserProfilePersonalizationSettings))
+    {
+        *out = iface;
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG WINAPI upps_AddRef(IUserProfilePersonalizationSettings *iface) { return 2; }
+static ULONG WINAPI upps_Release(IUserProfilePersonalizationSettings *iface) { return 1; }
+static HRESULT WINAPI upps_GetIids(IUserProfilePersonalizationSettings *iface, ULONG *c, IID **i)
+{
+    if (!c || !i) return E_POINTER;
+    *c = 1;
+    if (!(*i = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*i)[0] = IID_IUserProfilePersonalizationSettings;
+    return S_OK;
+}
+static HRESULT WINAPI upps_GetRuntimeClassName(IUserProfilePersonalizationSettings *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.System.UserProfile.UserProfilePersonalizationSettings";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+static HRESULT WINAPI upps_GetTrustLevel(IUserProfilePersonalizationSettings *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+static HRESULT WINAPI upps_TrySetLockScreenImageAsync(IUserProfilePersonalizationSettings *iface,
+                                                      IInspectable *image_file, IInspectable **op)
+{
+    if (op) *op = NULL;
+    return E_NOTIMPL;
+}
+static HRESULT WINAPI upps_TrySetWallpaperImageAsync(IUserProfilePersonalizationSettings *iface,
+                                                     IInspectable *image_file, IInspectable **op)
+{
+    if (op) *op = NULL;
+    return E_NOTIMPL;
+}
+static const struct IUserProfilePersonalizationSettingsVtbl upps_vtbl =
+{
+    upps_QI, upps_AddRef, upps_Release,
+    upps_GetIids, upps_GetRuntimeClassName, upps_GetTrustLevel,
+    upps_TrySetLockScreenImageAsync, upps_TrySetWallpaperImageAsync,
+};
+static IUserProfilePersonalizationSettings upps_singleton = { &upps_vtbl };
+
+struct upps_statics_impl
+{
+    IActivationFactory IActivationFactory_iface;
+    IUserProfilePersonalizationSettingsStatics IUserProfilePersonalizationSettingsStatics_iface;
+    IAgileObject IAgileObject_iface;
+    LONG ref;
+};
+static inline struct upps_statics_impl *impl_from_upps_factory(IActivationFactory *iface)
+{
+    return CONTAINING_RECORD(iface, struct upps_statics_impl, IActivationFactory_iface);
+}
+static HRESULT WINAPI upps_factory_QI(IActivationFactory *iface, REFIID iid, void **out)
+{
+    struct upps_statics_impl *impl = impl_from_upps_factory(iface);
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) || IsEqualGUID(iid, &IID_IActivationFactory))
+    {
+        *out = &impl->IActivationFactory_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IUserProfilePersonalizationSettingsStatics))
+    {
+        *out = &impl->IUserProfilePersonalizationSettingsStatics_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IAgileObject))
+    {
+        *out = &impl->IAgileObject_iface;
+        IUnknown_AddRef((IUnknown *)*out);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG WINAPI upps_factory_AddRef(IActivationFactory *iface)
+{
+    return InterlockedIncrement(&impl_from_upps_factory(iface)->ref);
+}
+static ULONG WINAPI upps_factory_Release(IActivationFactory *iface)
+{
+    return InterlockedDecrement(&impl_from_upps_factory(iface)->ref);
+}
+static HRESULT WINAPI upps_factory_GetIids(IActivationFactory *iface, ULONG *c, IID **i)
+{
+    if (!c || !i) return E_POINTER;
+    *c = 1;
+    if (!(*i = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*i)[0] = IID_IUserProfilePersonalizationSettingsStatics;
+    return S_OK;
+}
+static HRESULT WINAPI upps_factory_GetRuntimeClassName(IActivationFactory *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.System.UserProfile.UserProfilePersonalizationSettings";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+static HRESULT WINAPI upps_factory_GetTrustLevel(IActivationFactory *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+static HRESULT WINAPI upps_factory_ActivateInstance(IActivationFactory *iface, IInspectable **instance)
+{
+    if (instance) *instance = NULL;
+    return E_NOTIMPL;
+}
+static const struct IActivationFactoryVtbl upps_factory_vtbl =
+{
+    upps_factory_QI, upps_factory_AddRef, upps_factory_Release,
+    upps_factory_GetIids, upps_factory_GetRuntimeClassName, upps_factory_GetTrustLevel,
+    upps_factory_ActivateInstance,
+};
+static HRESULT WINAPI upps_agile_QI(IAgileObject *iface, REFIID iid, void **out)
+{
+    struct upps_statics_impl *impl = CONTAINING_RECORD(iface, struct upps_statics_impl, IAgileObject_iface);
+    return upps_factory_QI(&impl->IActivationFactory_iface, iid, out);
+}
+static ULONG WINAPI upps_agile_AddRef(IAgileObject *iface)
+{
+    struct upps_statics_impl *impl = CONTAINING_RECORD(iface, struct upps_statics_impl, IAgileObject_iface);
+    return upps_factory_AddRef(&impl->IActivationFactory_iface);
+}
+static ULONG WINAPI upps_agile_Release(IAgileObject *iface)
+{
+    struct upps_statics_impl *impl = CONTAINING_RECORD(iface, struct upps_statics_impl, IAgileObject_iface);
+    return upps_factory_Release(&impl->IActivationFactory_iface);
+}
+static const struct IAgileObjectVtbl upps_agile_vtbl =
+{
+    upps_agile_QI, upps_agile_AddRef, upps_agile_Release,
+};
+DEFINE_IINSPECTABLE(upps_statics, IUserProfilePersonalizationSettingsStatics, struct upps_statics_impl, IActivationFactory_iface)
+static HRESULT WINAPI upps_statics_get_Current(IUserProfilePersonalizationSettingsStatics *iface,
+                                               IUserProfilePersonalizationSettings **value)
+{
+    if (!value) return E_POINTER;
+    *value = &upps_singleton;
+    return S_OK;
+}
+static HRESULT WINAPI upps_statics_IsSupported(IUserProfilePersonalizationSettingsStatics *iface, boolean *result)
+{
+    if (!result) return E_POINTER;
+    *result = FALSE;
+    return S_OK;
+}
+static const struct IUserProfilePersonalizationSettingsStaticsVtbl upps_statics_vtbl =
+{
+    upps_statics_QueryInterface, upps_statics_AddRef, upps_statics_Release,
+    upps_statics_GetIids, upps_statics_GetRuntimeClassName, upps_statics_GetTrustLevel,
+    upps_statics_get_Current, upps_statics_IsSupported,
+};
+static struct upps_statics_impl upps_statics =
+{
+    {&upps_factory_vtbl}, {&upps_statics_vtbl}, {&upps_agile_vtbl}, 1,
+};
+
+/* =====================================================================
+ * Windows.System.Profile.PlatformAutomaticAppSignInManager
+ * ===================================================================== */
+struct auto_signin_statics_impl
+{
+    IActivationFactory IActivationFactory_iface;
+    IPlatformAutomaticAppSignInManagerStatics IPlatformAutomaticAppSignInManagerStatics_iface;
+    LONG ref;
+};
+static inline struct auto_signin_statics_impl *impl_from_auto_signin_factory(IActivationFactory *iface)
+{
+    return CONTAINING_RECORD(iface, struct auto_signin_statics_impl, IActivationFactory_iface);
+}
+static HRESULT WINAPI auto_signin_factory_QI(IActivationFactory *iface, REFIID iid, void **out)
+{
+    struct auto_signin_statics_impl *impl = impl_from_auto_signin_factory(iface);
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) || IsEqualGUID(iid, &IID_IActivationFactory))
+    {
+        *out = &impl->IActivationFactory_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IPlatformAutomaticAppSignInManagerStatics))
+    {
+        *out = &impl->IPlatformAutomaticAppSignInManagerStatics_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG WINAPI auto_signin_factory_AddRef(IActivationFactory *iface) { return InterlockedIncrement(&impl_from_auto_signin_factory(iface)->ref); }
+static ULONG WINAPI auto_signin_factory_Release(IActivationFactory *iface) { return InterlockedDecrement(&impl_from_auto_signin_factory(iface)->ref); }
+static HRESULT WINAPI auto_signin_factory_GetIids(IActivationFactory *iface, ULONG *c, IID **i)
+{
+    if (!c || !i) return E_POINTER;
+    *c = 1;
+    if (!(*i = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*i)[0] = IID_IPlatformAutomaticAppSignInManagerStatics;
+    return S_OK;
+}
+static HRESULT WINAPI auto_signin_factory_GetRuntimeClassName(IActivationFactory *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.System.Profile.PlatformAutomaticAppSignInManager";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+static HRESULT WINAPI auto_signin_factory_GetTrustLevel(IActivationFactory *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+static HRESULT WINAPI auto_signin_factory_ActivateInstance(IActivationFactory *iface, IInspectable **instance)
+{
+    if (instance) *instance = NULL;
+    return E_NOTIMPL;
+}
+static const struct IActivationFactoryVtbl auto_signin_factory_vtbl =
+{
+    auto_signin_factory_QI, auto_signin_factory_AddRef, auto_signin_factory_Release,
+    auto_signin_factory_GetIids, auto_signin_factory_GetRuntimeClassName,
+    auto_signin_factory_GetTrustLevel, auto_signin_factory_ActivateInstance,
+};
+DEFINE_IINSPECTABLE(auto_signin_statics, IPlatformAutomaticAppSignInManagerStatics, struct auto_signin_statics_impl, IActivationFactory_iface)
+static HRESULT WINAPI auto_signin_get_Policy(IPlatformAutomaticAppSignInManagerStatics *iface, INT32 *value)
+{
+    if (!value) return E_POINTER;
+    *value = 0; /* PlatformAutomaticAppSignInPolicy_Unknown */
+    return S_OK;
+}
+static const struct IPlatformAutomaticAppSignInManagerStaticsVtbl auto_signin_statics_vtbl =
+{
+    auto_signin_statics_QueryInterface, auto_signin_statics_AddRef, auto_signin_statics_Release,
+    auto_signin_statics_GetIids, auto_signin_statics_GetRuntimeClassName, auto_signin_statics_GetTrustLevel,
+    auto_signin_get_Policy,
+};
+static struct auto_signin_statics_impl auto_signin_statics =
+{
+    {&auto_signin_factory_vtbl}, {&auto_signin_statics_vtbl}, 1,
+};
+
+/* =====================================================================
+ * Windows.System.RemoteDesktop.InteractiveSession
+ * ===================================================================== */
+struct interactive_session_statics_impl
+{
+    IActivationFactory IActivationFactory_iface;
+    IInteractiveSessionStatics IInteractiveSessionStatics_iface;
+    LONG ref;
+};
+static inline struct interactive_session_statics_impl *impl_from_is_factory(IActivationFactory *iface)
+{
+    return CONTAINING_RECORD(iface, struct interactive_session_statics_impl, IActivationFactory_iface);
+}
+static HRESULT WINAPI is_factory_QI(IActivationFactory *iface, REFIID iid, void **out)
+{
+    struct interactive_session_statics_impl *impl = impl_from_is_factory(iface);
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) || IsEqualGUID(iid, &IID_IActivationFactory))
+    {
+        *out = &impl->IActivationFactory_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IInteractiveSessionStatics))
+    {
+        *out = &impl->IInteractiveSessionStatics_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG WINAPI is_factory_AddRef(IActivationFactory *iface) { return InterlockedIncrement(&impl_from_is_factory(iface)->ref); }
+static ULONG WINAPI is_factory_Release(IActivationFactory *iface) { return InterlockedDecrement(&impl_from_is_factory(iface)->ref); }
+static HRESULT WINAPI is_factory_GetIids(IActivationFactory *iface, ULONG *c, IID **i)
+{
+    if (!c || !i) return E_POINTER;
+    *c = 1;
+    if (!(*i = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*i)[0] = IID_IInteractiveSessionStatics;
+    return S_OK;
+}
+static HRESULT WINAPI is_factory_GetRuntimeClassName(IActivationFactory *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.System.RemoteDesktop.InteractiveSession";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+static HRESULT WINAPI is_factory_GetTrustLevel(IActivationFactory *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+static HRESULT WINAPI is_factory_ActivateInstance(IActivationFactory *iface, IInspectable **instance)
+{
+    if (instance) *instance = NULL;
+    return E_NOTIMPL;
+}
+static const struct IActivationFactoryVtbl is_factory_vtbl =
+{
+    is_factory_QI, is_factory_AddRef, is_factory_Release,
+    is_factory_GetIids, is_factory_GetRuntimeClassName, is_factory_GetTrustLevel, is_factory_ActivateInstance,
+};
+DEFINE_IINSPECTABLE(is_statics, IInteractiveSessionStatics, struct interactive_session_statics_impl, IActivationFactory_iface)
+static HRESULT WINAPI is_get_IsRemote(IInteractiveSessionStatics *iface, boolean *value)
+{
+    if (!value) return E_POINTER;
+    *value = FALSE;
+    return S_OK;
+}
+static const struct IInteractiveSessionStaticsVtbl is_statics_vtbl =
+{
+    is_statics_QueryInterface, is_statics_AddRef, is_statics_Release,
+    is_statics_GetIids, is_statics_GetRuntimeClassName, is_statics_GetTrustLevel,
+    is_get_IsRemote,
+};
+static struct interactive_session_statics_impl interactive_session_statics =
+{
+    {&is_factory_vtbl}, {&is_statics_vtbl}, 1,
+};
+
+/* =====================================================================
+ * Windows.UI.Shell.TaskbarManager
+ * ===================================================================== */
+static HRESULT WINAPI taskbar_mgr_QI(ITaskbarManager *iface, REFIID iid, void **out)
+{
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) || IsEqualGUID(iid, &IID_ITaskbarManager))
+    {
+        *out = iface;
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG WINAPI taskbar_mgr_AddRef(ITaskbarManager *iface) { return 2; }
+static ULONG WINAPI taskbar_mgr_Release(ITaskbarManager *iface) { return 1; }
+static HRESULT WINAPI taskbar_mgr_GetIids(ITaskbarManager *iface, ULONG *c, IID **i)
+{
+    if (!c || !i) return E_POINTER;
+    *c = 1;
+    if (!(*i = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*i)[0] = IID_ITaskbarManager;
+    return S_OK;
+}
+static HRESULT WINAPI taskbar_mgr_GetRuntimeClassName(ITaskbarManager *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.UI.Shell.TaskbarManager";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+static HRESULT WINAPI taskbar_mgr_GetTrustLevel(ITaskbarManager *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+static HRESULT WINAPI taskbar_mgr_get_IsSupported(ITaskbarManager *iface, boolean *value)
+{
+    if (!value) return E_POINTER;
+    *value = FALSE;
+    return S_OK;
+}
+static HRESULT WINAPI taskbar_mgr_get_IsPinningAllowed(ITaskbarManager *iface, boolean *value)
+{
+    if (!value) return E_POINTER;
+    *value = FALSE;
+    return S_OK;
+}
+static HRESULT WINAPI taskbar_mgr_IsCurrentAppPinnedAsync(ITaskbarManager *iface, IInspectable **op)
+{
+    if (op) *op = NULL;
+    return E_NOTIMPL;
+}
+static HRESULT WINAPI taskbar_mgr_IsAppListEntryPinnedAsync(ITaskbarManager *iface, IInspectable *entry, IInspectable **op)
+{
+    if (op) *op = NULL;
+    return E_NOTIMPL;
+}
+static HRESULT WINAPI taskbar_mgr_RequestPinCurrentAppAsync(ITaskbarManager *iface, IInspectable **op)
+{
+    if (op) *op = NULL;
+    return E_NOTIMPL;
+}
+static HRESULT WINAPI taskbar_mgr_RequestPinAppListEntryAsync(ITaskbarManager *iface, IInspectable *entry, IInspectable **op)
+{
+    if (op) *op = NULL;
+    return E_NOTIMPL;
+}
+static const struct ITaskbarManagerVtbl taskbar_mgr_vtbl =
+{
+    taskbar_mgr_QI, taskbar_mgr_AddRef, taskbar_mgr_Release,
+    taskbar_mgr_GetIids, taskbar_mgr_GetRuntimeClassName, taskbar_mgr_GetTrustLevel,
+    taskbar_mgr_get_IsSupported, taskbar_mgr_get_IsPinningAllowed,
+    taskbar_mgr_IsCurrentAppPinnedAsync, taskbar_mgr_IsAppListEntryPinnedAsync,
+    taskbar_mgr_RequestPinCurrentAppAsync, taskbar_mgr_RequestPinAppListEntryAsync,
+};
+static ITaskbarManager taskbar_mgr_singleton = { &taskbar_mgr_vtbl };
+
+struct taskbar_mgr_statics_impl
+{
+    IActivationFactory IActivationFactory_iface;
+    ITaskbarManagerStatics ITaskbarManagerStatics_iface;
+    LONG ref;
+};
+static inline struct taskbar_mgr_statics_impl *impl_from_tm_factory(IActivationFactory *iface)
+{
+    return CONTAINING_RECORD(iface, struct taskbar_mgr_statics_impl, IActivationFactory_iface);
+}
+static HRESULT WINAPI tm_factory_QI(IActivationFactory *iface, REFIID iid, void **out)
+{
+    struct taskbar_mgr_statics_impl *impl = impl_from_tm_factory(iface);
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) || IsEqualGUID(iid, &IID_IActivationFactory))
+    {
+        *out = &impl->IActivationFactory_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_ITaskbarManagerStatics))
+    {
+        *out = &impl->ITaskbarManagerStatics_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG WINAPI tm_factory_AddRef(IActivationFactory *iface) { return InterlockedIncrement(&impl_from_tm_factory(iface)->ref); }
+static ULONG WINAPI tm_factory_Release(IActivationFactory *iface) { return InterlockedDecrement(&impl_from_tm_factory(iface)->ref); }
+static HRESULT WINAPI tm_factory_GetIids(IActivationFactory *iface, ULONG *c, IID **i)
+{
+    if (!c || !i) return E_POINTER;
+    *c = 1;
+    if (!(*i = CoTaskMemAlloc(sizeof(IID)))) return E_OUTOFMEMORY;
+    (*i)[0] = IID_ITaskbarManagerStatics;
+    return S_OK;
+}
+static HRESULT WINAPI tm_factory_GetRuntimeClassName(IActivationFactory *iface, HSTRING *name)
+{
+    static const WCHAR cls[] = L"Windows.UI.Shell.TaskbarManager";
+    if (!name) return E_POINTER;
+    return WindowsCreateString(cls, ARRAY_SIZE(cls) - 1, name);
+}
+static HRESULT WINAPI tm_factory_GetTrustLevel(IActivationFactory *iface, TrustLevel *level)
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+static HRESULT WINAPI tm_factory_ActivateInstance(IActivationFactory *iface, IInspectable **instance)
+{
+    if (instance) *instance = NULL;
+    return E_NOTIMPL;
+}
+static const struct IActivationFactoryVtbl tm_factory_vtbl =
+{
+    tm_factory_QI, tm_factory_AddRef, tm_factory_Release,
+    tm_factory_GetIids, tm_factory_GetRuntimeClassName, tm_factory_GetTrustLevel, tm_factory_ActivateInstance,
+};
+DEFINE_IINSPECTABLE(tm_statics, ITaskbarManagerStatics, struct taskbar_mgr_statics_impl, IActivationFactory_iface)
+static HRESULT WINAPI tm_statics_GetDefault(ITaskbarManagerStatics *iface, ITaskbarManager **result)
+{
+    if (!result) return E_POINTER;
+    *result = &taskbar_mgr_singleton;
+    return S_OK;
+}
+static const struct ITaskbarManagerStaticsVtbl tm_statics_vtbl =
+{
+    tm_statics_QueryInterface, tm_statics_AddRef, tm_statics_Release,
+    tm_statics_GetIids, tm_statics_GetRuntimeClassName, tm_statics_GetTrustLevel,
+    tm_statics_GetDefault,
+};
+static struct taskbar_mgr_statics_impl taskbar_mgr_statics =
+{
+    {&tm_factory_vtbl}, {&tm_statics_vtbl}, 1,
+};
+
 HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID riid, void **out)
 {
     TRACE("clsid %s, riid %s, out %p.\n", debugstr_guid(clsid), debugstr_guid(riid), out);
@@ -3077,6 +6761,10 @@ HRESULT WINAPI DllGetActivationFactory(HSTRING classid, IActivationFactory **fac
         IActivationFactory_AddRef((*factory = &property_value_statics.IActivationFactory_iface));
     else if (!wcscmp(buffer, L"Windows.Foundation.Collections.PropertySet"))
         IActivationFactory_AddRef((*factory = property_set_factory));
+    else if (!wcscmp(buffer, L"Windows.Foundation.Collections.ValueSet"))
+        IActivationFactory_AddRef((*factory = value_set_factory));
+    else if (!wcscmp(buffer, L"Windows.Foundation.Collections.StringMap"))
+        IActivationFactory_AddRef((*factory = string_map_factory));
     else if (!wcscmp(buffer, L"Windows.Foundation.MemoryBuffer"))
         IActivationFactory_AddRef((*factory = memory_buffer_activation_factory));
     else if (!wcscmp(buffer, L"Windows.Foundation.Deferral"))
@@ -3087,6 +6775,36 @@ HRESULT WINAPI DllGetActivationFactory(HSTRING classid, IActivationFactory **fac
         IActivationFactory_AddRef((*factory = data_writer_activation_factory));
     else if (!wcscmp(buffer, L"Windows.Storage.Streams.DataReader"))
         IActivationFactory_AddRef((*factory = data_reader_activation_factory));
+    else if (!wcscmp(buffer, L"Windows.Foundation.GuidHelper"))
+        IActivationFactory_AddRef((*factory = &guid_helper_statics.IActivationFactory_iface));
+    else if (!wcscmp(buffer, L"Windows.System.Diagnostics.ProcessDiagnosticInfo"))
+        IActivationFactory_AddRef((*factory = &process_diagnostic_info_statics.IActivationFactory_iface));
+    else if (!wcscmp(buffer, L"Windows.UI.ViewManagement.ApplicationViewScaling"))
+        IActivationFactory_AddRef((*factory = &app_view_scaling_statics.IActivationFactory_iface));
+    else if (!wcscmp(buffer, L"Windows.System.Power.PowerManager"))
+        IActivationFactory_AddRef((*factory = &power_manager_statics.IActivationFactory_iface));
+    else if (!wcscmp(buffer, L"Windows.Devices.Sensors.SimpleOrientationSensor"))
+        IActivationFactory_AddRef((*factory = &simple_orientation_sensor_statics.IActivationFactory_iface));
+    else if (!wcscmp(buffer, L"Windows.Devices.Sensors.Accelerometer"))
+        IActivationFactory_AddRef((*factory = &accelerometer_statics.IActivationFactory_iface));
+    else if (!wcscmp(buffer, L"Windows.Devices.Sensors.Gyrometer"))
+        IActivationFactory_AddRef((*factory = &gyrometer_statics.IActivationFactory_iface));
+    else if (!wcscmp(buffer, L"Windows.Devices.Power.Battery"))
+        IActivationFactory_AddRef((*factory = &battery_statics.IActivationFactory_iface));
+    else if (!wcscmp(buffer, L"Windows.System.Display.DisplayRequest"))
+        IActivationFactory_AddRef((*factory = &display_request_factory));
+    else if (!wcscmp(buffer, L"Windows.System.Diagnostics.Telemetry.PlatformTelemetryClient"))
+        IActivationFactory_AddRef((*factory = &pt_client_statics.IActivationFactory_iface));
+    else if (!wcscmp(buffer, L"Windows.System.Diagnostics.Telemetry.PlatformTelemetryRegistrationSettings"))
+        IActivationFactory_AddRef((*factory = &pt_settings_factory));
+    else if (!wcscmp(buffer, L"Windows.System.UserProfile.UserProfilePersonalizationSettings"))
+        IActivationFactory_AddRef((*factory = &upps_statics.IActivationFactory_iface));
+    else if (!wcscmp(buffer, L"Windows.System.Profile.PlatformAutomaticAppSignInManager"))
+        IActivationFactory_AddRef((*factory = &auto_signin_statics.IActivationFactory_iface));
+    else if (!wcscmp(buffer, L"Windows.System.RemoteDesktop.InteractiveSession"))
+        IActivationFactory_AddRef((*factory = &interactive_session_statics.IActivationFactory_iface));
+    else if (!wcscmp(buffer, L"Windows.UI.Shell.TaskbarManager"))
+        IActivationFactory_AddRef((*factory = &taskbar_mgr_statics.IActivationFactory_iface));
 
     if (*factory) return S_OK;
     return CLASS_E_CLASSNOTAVAILABLE;

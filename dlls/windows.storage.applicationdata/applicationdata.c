@@ -20,6 +20,7 @@
 
 #include "private.h"
 #include "roapi.h"
+#include "weakreference.h"
 #include "wine/debug.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(data);
@@ -1743,12 +1744,16 @@ struct data_changed_entry
     ITypedEventHandler_ApplicationData_IInspectable *handler;
 };
 
+struct appdata_weak_ref;
+
 struct application_data
 {
     IApplicationData IApplicationData_iface;
     IApplicationData2 IApplicationData2_iface;
     IApplicationData3 IApplicationData3_iface;
     IClosable IClosable_iface;
+    IWeakReferenceSource IWeakReferenceSource_iface;
+    struct appdata_weak_ref *weak_ref;
     IUnknown *ftm;
     LONG ref;
 
@@ -1782,6 +1787,150 @@ static BOOL appdata_is_closed( struct application_data *impl )
     LeaveCriticalSection( &impl->cs );
     return closed;
 }
+
+static const IID appdata_IID_IWeakReference = { 0x00000037, 0x0000, 0x0000, { 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 } };
+static const IID appdata_IID_IWeakReferenceSource = { 0x00000038, 0x0000, 0x0000, { 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 } };
+
+struct appdata_weak_ref
+{
+    IWeakReference IWeakReference_iface;
+    LONG ref;
+    SRWLOCK lock;
+    struct application_data *target;
+};
+
+static inline struct appdata_weak_ref *weak_from_IWeakReference( IWeakReference *iface )
+{
+    return CONTAINING_RECORD( iface, struct appdata_weak_ref, IWeakReference_iface );
+}
+
+static HRESULT WINAPI appdata_weak_QueryInterface( IWeakReference *iface, REFIID iid, void **out )
+{
+    if (!out) return E_POINTER;
+    if (IsEqualIID( iid, &IID_IUnknown ) ||
+        IsEqualIID( iid, &appdata_IID_IWeakReference ) ||
+        IsEqualIID( iid, &IID_IAgileObject ))
+    {
+        *out = iface;
+        IWeakReference_AddRef( iface );
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI appdata_weak_AddRef( IWeakReference *iface )
+{
+    return InterlockedIncrement( &weak_from_IWeakReference( iface )->ref );
+}
+
+static ULONG WINAPI appdata_weak_Release( IWeakReference *iface )
+{
+    struct appdata_weak_ref *wr = weak_from_IWeakReference( iface );
+    ULONG ref = InterlockedDecrement( &wr->ref );
+    if (!ref) free( wr );
+    return ref;
+}
+
+static HRESULT WINAPI appdata_weak_Resolve( IWeakReference *iface, REFIID iid, IInspectable **out )
+{
+    struct appdata_weak_ref *wr = weak_from_IWeakReference( iface );
+    struct application_data *target = NULL;
+    HRESULT hr;
+
+    if (!out) return E_POINTER;
+    *out = NULL;
+
+    AcquireSRWLockShared( &wr->lock );
+    if (wr->target)
+    {
+        LONG cur;
+        while ((cur = wr->target->ref) > 0)
+        {
+            if (InterlockedCompareExchange( &wr->target->ref, cur + 1, cur ) == cur)
+            {
+                target = wr->target;
+                break;
+            }
+        }
+    }
+    ReleaseSRWLockShared( &wr->lock );
+
+    if (!target) return S_OK;
+
+    hr = IApplicationData_QueryInterface( &target->IApplicationData_iface, iid, (void **)out );
+    IApplicationData_Release( &target->IApplicationData_iface );
+    return hr;
+}
+
+static const IWeakReferenceVtbl appdata_weak_ref_vtbl =
+{
+    appdata_weak_QueryInterface,
+    appdata_weak_AddRef,
+    appdata_weak_Release,
+    appdata_weak_Resolve,
+};
+
+static inline struct application_data *impl_from_IWeakReferenceSource( IWeakReferenceSource *iface )
+{
+    return CONTAINING_RECORD( iface, struct application_data, IWeakReferenceSource_iface );
+}
+
+static HRESULT WINAPI appdata_weak_src_QueryInterface( IWeakReferenceSource *iface, REFIID iid, void **out )
+{
+    struct application_data *impl = impl_from_IWeakReferenceSource( iface );
+    return IApplicationData_QueryInterface( &impl->IApplicationData_iface, iid, out );
+}
+
+static ULONG WINAPI appdata_weak_src_AddRef( IWeakReferenceSource *iface )
+{
+    struct application_data *impl = impl_from_IWeakReferenceSource( iface );
+    return IApplicationData_AddRef( &impl->IApplicationData_iface );
+}
+
+static ULONG WINAPI appdata_weak_src_Release( IWeakReferenceSource *iface )
+{
+    struct application_data *impl = impl_from_IWeakReferenceSource( iface );
+    return IApplicationData_Release( &impl->IApplicationData_iface );
+}
+
+static HRESULT WINAPI appdata_weak_src_GetWeakReference( IWeakReferenceSource *iface, IWeakReference **out )
+{
+    struct application_data *impl = impl_from_IWeakReferenceSource( iface );
+    struct appdata_weak_ref *wr;
+
+    if (!out) return E_POINTER;
+    *out = NULL;
+
+    EnterCriticalSection( &impl->cs );
+    wr = impl->weak_ref;
+    if (!wr)
+    {
+        if (!(wr = calloc( 1, sizeof(*wr) )))
+        {
+            LeaveCriticalSection( &impl->cs );
+            return E_OUTOFMEMORY;
+        }
+        wr->IWeakReference_iface.lpVtbl = &appdata_weak_ref_vtbl;
+        wr->ref = 1;
+        InitializeSRWLock( &wr->lock );
+        wr->target = impl;
+        impl->weak_ref = wr;
+    }
+    InterlockedIncrement( &wr->ref );
+    LeaveCriticalSection( &impl->cs );
+
+    *out = &wr->IWeakReference_iface;
+    return S_OK;
+}
+
+static const IWeakReferenceSourceVtbl appdata_weak_src_vtbl =
+{
+    appdata_weak_src_QueryInterface,
+    appdata_weak_src_AddRef,
+    appdata_weak_src_Release,
+    appdata_weak_src_GetWeakReference,
+};
 
 static HRESULT WINAPI application_data_QueryInterface( IApplicationData *iface, REFIID iid, void **out )
 {
@@ -1817,6 +1966,12 @@ static HRESULT WINAPI application_data_QueryInterface( IApplicationData *iface, 
         InterlockedIncrement( &impl->ref );
         return S_OK;
     }
+    if (IsEqualIID( iid, &appdata_IID_IWeakReferenceSource ))
+    {
+        *out = &impl->IWeakReferenceSource_iface;
+        InterlockedIncrement( &impl->ref );
+        return S_OK;
+    }
     if (IsEqualIID( iid, &IID_IMarshal ))
         return appdata_query_ftm( (IUnknown *)iface, &impl->ftm, iid, out );
 
@@ -1839,6 +1994,14 @@ static ULONG WINAPI application_data_Release( IApplicationData *iface )
     if (!ref)
     {
         size_t i;
+        if (impl->weak_ref)
+        {
+            AcquireSRWLockExclusive( &impl->weak_ref->lock );
+            impl->weak_ref->target = NULL;
+            ReleaseSRWLockExclusive( &impl->weak_ref->lock );
+            IWeakReference_Release( &impl->weak_ref->IWeakReference_iface );
+            impl->weak_ref = NULL;
+        }
         InterlockedIncrement( &impl->ref );
         for (i = 0; i < impl->event_count; i++)
             ITypedEventHandler_ApplicationData_IInspectable_Release( impl->events[i].handler );
@@ -2479,6 +2642,7 @@ static HRESULT application_data_create( IApplicationData **out )
     impl->IApplicationData2_iface.lpVtbl = &appdata2_vtbl;
     impl->IApplicationData3_iface.lpVtbl = &appdata3_vtbl;
     impl->IClosable_iface.lpVtbl = &appdata_closable_vtbl;
+    impl->IWeakReferenceSource_iface.lpVtbl = &appdata_weak_src_vtbl;
     impl->ref = 1;
     impl->pkg = pkg;
     InitializeCriticalSection( &impl->cs );

@@ -1,0 +1,5 @@
+TESTDLL = windows.networking.backgroundtransfer.dll
+IMPORTS = combase ole32 ws2_32 uuid
+
+SOURCES = \
+	backgroundtransfer.c

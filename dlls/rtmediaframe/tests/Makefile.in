@@ -1,0 +1,5 @@
+TESTDLL = rtmediaframe.dll
+IMPORTS = combase ole32 windowscodecs uuid
+
+SOURCES = \
+	rtmediaframe.c

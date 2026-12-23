@@ -19,7 +19,9 @@
 
 #include <stdarg.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 #include <math.h>
 
 #define COBJMACROS
@@ -27,11 +29,13 @@
 #include "winbase.h"
 #include "wingdi.h"
 #include "winuser.h"
+#include "objbase.h"
 #include "winstring.h"
 #include "activation.h"
 #include "roapi.h"
 #include "asyncinfo.h"
 #include "corewindow.h"
+#include "wincodec.h"
 #include "wine/debug.h"
 #include "wine/list.h"
 
@@ -40,10 +44,44 @@
 #define WIDL_using_Windows_UI_Core
 #define WIDL_using_Windows_Storage_Streams
 #define WIDL_using_Windows_Graphics_Display
+#define WIDL_using_Windows_Graphics_Imaging
+#include "robuffer.h"
 #include "windows.foundation.h"
 #include "windows.ui.core.h"
 #include "windows.storage.streams.h"
 #include "windows.graphics.display.h"
+#include "windows.graphics.imaging.h"
+
+HRESULT WINAPI WICCreateImagingFactory_Proxy( UINT sdk_version, IWICImagingFactory **factory );
+
+/* NativeAOT / XAML IReferenceTracker IID - must return E_NOINTERFACE */
+DEFINE_GUID( IID_IReferenceTracker, 0x11d3b13a, 0x180e, 0x4789, 0xa8, 0xbe, 0x77, 0x12, 0x88, 0x28, 0x93, 0xe6 );
+
+/* Windows.Foundation.IMemoryBufferByteAccess {5b0d3235-4dba-4d44-865e-8f1d0e4fd04d} */
+DEFINE_GUID( IID_IMemoryBufferByteAccess, 0x5b0d3235, 0x4dba, 0x4d44, 0x86, 0x5e, 0x8f, 0x1d, 0x0e, 0x4f, 0xd0, 0x4d );
+
+typedef struct IMemoryBufferByteAccess IMemoryBufferByteAccess;
+typedef struct IMemoryBufferByteAccessVtbl
+{
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)( IMemoryBufferByteAccess *This, REFIID riid, void **ppv );
+    ULONG   (STDMETHODCALLTYPE *AddRef)( IMemoryBufferByteAccess *This );
+    ULONG   (STDMETHODCALLTYPE *Release)( IMemoryBufferByteAccess *This );
+    HRESULT (STDMETHODCALLTYPE *GetBuffer)( IMemoryBufferByteAccess *This, BYTE **value, UINT32 *capacity );
+} IMemoryBufferByteAccessVtbl;
+
+struct IMemoryBufferByteAccess
+{
+    const IMemoryBufferByteAccessVtbl *lpVtbl;
+};
+
+#define IMemoryBufferByteAccess_Release( This ) ((IMemoryBufferByteAccess *)(This))->lpVtbl->Release( (IMemoryBufferByteAccess *)(This) )
+#define IMemoryBufferByteAccess_GetBuffer( This, val, cap ) ((IMemoryBufferByteAccess *)(This))->lpVtbl->GetBuffer( (IMemoryBufferByteAccess *)(This), val, cap )
+
+extern IActivationFactory *bitmap_decoder_factory;
+extern IActivationFactory *bitmap_encoder_factory;
+extern IActivationFactory *bitmap_transform_factory;
+extern IActivationFactory *bitmap_property_set_factory;
+extern IActivationFactory *bitmap_typed_value_factory;
 
 #define DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from, iface_mem, expr )             \
     static inline impl_type *impl_from( iface_type *iface )                                        \

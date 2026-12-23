@@ -46,6 +46,7 @@ static ULONG next_visual_id = 1;
 struct comp_input_sink
 {
     HANDLE handle;
+    HWND   sink_hwnd;
     BOOL   is_implicit;
     LUID   luid;
     ULONG  view_id;
@@ -231,6 +232,12 @@ static NTSTATUS create_input_sink( const void *params, HANDLE *out_handle, BOOL 
             memset( &input_sinks[i], 0, sizeof(input_sinks[i]) );
             input_sinks[i].in_use = TRUE;
             input_sinks[i].handle = alloc_dcomp_handle();
+            if (params)
+            {
+                const UINT64 *q = params;
+                if (q[0] >= 0x18 && q[2] && is_window( (HWND)(ULONG_PTR)q[2] ))
+                    input_sinks[i].sink_hwnd = (HWND)(ULONG_PTR)q[2];
+            }
             input_sinks[i].is_implicit = is_implicit;
             input_sinks[i].luid.LowPart = i + 1;
             input_sinks[i].view_id = i + 1;
@@ -249,8 +256,36 @@ static NTSTATUS create_input_sink( const void *params, HANDLE *out_handle, BOOL 
  */
 NTSTATUS WINAPI NtCreateCompositionInputSink( const void *params, HANDLE *out_handle )
 {
-    TRACE( "(%p, %p)\n", params, out_handle );
-    return create_input_sink( params, out_handle, FALSE );
+    NTSTATUS status = create_input_sink( params, out_handle, FALSE );
+    TRACE( "(%p, %p -> %p) status=%#x\n", params, out_handle, out_handle ? *out_handle : NULL, status );
+    return status;
+}
+
+HWND get_composition_input_sink_hwnd_for_window( HWND hwnd )
+{
+    static const WCHAR prop_nameW[] = {
+        '_','_','w','i','n','e','_','d','c','o','m','p','_','i','n','p','u','t','_','s','i','n','k',0
+    };
+    HANDLE sink_handle;
+    HWND ret = NULL;
+    int i;
+
+    if (!hwnd) return NULL;
+    sink_handle = NtUserGetProp( hwnd, prop_nameW );
+    if (!sink_handle) return NULL;
+
+    pthread_mutex_lock( &dcomp_lock );
+    for (i = 0; i < MAX_DCOMP_OBJECTS; i++)
+    {
+        if (input_sinks[i].in_use && input_sinks[i].handle == sink_handle &&
+            input_sinks[i].sink_hwnd && is_window( input_sinks[i].sink_hwnd ))
+        {
+            ret = input_sinks[i].sink_hwnd;
+            break;
+        }
+    }
+    pthread_mutex_unlock( &dcomp_lock );
+    return ret;
 }
 
 /*****************************************************************

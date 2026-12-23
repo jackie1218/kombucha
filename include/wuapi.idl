@@ -134,6 +134,23 @@ typedef [public] enum tagDeploymentAction
     daDetection
 } DeploymentAction;
 
+typedef [public] enum tagSearchScope
+{
+    searchScopeDefault = 0,
+    searchScopeMachineOnly = 1,
+    searchScopeCurrentUserOnly = 2,
+    searchScopeMachineAndCurrentUser = 3,
+    searchScopeMachineAndAllUsers = 4,
+    searchScopeAllUsers = 5,
+} SearchScope;
+
+typedef [public] enum tagUpdateServiceRegistrationState
+{
+    usrsNotRegistered = 1,
+    usrsRegistrationPending = 2,
+    usrsRegistered = 3,
+} UpdateServiceRegistrationState;
+
 [
     object,
     oleautomation,
@@ -944,6 +961,70 @@ interface IUpdateSearcher : IDispatch
 
 [
     object,
+    uuid(4cbdcb2d-1589-4beb-bd1c-3e582ff0add0),
+    oleautomation,
+    dual,
+    nonextensible,
+    pointer_default(unique),
+]
+interface IUpdateSearcher2 : IUpdateSearcher
+{
+    [propget, id(0x60030001)]
+    HRESULT IgnoreDownloadPriority(
+        [out, retval] VARIANT_BOOL *retval);
+
+    [propput, id(0x60030001)]
+    HRESULT IgnoreDownloadPriority(
+        [in] VARIANT_BOOL value);
+}
+
+[
+    object,
+    uuid(04c6895d-eaf2-4034-97f3-311de9be413a),
+    oleautomation,
+    dual,
+    nonextensible,
+    pointer_default(unique),
+]
+interface IUpdateSearcher3 : IUpdateSearcher2
+{
+    [propget, id(0x60040001)]
+    HRESULT SearchScope(
+        [out, retval] SearchScope *retval);
+
+    [propput, id(0x60040001)]
+    HRESULT SearchScope(
+        [in] SearchScope value);
+}
+
+[
+    object,
+    oleautomation,
+    dual,
+    nonextensible,
+    uuid(a700a634-2850-4c47-938a-9e4b6e5af9a6),
+    pointer_default(unique),
+]
+interface ISearchCompletedCallbackArgs : IDispatch
+{
+}
+
+[
+    object,
+    oleautomation,
+    nonextensible,
+    uuid(88aee058-d4b0-4725-a2f1-814a67ae964c),
+    pointer_default(unique),
+]
+interface ISearchCompletedCallback : IUnknown
+{
+    HRESULT Invoke(
+        [in] ISearchJob *searchJob,
+        [in] ISearchCompletedCallbackArgs *callbackArgs);
+}
+
+[
+    object,
     oleautomation,
     dual,
     nonextensible,
@@ -1047,6 +1128,60 @@ interface IDownloadResult : IDispatch
     [id(0x60020003)]
     HRESULT GetUpdateResult( [in] LONG updateIndex,
                              [out, retval] IUpdateDownloadResult **retval );
+}
+
+[
+    object,
+    oleautomation,
+    dual,
+    nonextensible,
+    uuid(324ff2c6-4981-4b04-9412-57481745ab24),
+    pointer_default(unique),
+]
+interface IDownloadProgressChangedCallbackArgs : IDispatch
+{
+    [propget, id(0x60020001)]
+    HRESULT Progress( [out, retval] IDownloadProgress **retval );
+}
+
+[
+    object,
+    oleautomation,
+    nonextensible,
+    uuid(8c3f1cdd-6173-4591-aebd-a56a53ca77c1),
+    pointer_default(unique),
+]
+interface IDownloadProgressChangedCallback : IUnknown
+{
+    HRESULT Invoke(
+        [in] IDownloadJob *downloadJob,
+        [in] IDownloadProgressChangedCallbackArgs *callbackArgs);
+}
+
+[
+    object,
+    oleautomation,
+    dual,
+    nonextensible,
+    uuid(fa565b23-498c-47a0-979d-e7d5b1813360),
+    pointer_default(unique),
+]
+interface IDownloadCompletedCallbackArgs : IDispatch
+{
+}
+
+[
+    object,
+    oleautomation,
+    nonextensible,
+    uuid(77254866-9f5b-4c8e-b9e2-c77a8530d64b),
+    pointer_default(unique),
+]
+interface IDownloadCompletedCallback : IUnknown
+{
+    HRESULT Invoke(
+        [in] IDownloadJob *downloadJob,
+        [in] IDownloadCompletedCallbackArgs *callbackArgs);
 }
 
 [
@@ -1205,6 +1340,60 @@ interface IInstallationResult : IDispatch
 
 [
     object,
+    oleautomation,
+    dual,
+    nonextensible,
+    uuid(e4f14e1e-689d-4218-a0b9-bc189c484a01),
+    pointer_default(unique),
+]
+interface IInstallationProgressChangedCallbackArgs : IDispatch
+{
+    [propget, id(0x60020001)]
+    HRESULT Progress( [out, retval] IInstallationProgress **retval );
+}
+
+[
+    object,
+    oleautomation,
+    nonextensible,
+    uuid(e01402d5-f8da-43ba-a012-38894bd048f1),
+    pointer_default(unique),
+]
+interface IInstallationProgressChangedCallback : IUnknown
+{
+    HRESULT Invoke(
+        [in] IInstallationJob *installationJob,
+        [in] IInstallationProgressChangedCallbackArgs *callbackArgs);
+}
+
+[
+    object,
+    oleautomation,
+    dual,
+    nonextensible,
+    uuid(250e2106-8efb-4705-9653-ef13c581b6a1),
+    pointer_default(unique),
+]
+interface IInstallationCompletedCallbackArgs : IDispatch
+{
+}
+
+[
+    object,
+    oleautomation,
+    nonextensible,
+    uuid(45f4f6f3-d602-4f98-9a8a-3efa152ad2d3),
+    pointer_default(unique),
+]
+interface IInstallationCompletedCallback : IUnknown
+{
+    HRESULT Invoke(
+        [in] IInstallationJob *installationJob,
+        [in] IInstallationCompletedCallbackArgs *callbackArgs);
+}
+
+[
+    object,
     uuid(7b929c68-ccdc-4226-96b1-8724600b54c2),
     oleautomation,
     dual,
@@ -1337,6 +1526,156 @@ interface IWindowsUpdateAgentInfo : IDispatch
 }
 
 [
+    object,
+    uuid(76b3b17e-aed6-4da5-85f0-83587f81abe3),
+    oleautomation,
+    dual,
+    nonextensible,
+    pointer_default(unique),
+]
+interface IUpdateService : IDispatch
+{
+    [propget, id(DISPID_VALUE)]
+    HRESULT Name( [out, retval] BSTR *retval );
+
+    [propget, id(0x60020001)]
+    HRESULT ContentValidationCert( [out, retval] VARIANT *retval );
+
+    [propget, id(0x60020002)]
+    HRESULT ExpirationDate( [out, retval] DATE *retval );
+
+    [propget, id(0x60020003)]
+    HRESULT IsManaged( [out, retval] VARIANT_BOOL *retval );
+
+    [propget, id(0x60020004)]
+    HRESULT IsRegisteredWithAU( [out, retval] VARIANT_BOOL *retval );
+
+    [propget, id(0x60020005)]
+    HRESULT IssueDate( [out, retval] DATE *retval );
+
+    [propget, id(0x60020006)]
+    HRESULT OffersWindowsUpdates( [out, retval] VARIANT_BOOL *retval );
+
+    [propget, id(0x60020007)]
+    HRESULT RedirectUrls( [out, retval] IStringCollection **retval );
+
+    [propget, id(0x60020008)]
+    HRESULT ServiceID( [out, retval] BSTR *retval );
+
+    [propget, id(0x6002000a)]
+    HRESULT IsScanPackageService( [out, retval] VARIANT_BOOL *retval );
+
+    [propget, id(0x6002000b)]
+    HRESULT CanRegisterWithAU( [out, retval] VARIANT_BOOL *retval );
+
+    [propget, id(0x6002000c)]
+    HRESULT ServiceUrl( [out, retval] BSTR *retval );
+
+    [propget, id(0x6002000d)]
+    HRESULT SetupPrefix( [out, retval] BSTR *retval );
+}
+
+[
+    object,
+    uuid(9b0353aa-0e52-44ff-b8b0-1f7fa0437f88),
+    oleautomation,
+    dual,
+    nonextensible,
+    pointer_default(unique),
+]
+interface IUpdateServiceCollection : IDispatch
+{
+    [propget, id(DISPID_VALUE)]
+    HRESULT Item( [in] LONG index,
+                  [out, retval] IUpdateService **retval );
+
+    [propget, id(DISPID_NEWENUM)]
+    HRESULT _NewEnum( [out, retval] IUnknown **retval );
+
+    [propget, id(0x60020001)]
+    HRESULT Count( [out, retval] LONG *retval );
+}
+
+[
+    object,
+    uuid(dde02280-12b3-4e0b-937b-6747f6acb286),
+    oleautomation,
+    dual,
+    nonextensible,
+    pointer_default(unique),
+]
+interface IUpdateServiceRegistration : IDispatch
+{
+    [propget, id(0x60020001)]
+    HRESULT RegistrationState( [out, retval] UpdateServiceRegistrationState *retval );
+
+    [propget, id(0x60020002)]
+    HRESULT ServiceID( [out, retval] BSTR *retval );
+
+    [propget, id(0x60020003)]
+    HRESULT IsPendingRegistrationWithAU( [out, retval] VARIANT_BOOL *retval );
+
+    [propget, id(0x60020004)]
+    HRESULT Service( [out, retval] IUpdateService **retval );
+}
+
+[
+    object,
+    uuid(23857e3c-02ba-44a3-9423-b1c900805f37),
+    oleautomation,
+    dual,
+    nonextensible,
+    pointer_default(unique),
+    hidden
+]
+interface IUpdateServiceManager : IDispatch
+{
+    [propget, id(0x60020001)]
+    HRESULT Services( [out, retval] IUpdateServiceCollection **retval );
+
+    [id(0x60020002)]
+    HRESULT AddService( [in] BSTR serviceID,
+                        [in] BSTR authorizationCabPath,
+                        [out, retval] IUpdateService **retval );
+
+    [id(0x60020003)]
+    HRESULT RegisterServiceWithAU( [in] BSTR serviceID );
+
+    [id(0x60020004)]
+    HRESULT RemoveService( [in] BSTR serviceID );
+
+    [id(0x60020005)]
+    HRESULT UnregisterServiceWithAU( [in] BSTR serviceID );
+
+    [id(0x60020006)]
+    HRESULT AddScanPackageService( [in] BSTR serviceName,
+                                   [in] BSTR scanFileLocation,
+                                   [in, defaultvalue(0)] LONG flags,
+                                   [out, retval] IUpdateService **retval );
+
+    [id(0x60020007)]
+    HRESULT SetOption( [in] BSTR optionName,
+                       [in] VARIANT optionValue );
+}
+
+[
+    object,
+    uuid(925cbc18-a2ea-4648-bf1c-ec8badcfe20a),
+    oleautomation,
+    dual,
+    nonextensible,
+    pointer_default(unique),
+    hidden
+]
+interface IInstallationAgent : IDispatch
+{
+    [id(0x60020001)]
+    HRESULT RecordInstallationResult( [in] BSTR installationResultCookie,
+                                      [in] LONG errorCode,
+                                      [in] IStringCollection *extendedReportingData );
+}
+
+[
     helpstring("AutomaticUpdates Class"),
     threading(both),
     progid("Microsoft.Update.AutoUpdate.1"),
@@ -1364,6 +1703,60 @@ coclass UpdateInstaller { interface IUpdateInstaller; }
 coclass UpdateSession { interface IUpdateSession; }
 
 [
+    helpstring("UpdateSearcher Class"),
+    threading(both),
+    progid("Microsoft.Update.Searcher.1"),
+    vi_progid("Microsoft.Update.Searcher"),
+    uuid(b699e5e8-67ff-4177-88b0-3684a3388bfb)
+]
+coclass UpdateSearcher { interface IUpdateSearcher3; }
+
+[
+    helpstring("UpdateDownloader Class"),
+    threading(both),
+    progid("Microsoft.Update.Downloader.1"),
+    vi_progid("Microsoft.Update.Downloader"),
+    uuid(5baf654a-5a07-4264-a255-9ff54c7151e7)
+]
+coclass UpdateDownloader { interface IUpdateDownloader; }
+
+[
+    helpstring("UpdateCollection Class"),
+    threading(both),
+    progid("Microsoft.Update.UpdateColl.1"),
+    vi_progid("Microsoft.Update.UpdateColl"),
+    uuid(13639463-00db-4646-803d-528026140d88)
+]
+coclass UpdateCollection { interface IUpdateCollection; }
+
+[
+    helpstring("StringCollection Class"),
+    threading(both),
+    progid("Microsoft.Update.StringColl.1"),
+    vi_progid("Microsoft.Update.StringColl"),
+    uuid(72c97d74-7c3b-40ae-b77d-abdb22eba6fb)
+]
+coclass StringCollection { interface IStringCollection; }
+
+[
+    helpstring("UpdateServiceManager Class"),
+    threading(both),
+    progid("Microsoft.Update.ServiceManager.1"),
+    vi_progid("Microsoft.Update.ServiceManager"),
+    uuid(f8d253d9-89a4-4daa-87b6-1168369f0b21)
+]
+coclass UpdateServiceManager { interface IUpdateServiceManager; }
+
+[
+    helpstring("WebProxy Class"),
+    threading(both),
+    progid("Microsoft.Update.WebProxy.1"),
+    vi_progid("Microsoft.Update.WebProxy"),
+    uuid(650503cf-9108-4ddc-a2ce-6c2341e1c582)
+]
+coclass WebProxy { interface IWebProxy; }
+
+[
     helpstring("SystemInformation Class"),
     threading(both),
     progid("Microsoft.Update.SystemInfo.1"),
@@ -1380,5 +1773,14 @@ coclass SystemInformation { interface ISystemInformation; }
     uuid(c2e88c2f-6f5b-4aaa-894b-55c847ad3a2d)
 ]
 coclass WindowsUpdateAgentInfo { interface IWindowsUpdateAgentInfo; }
+
+[
+    helpstring("InstallationAgent Class"),
+    threading(both),
+    progid("Microsoft.Update.InstallationAgent.1"),
+    vi_progid("Microsoft.Update.InstallationAgent"),
+    uuid(317e92fc-1679-46fd-a0b5-f08914dd8623)
+]
+coclass InstallationAgent { interface IInstallationAgent; }
 
 } /* WUApiLib */

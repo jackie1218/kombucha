@@ -1,0 +1,166 @@
+/*
+ * Copyright 2026 Kombucha contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifdef __WIDL__
+#pragma makedep header install winmd
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.storage.streams.idl";
+
+namespace Windows.Security.Cryptography.Certificates {
+    typedef enum ChainValidationResult ChainValidationResult;
+
+    interface ICertificate;
+    interface ICertificateChain;
+    interface IChainBuildingParameters;
+
+    runtimeclass Certificate;
+    runtimeclass CertificateChain;
+    runtimeclass ChainBuildingParameters;
+
+    declare {
+        interface Windows.Foundation.Collections.IIterable<Windows.Security.Cryptography.Certificates.Certificate *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Security.Cryptography.Certificates.Certificate *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Security.Cryptography.Certificates.Certificate *>;
+        interface Windows.Foundation.Collections.IVector<Windows.Security.Cryptography.Certificates.Certificate *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Security.Cryptography.Certificates.ChainValidationResult>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Security.Cryptography.Certificates.ChainValidationResult>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Security.Cryptography.Certificates.ChainValidationResult>;
+        interface Windows.Foundation.Collections.IVector<Windows.Security.Cryptography.Certificates.ChainValidationResult>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Security.Cryptography.Certificates.CertificateChain *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Security.Cryptography.Certificates.CertificateChain *>;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum ChainValidationResult
+    {
+        Success                           = 0,
+        Untrusted                         = 1,
+        Revoked                           = 2,
+        Expired                           = 3,
+        IncompleteChain                   = 4,
+        InvalidSignature                  = 5,
+        WrongUsage                        = 6,
+        InvalidName                       = 7,
+        InvalidCertificateAuthorityPolicy = 8,
+        BasicConstraintsError             = 9,
+        UnknownCriticalExtension          = 10,
+        RevocationInformationMissing      = 11,
+        RevocationFailure                 = 12,
+        OtherErrors                       = 13,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Cryptography.Certificates.ChainBuildingParameters),
+        uuid(422ba922-7c8d-47b7-b59b-b12703733ac3)
+    ]
+    interface IChainBuildingParameters : IInspectable
+    {
+        [propget] HRESULT EnhancedKeyUsages([out, retval] Windows.Foundation.Collections.IVector<HSTRING> **value);
+        [propget] HRESULT ValidationTimestamp([out, retval] Windows.Foundation.DateTime *value);
+        [propput] HRESULT ValidationTimestamp([in] Windows.Foundation.DateTime value);
+        [propget] HRESULT RevocationCheckEnabled([out, retval] boolean *value);
+        [propput] HRESULT RevocationCheckEnabled([in] boolean value);
+        [propget] HRESULT NetworkRetrievalEnabled([out, retval] boolean *value);
+        [propput] HRESULT NetworkRetrievalEnabled([in] boolean value);
+        [propget] HRESULT AuthorityInformationAccessEnabled([out, retval] boolean *value);
+        [propput] HRESULT AuthorityInformationAccessEnabled([in] boolean value);
+        [propget] HRESULT CurrentTimeValidationEnabled([out, retval] boolean *value);
+        [propput] HRESULT CurrentTimeValidationEnabled([in] boolean value);
+        [propget] HRESULT ExclusiveTrustRoots([out, retval] Windows.Foundation.Collections.IVector<Windows.Security.Cryptography.Certificates.Certificate *> **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Cryptography.Certificates.CertificateChain),
+        uuid(20bf5385-3691-4501-a62c-fd97278b31ee)
+    ]
+    interface ICertificateChain : IInspectable
+    {
+        [overload("Validate")] HRESULT Validate([out, retval] Windows.Security.Cryptography.Certificates.ChainValidationResult *status);
+        HRESULT GetCertificates([in] boolean includeRoot, [out, retval] Windows.Foundation.Collections.IVectorView<Windows.Security.Cryptography.Certificates.Certificate *> **certificates);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Cryptography.Certificates.Certificate),
+        uuid(333f740c-04d8-43b3-b278-8c5fcc9be5a0)
+    ]
+    interface ICertificate : IInspectable
+    {
+        [overload("BuildChainAsync")] HRESULT BuildChainAsync(
+            [in] Windows.Foundation.Collections.IIterable<Windows.Security.Cryptography.Certificates.Certificate *> *certificates,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Security.Cryptography.Certificates.CertificateChain *> **value);
+        [overload("BuildChainAsync")] HRESULT BuildChainWithParametersAsync(
+            [in] Windows.Foundation.Collections.IIterable<Windows.Security.Cryptography.Certificates.Certificate *> *certificates,
+            [in] Windows.Security.Cryptography.Certificates.ChainBuildingParameters *parameters,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Security.Cryptography.Certificates.CertificateChain *> **value);
+        [propget] HRESULT SerialNumber([out] UINT32 *__valueSize, [out, retval, size_is(, *__valueSize)] BYTE **value);
+        [overload("GetHashValue")] HRESULT GetHashValue([out] UINT32 *__valueSize, [out, retval, size_is(, *__valueSize)] BYTE **value);
+        [overload("GetHashValue")] HRESULT GetHashValueWithAlgorithm([in] HSTRING hashAlgorithmName, [out] UINT32 *__valueSize, [out, retval, size_is(, *__valueSize)] BYTE **value);
+        HRESULT GetCertificateBlob([out, retval] Windows.Storage.Streams.IBuffer **value);
+        [propget] HRESULT Subject([out, retval] HSTRING *value);
+        [propget] HRESULT Issuer([out, retval] HSTRING *value);
+        [propget] HRESULT HasPrivateKey([out, retval] boolean *value);
+        [propget] HRESULT IsStronglyProtected([out, retval] boolean *value);
+        [propget] HRESULT ValidFrom([out, retval] Windows.Foundation.DateTime *value);
+        [propget] HRESULT ValidTo([out, retval] Windows.Foundation.DateTime *value);
+        [propget] HRESULT EnhancedKeyUsages([out, retval] Windows.Foundation.Collections.IVectorView<HSTRING> **value);
+        [propput] HRESULT FriendlyName([in] HSTRING value);
+        [propget] HRESULT FriendlyName([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass ChainBuildingParameters
+    {
+        [default] interface Windows.Security.Cryptography.Certificates.IChainBuildingParameters;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass CertificateChain
+    {
+        [default] interface Windows.Security.Cryptography.Certificates.ICertificateChain;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass Certificate
+    {
+        [default] interface Windows.Security.Cryptography.Certificates.ICertificate;
+    }
+}

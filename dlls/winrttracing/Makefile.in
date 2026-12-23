@@ -1,0 +1,8 @@
+MODULE  = winrttracing.dll
+IMPORTS = combase ole32 advapi32 uuid
+
+SOURCES = \
+	classes.idl \
+	logging.c \
+	main.c \
+	session.c

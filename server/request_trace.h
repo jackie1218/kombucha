@@ -3706,6 +3706,124 @@ static void dump_alpc_create_port_reply( const struct alpc_create_port_reply *re
     fprintf( stderr, " handle=%04x", req->handle );
 }
 
+static void dump_alpc_connect_port_request( const struct alpc_connect_port_request *req )
+{
+    fprintf( stderr, " rootdir=%04x", req->rootdir );
+    fprintf( stderr, ", reply_event=%04x", req->reply_event );
+    fprintf( stderr, ", send_handle=%04x", req->send_handle );
+    fprintf( stderr, ", attributes=%08x", req->attributes );
+    fprintf( stderr, ", flags=%08x", req->flags );
+    fprintf( stderr, ", handle_flags=%08x", req->handle_flags );
+    fprintf( stderr, ", handle_access=%08x", req->handle_access );
+    fprintf( stderr, ", name_len=%08x", req->name_len );
+    fprintf( stderr, ", valid_attrs=%08x", req->valid_attrs );
+    dump_uint64( ", max_msg_len=", &req->max_msg_len );
+    dump_varargs_bytes( ", data=", cur_size );
+}
+
+static void dump_alpc_connect_port_reply( const struct alpc_connect_port_reply *req )
+{
+    fprintf( stderr, " handle=%04x", req->handle );
+    fprintf( stderr, ", msg_id=%08x", req->msg_id );
+}
+
+static void dump_alpc_accept_connect_port_request( const struct alpc_accept_connect_port_request *req )
+{
+    fprintf( stderr, " conn_port=%04x", req->conn_port );
+    fprintf( stderr, ", send_handle=%04x", req->send_handle );
+    fprintf( stderr, ", flags=%08x", req->flags );
+    fprintf( stderr, ", msg_id=%08x", req->msg_id );
+    fprintf( stderr, ", accept=%08x", req->accept );
+    fprintf( stderr, ", handle_flags=%08x", req->handle_flags );
+    fprintf( stderr, ", handle_access=%08x", req->handle_access );
+    fprintf( stderr, ", valid_attrs=%08x", req->valid_attrs );
+    dump_uint64( ", port_context=", &req->port_context );
+    dump_uint64( ", max_msg_len=", &req->max_msg_len );
+    dump_varargs_bytes( ", data=", cur_size );
+}
+
+static void dump_alpc_accept_connect_port_reply( const struct alpc_accept_connect_port_reply *req )
+{
+    fprintf( stderr, " handle=%04x", req->handle );
+}
+
+static void dump_alpc_send_message_request( const struct alpc_send_message_request *req )
+{
+    fprintf( stderr, " port=%04x", req->port );
+    fprintf( stderr, ", reply_event=%04x", req->reply_event );
+    fprintf( stderr, ", send_handle=%04x", req->send_handle );
+    fprintf( stderr, ", flags=%08x", req->flags );
+    fprintf( stderr, ", type_info=%08x", req->type_info );
+    fprintf( stderr, ", msg_id=%08x", req->msg_id );
+    fprintf( stderr, ", callback_id=%08x", req->callback_id );
+    fprintf( stderr, ", handle_flags=%08x", req->handle_flags );
+    fprintf( stderr, ", handle_access=%08x", req->handle_access );
+    fprintf( stderr, ", valid_attrs=%08x", req->valid_attrs );
+    dump_uint64( ", msg_context=", &req->msg_context );
+    dump_varargs_bytes( ", data=", cur_size );
+}
+
+static void dump_alpc_send_message_reply( const struct alpc_send_message_reply *req )
+{
+    fprintf( stderr, " msg_id=%08x", req->msg_id );
+    fprintf( stderr, ", sequence=%08x", req->sequence );
+}
+
+static void dump_alpc_recv_message_request( const struct alpc_recv_message_request *req )
+{
+    fprintf( stderr, " port=%04x", req->port );
+    fprintf( stderr, ", sync_msg_id=%08x", req->sync_msg_id );
+    fprintf( stderr, ", is_connect=%08x", req->is_connect );
+    fprintf( stderr, ", alloc_attrs=%08x", req->alloc_attrs );
+}
+
+static void dump_alpc_recv_message_reply( const struct alpc_recv_message_reply *req )
+{
+    fprintf( stderr, " type_info=%08x", req->type_info );
+    fprintf( stderr, ", msg_id=%08x", req->msg_id );
+    fprintf( stderr, ", callback_id=%08x", req->callback_id );
+    fprintf( stderr, ", sequence=%08x", req->sequence );
+    fprintf( stderr, ", client_pid=%04x", req->client_pid );
+    fprintf( stderr, ", client_tid=%04x", req->client_tid );
+    fprintf( stderr, ", valid_attrs=%08x", req->valid_attrs );
+    fprintf( stderr, ", recv_handle=%04x", req->recv_handle );
+    fprintf( stderr, ", handle_flags=%08x", req->handle_flags );
+    fprintf( stderr, ", total_data_len=%08x", req->total_data_len );
+    dump_uint64( ", port_context=", &req->port_context );
+    dump_uint64( ", msg_context=", &req->msg_context );
+    dump_varargs_bytes( ", data=", cur_size );
+}
+
+static void dump_alpc_disconnect_port_request( const struct alpc_disconnect_port_request *req )
+{
+    fprintf( stderr, " port=%04x", req->port );
+    fprintf( stderr, ", flags=%08x", req->flags );
+}
+
+static void dump_alpc_set_port_info_request( const struct alpc_set_port_info_request *req )
+{
+    fprintf( stderr, " port=%04x", req->port );
+    fprintf( stderr, ", comp_port=%04x", req->comp_port );
+    fprintf( stderr, ", info_class=%08x", req->info_class );
+    fprintf( stderr, ", flags=%08x", req->flags );
+    dump_uint64( ", comp_key=", &req->comp_key );
+    dump_uint64( ", port_context=", &req->port_context );
+}
+
+static void dump_alpc_query_port_info_request( const struct alpc_query_port_info_request *req )
+{
+    fprintf( stderr, " port=%04x", req->port );
+    fprintf( stderr, ", info_class=%08x", req->info_class );
+}
+
+static void dump_alpc_query_port_info_reply( const struct alpc_query_port_info_reply *req )
+{
+    fprintf( stderr, " flags=%08x", req->flags );
+    fprintf( stderr, ", sequence=%08x", req->sequence );
+    dump_uint64( ", port_context=", &req->port_context );
+    dump_uint64( ", max_msg_len=", &req->max_msg_len );
+}
+
 static void dump_check_vm_access_request( const struct check_vm_access_request *req )
 {
     fprintf( stderr, " process=%04x", req->process );
@@ -4173,6 +4291,13 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_d3dkmt_sync_wait_request,
     (dump_func)dump_d3dkmt_sync_signal_request,
     (dump_func)dump_alpc_create_port_request,
+    (dump_func)dump_alpc_connect_port_request,
+    (dump_func)dump_alpc_accept_connect_port_request,
+    (dump_func)dump_alpc_send_message_request,
+    (dump_func)dump_alpc_recv_message_request,
+    (dump_func)dump_alpc_disconnect_port_request,
+    (dump_func)dump_alpc_set_port_info_request,
+    (dump_func)dump_alpc_query_port_info_request,
     (dump_func)dump_check_vm_access_request,
     (dump_func)dump_extend_mapping_request,
     (dump_func)dump_get_token_ext_info_request,
@@ -4508,6 +4633,13 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_d3dkmt_sync_wait_reply,
     NULL,
     (dump_func)dump_alpc_create_port_reply,
+    (dump_func)dump_alpc_connect_port_reply,
+    (dump_func)dump_alpc_accept_connect_port_reply,
+    (dump_func)dump_alpc_send_message_reply,
+    (dump_func)dump_alpc_recv_message_reply,
+    NULL,
+    NULL,
+    (dump_func)dump_alpc_query_port_info_reply,
     (dump_func)dump_check_vm_access_reply,
     (dump_func)dump_extend_mapping_reply,
     (dump_func)dump_get_token_ext_info_reply,
@@ -4843,6 +4975,13 @@ static const char * const req_names[REQ_NB_REQUESTS] =
     "d3dkmt_sync_wait",
     "d3dkmt_sync_signal",
     "alpc_create_port",
+    "alpc_connect_port",
+    "alpc_accept_connect_port",
+    "alpc_send_message",
+    "alpc_recv_message",
+    "alpc_disconnect_port",
+    "alpc_set_port_info",
+    "alpc_query_port_info",
     "check_vm_access",
     "extend_mapping",
     "get_token_ext_info",

@@ -142,9 +142,14 @@ AddReg=\
     CurrentVersionWow64.ntarm
 
 [DefaultInstall.Services]
+AddService=AppXSvc,0,AppXService
 AddService=BITS,0,BITSService
+AddService=ClipSVC,0,ClipSVCService
+AddService=DoSvc,0,DoSvcService
 AddService=EventLog,0x800,EventLogService
 AddService=HTTP,0,HTTPService
+AddService=InstallService,0,InstallServiceSvc
+AddService=LicenseManager,0,LicenseManagerService
 AddService=MSIServer,0,MSIService
 AddService=RpcSs,0,RpcSsService
 AddService=SamSs,0,SamSsService
@@ -152,6 +157,7 @@ AddService=scardsvr,0,ScardSvrService
 AddService=Spooler,0,SpoolerService
 AddService=StiSvc,0,StiService
 AddService=TermService,0,TerminalServices
+AddService=TokenBroker,0,TokenBrokerService
 AddService=PlugPlay,0x800,PlugPlayService
 AddService=FontCache3.0.0.0,0,WPFFontCacheService
 AddService=LanmanServer,0,LanmanServerService
@@ -164,9 +170,14 @@ AddService=NDIS,0x800,NDISService
 AddService=nsiproxy,0x800,NsiProxyService
 
 [DefaultInstall.ntx86.Services]
+AddService=AppXSvc,0,AppXService
 AddService=BITS,0,BITSService
+AddService=ClipSVC,0,ClipSVCService
+AddService=DoSvc,0,DoSvcService
 AddService=EventLog,0x800,EventLogService
 AddService=HTTP,0,HTTPService
+AddService=InstallService,0,InstallServiceSvc
+AddService=LicenseManager,0,LicenseManagerService
 AddService=MSIServer,0,MSIService
 AddService=RpcSs,0,RpcSsService
 AddService=SamSs,0,SamSsService
@@ -174,6 +185,7 @@ AddService=scardsvr,0,ScardSvrService
 AddService=Spooler,0,SpoolerService
 AddService=StiSvc,0,StiService
 AddService=TermService,0,TerminalServices
+AddService=TokenBroker,0,TokenBrokerService
 AddService=PlugPlay,0x800,PlugPlayService
 AddService=FontCache3.0.0.0,0,WPFFontCacheService
 AddService=LanmanServer,0,LanmanServerService
@@ -186,9 +198,14 @@ AddService=NDIS,0x800,NDISService
 AddService=nsiproxy,0x800,NsiProxyService
 
 [DefaultInstall.ntamd64.Services]
+AddService=AppXSvc,0,AppXService
 AddService=BITS,0,BITSService
+AddService=ClipSVC,0,ClipSVCService
+AddService=DoSvc,0,DoSvcService
 AddService=EventLog,0x800,EventLogService
 AddService=HTTP,0,HTTPService
+AddService=InstallService,0,InstallServiceSvc
+AddService=LicenseManager,0,LicenseManagerService
 AddService=MSIServer,0,MSIService
 AddService=RpcSs,0,RpcSsService
 AddService=SamSs,0,SamSsService
@@ -196,6 +213,7 @@ AddService=scardsvr,0,ScardSvrService
 AddService=Spooler,0,SpoolerService
 AddService=StiSvc,0,StiService
 AddService=TermService,0,TerminalServices
+AddService=TokenBroker,0,TokenBrokerService
 AddService=PlugPlay,0x800,PlugPlayService
 AddService=FontCache3.0.0.0,0,WPFFontCacheService
 AddService=LanmanServer,0,LanmanServerService
@@ -208,9 +226,14 @@ AddService=NDIS,0x800,NDISService
 AddService=nsiproxy,0x800,NsiProxyService
 
 [DefaultInstall.ntarm64.Services]
+AddService=AppXSvc,0,AppXService
 AddService=BITS,0,BITSService
+AddService=ClipSVC,0,ClipSVCService
+AddService=DoSvc,0,DoSvcService
 AddService=EventLog,0x800,EventLogService
 AddService=HTTP,0,HTTPService
+AddService=InstallService,0,InstallServiceSvc
+AddService=LicenseManager,0,LicenseManagerService
 AddService=MSIServer,0,MSIService
 AddService=RpcSs,0,RpcSsService
 AddService=SamSs,0,SamSsService
@@ -218,6 +241,7 @@ AddService=scardsvr,0,ScardSvrService
 AddService=Spooler,0,SpoolerService
 AddService=StiSvc,0,StiService
 AddService=TermService,0,TerminalServices
+AddService=TokenBroker,0,TokenBrokerService
 AddService=PlugPlay,0x800,PlugPlayService
 AddService=FontCache3.0.0.0,0,WPFFontCacheService
 AddService=LanmanServer,0,LanmanServerService
@@ -238,6 +262,10 @@ FontSubStr="Software\Microsoft\Windows NT\CurrentVersion\FontSubstitutes"
 Control="System\CurrentControlSet\Control"
 
 [Classes]
+HKCR,.appx,,2,"Appx.Package"
+HKCR,.appx,"Content Type",2,"application/appx"
+HKCR,.appxbundle,,2,"Appx.Bundle"
+HKCR,.appxbundle,"Content Type",2,"application/appxbundle"
 HKCR,.chm,,2,"chm.file"
 HKCR,.cpl,,2,"cplfile"
 HKCR,.crt,,2,"CERFile"
@@ -246,6 +274,10 @@ HKCR,.inf,,2,"inffile"
 HKCR,.ini,,2,"inifile"
 HKCR,.lnk,,2,"lnkfile"
 HKCR,.msi,,2,"Msi.Package"
+HKCR,.msix,,2,"Msix.Package"
+HKCR,.msix,"Content Type",2,"application/msix"
+HKCR,.msixbundle,,2,"Msix.Bundle"
+HKCR,.msixbundle,"Content Type",2,"application/msixbundle"
 HKCR,.msp,,2,"Msi.Patch"
 HKCR,.pdf,,2,"pdffile"
 HKCR,.reg,,2,"regfile"
@@ -290,11 +322,27 @@ HKCR,lnkfile\CLSID,,2,"{00021401-0000-0000-C000-000000000046}"
 HKCR,lnkfile\shellex\IconHandler,,2,"{00021401-0000-0000-C000-000000000046}"
 HKCR,lnkfile\shellex\ContextMenuHandlers\{00021401-0000-0000-C000-000000000046},,0x10,
 HKCR,MediaFoundation,,16
+HKCR,Appx.Bundle,,2,"Windows App Bundle"
+HKCR,Appx.Bundle\DefaultIcon,,2,"msixinstaller.exe"
+HKCR,Appx.Bundle\shell\Install\command,,2,"%11%\msixinstaller.exe /i ""%1"" %*"
+HKCR,Appx.Bundle\shell\Open\command,,2,"%11%\msixinstaller.exe /i ""%1"" %*"
+HKCR,Appx.Package,,2,"Windows App Package"
+HKCR,Appx.Package\DefaultIcon,,2,"msixinstaller.exe"
+HKCR,Appx.Package\shell\Install\command,,2,"%11%\msixinstaller.exe /i ""%1"" %*"
+HKCR,Appx.Package\shell\Open\command,,2,"%11%\msixinstaller.exe /i ""%1"" %*"
 HKCR,Msi.Package,,2,"Windows Installer Package"
 HKCR,Msi.Package\DefaultIcon,,2,"msiexec.exe"
 HKCR,Msi.Package\shell\Open\command,,2,"%11%\msiexec.exe /i ""%1"" %*"
 HKCR,Msi.Package\shell\Repair\command,,2,"%11%\msiexec.exe /f ""%1"" %*"
 HKCR,Msi.Package\shell\Uninstall\command,,2,"%11%\msiexec.exe /x ""%1"" %*"
+HKCR,Msix.Bundle,,2,"MSIX App Bundle"
+HKCR,Msix.Bundle\DefaultIcon,,2,"msixinstaller.exe"
+HKCR,Msix.Bundle\shell\Install\command,,2,"%11%\msixinstaller.exe /i ""%1"" %*"
+HKCR,Msix.Bundle\shell\Open\command,,2,"%11%\msixinstaller.exe /i ""%1"" %*"
+HKCR,Msix.Package,,2,"MSIX App Package"
+HKCR,Msix.Package\DefaultIcon,,2,"msixinstaller.exe"
+HKCR,Msix.Package\shell\Install\command,,2,"%11%\msixinstaller.exe /i ""%1"" %*"
+HKCR,Msix.Package\shell\Open\command,,2,"%11%\msixinstaller.exe /i ""%1"" %*"
 HKCR,Msi.Patch,,2,"Windows Installer Patch"
 HKCR,Msi.Patch\DefaultIcon,,2,"msiexec.exe"
 HKCR,Msi.Patch\shell\Open\command,,2,"%11%\msiexec.exe /p ""%1"" %*"
@@ -587,6 +635,10 @@ HKLM,%MciExtStr%,"wmx",,"MPEGVideo"
 HKLM,%MciExtStr%,"wvx",,"MPEGVideo"
 
 [Misc]
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Foundation.Diagnostics.AsyncCausalityTracer,"ActivationType",0x00010001,0
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Foundation.Diagnostics.AsyncCausalityTracer,"DllPath",,"%11%\combase.dll"
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Foundation.Diagnostics.AsyncCausalityTracer,"Threading",0x00010001,0
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Foundation.Diagnostics.AsyncCausalityTracer,"TrustLevel",0x00010001,0
 HKLM,Software\Borland\Database Engine\Settings\SYSTEM\INIT,SHAREDMEMLOCATION,,9000
 HKLM,Software\Clients,,16
 HKLM,Software\Clients\Mail,,2,"Native Mail Client"
@@ -941,12 +993,13 @@ win.ini, fonts,,"dummy=0"
 
 [BITSService]
 AddReg=BITSServiceKeys
-Description="BITS Service"
-DisplayName="BITS Service"
-ServiceBinary="%11%\svchost.exe -k netsvcs"
-ServiceType=16
+Description="@%11%\qmgr.dll,-1001"
+DisplayName="@%11%\qmgr.dll,-1000"
+ServiceBinary="%11%\svchost.exe -k netsvcs -p"
+ServiceType=32
 StartType=3
 ErrorControl=1
+Dependencies="RpcSs"
 
 [EventLogService]
 AddReg=EventLogServiceKeys
@@ -1085,8 +1138,18 @@ StartType=3
 ErrorControl=1
 
 [BITSServiceKeys]
-HKR,Parameters,"ServiceDll",,"%11%\qmgr.dll"
+HKR,Parameters,"ServiceDll",0x00020000,"%11%\qmgr.dll"
+HKR,Parameters,"ServiceDllUnloadOnStop",0x00010001,1
+HKR,,"DelayedAutostart",0x00010001,1
 HKLM,%CurrentVersionNT%\SvcHost,"netsvcs",0x00010008,"BITS"
+HKLM,%CurrentVersion%\BITS,"CacheRetryIntervalMsec",0x00010001,1000
+HKLM,%CurrentVersion%\BITS,"JobInactivityTimeout",0x00010001,7776000
+HKLM,%CurrentVersion%\BITS,"JobMinimumRetryDelay",0x00010001,600
+HKLM,%CurrentVersion%\BITS,"JobNoProgressTimeout",0x00010001,1209600
+HKLM,%CurrentVersion%\BITS,"MaximumBackgroundCacheRetries",0x00010001,15
+HKLM,%CurrentVersion%\BITS,"MaximumForegroundCacheRetries",0x00010001,5
+HKLM,%CurrentVersion%\BITS,"TimeQuantaLength",0x00010001,300
+HKLM,%CurrentVersion%\BITS,"UseLmCompat",0x00010001,2
 
 [EventLogServiceKeys]
 HKR,Parameters,"ServiceDll",,"%11%\wevtsvc.dll"
@@ -1152,12 +1215,151 @@ HKR,Parameters,"ServiceDll",,"%11%\schedsvc.dll"
 HKLM,%CurrentVersionNT%\SvcHost,"netsvcs",0x00010008,"Schedule"
 
 [wuauService]
-Description="wuauserv"
-DisplayName="Automatic Updates"
-ServiceBinary="%11%\wuauserv.exe"
+AddReg=wuauServiceKeys
+Description="@%11%\wuaueng.dll,-106"
+DisplayName="@%11%\wuaueng.dll,-105"
+Dependencies="rpcss"
+ServiceBinary="%11%\svchost.exe -k netsvcs -p"
 ServiceType=32
 StartType=3
 ErrorControl=1
+
+[wuauServiceKeys]
+HKR,Parameters,"ServiceDll",0x00020000,"%11%\wuaueng.dll"
+HKR,Parameters,"ServiceDllUnloadOnStop",0x00010001,1
+HKR,Parameters,"ServiceMain",,"WUServiceMain"
+HKLM,%CurrentVersionNT%\SvcHost,"netsvcs",0x00010008,"wuauserv"
+
+[AppXService]
+AddReg=AppXServiceKeys
+Description="@%11%\appxdeploymentserver.dll,-2"
+DisplayName="@%11%\appxdeploymentserver.dll,-1"
+Dependencies="rpcss"
+ServiceBinary="%11%\svchost.exe -k wsappx -p"
+ServiceType=32
+StartType=2
+ErrorControl=1
+
+[AppXServiceKeys]
+HKR,Parameters,"ServiceDll",0x00020000,"%11%\appxdeploymentserver.dll"
+HKR,Parameters,"ServiceDllUnloadOnStop",0x00010001,1
+HKLM,%CurrentVersionNT%\SvcHost,"wsappx",0x00010008,"AppXSvc"
+
+[ClipSVCService]
+AddReg=ClipSVCServiceKeys
+Description="Provides infrastructure support for the Microsoft Store. This service is started on demand and if disabled applications bought using the Microsoft Store will not behave correctly."
+DisplayName="Client License Service (ClipSVC)"
+ServiceBinary="%11%\svchost.exe -k wsappx -p"
+ServiceType=32
+StartType=3
+ErrorControl=1
+Dependencies="RpcSs"
+
+[ClipSVCServiceKeys]
+HKR,Parameters,"ServiceDll",0x00020000,"%11%\ClipSVC.dll"
+HKR,Parameters,"ServiceDllUnloadOnStop",0x00010001,1
+HKLM,%CurrentVersionNT%\SvcHost,"wsappx",0x00010008,"ClipSVC"
+
+[DoSvcService]
+AddReg=DoSvcServiceKeys
+Description="@%11%\dosvc.dll,-101"
+DisplayName="@%11%\dosvc.dll,-100"
+Dependencies="rpcss"
+ServiceBinary="%11%\svchost.exe -k NetworkService -p"
+ServiceType=16
+StartType=3
+ErrorControl=1
+
+[DoSvcServiceKeys]
+HKR,,"DelayedAutostart",0x00010001,1
+HKR,,"ServiceDll",0x00020000,"%11%\dosvc.dll"
+HKR,,"ServiceDllUnloadOnStop",0x00010001,1
+HKR,Parameters,"ServiceDll",0x00020000,"%11%\dosvc.dll"
+HKR,Parameters,"ServiceDllUnloadOnStop",0x00010001,1
+HKLM,%CurrentVersionNT%\SvcHost,"NetworkService",0x00010008,"DoSvc"
+
+[InstallServiceSvc]
+AddReg=InstallServiceKeys
+Description="@%11%\InstallService.dll,-201"
+DisplayName="@%11%\InstallService.dll,-200"
+Dependencies="rpcss"
+ServiceBinary="%11%\svchost.exe -k netsvcs -p"
+ServiceType=16
+StartType=3
+ErrorControl=0
+
+[InstallServiceKeys]
+HKR,Parameters,"ServiceDll",0x00020000,"%11%\InstallService.dll"
+HKR,Parameters,"ServiceMain",,"ServiceMain"
+HKR,Parameters,"ServiceDllUnloadOnStop",0x00010001,0
+HKLM,%CurrentVersionNT%\SvcHost,"netsvcs",0x00010008,"InstallService"
+HKLM,%CurrentVersion%\InstallService\Configuration,,16
+HKLM,%CurrentVersion%\InstallService\Settings,"DisableUsoStoreProvider",0x00010001,0
+HKLM,%CurrentVersion%\InstallService\State,"AutoUpdateSetting",0x00010001,1
+HKLM,%CurrentVersion%\InstallService\State\CategoryCache,,16
+HKLM,%CurrentVersion%\InstallService\State\StorePreSearchTimes,,16
+HKLM,Software\Microsoft\WindowsRuntime\Server\InstallService,"ServerType",0x00010001,2
+HKLM,Software\Microsoft\WindowsRuntime\Server\InstallService,"ServiceName",,"InstallService"
+HKLM,Software\Microsoft\WindowsRuntime\Server\InstallService,"IdentityType",0x00010001,1
+HKLM,Software\Microsoft\WindowsRuntime\Server\InstallService,"Identity",,"nt authority\system"
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.InstallService.Control.InstallServiceControl,"ActivationType",0x00010001,1
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.InstallService.Control.InstallServiceControl,"Server",,"InstallService"
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.InstallService.Control.InstallServiceControl,"TrustLevel",0x00010001,0
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\WindowsUpdate.Internal.InstallControl,"ActivationType",0x00010001,1
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\WindowsUpdate.Internal.InstallControl,"Server",,"InstallService"
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\WindowsUpdate.Internal.InstallControl,"TrustLevel",0x00010001,0
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\WindowsUpdate.Internal.AppOffloadSettings,"ActivationType",0x00010001,1
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\WindowsUpdate.Internal.AppOffloadSettings,"Server",,"InstallService"
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\WindowsUpdate.Internal.AppOffloadSettings,"TrustLevel",0x00010001,0
+HKCR,CLSID\{082bc1fc-591a-4a9e-9d90-8ab689f49519},,"Install Service User Broker"
+HKCR,CLSID\{082bc1fc-591a-4a9e-9d90-8ab689f49519}\InProcServer32,,"%11%\InstallService.dll"
+HKCR,CLSID\{082bc1fc-591a-4a9e-9d90-8ab689f49519}\InProcServer32,"ThreadingModel",,"Apartment"
+
+[LicenseManagerService]
+AddReg=LicenseManagerServiceKeys
+Description="Provides infrastructure support for the Microsoft Store.  This service is started on demand and if disabled then content acquired through the Microsoft Store will not function properly."
+DisplayName="Windows License Manager Service"
+ServiceBinary="%11%\svchost.exe -k LocalService -p"
+ServiceType=32
+StartType=3
+ErrorControl=0
+Dependencies="RpcSs"
+
+[LicenseManagerServiceKeys]
+HKR,Parameters,"ServiceDll",0x00020000,"%11%\LicenseManagerSvc.dll"
+HKLM,%CurrentVersionNT%\SvcHost,"LocalService",0x00010008,"LicenseManager"
+
+[TokenBrokerService]
+AddReg=TokenBrokerServiceKeys
+Description="This service is used by Web Account Manager to provide single-sign-on to apps and services."
+DisplayName="Web Account Manager"
+ServiceBinary="%11%\svchost.exe -k netsvcs -p"
+ServiceType=16
+StartType=3
+ErrorControl=1
+Dependencies="RpcSs"
+
+[TokenBrokerServiceKeys]
+HKR,Parameters,"ServiceDll",0x00020000,"%11%\TokenBroker.dll"
+HKR,Parameters,"ServiceDllUnloadOnStop",0x00010001,1
+HKR,Parameters,"ServiceMain",,"ServiceMain"
+HKLM,%CurrentVersionNT%\SvcHost,"netsvcs",0x00010008,"TokenBroker"
+HKLM,Software\Microsoft\WindowsRuntime\Server\TokenBroker,"ServerType",0x00010001,2
+HKLM,Software\Microsoft\WindowsRuntime\Server\TokenBroker,"ServiceName",,"TokenBroker"
+HKLM,Software\Microsoft\WindowsRuntime\Server\TokenBroker,"Identity",,"nt authority\system"
+HKLM,Software\Microsoft\WindowsRuntime\Server\TokenBroker,"IdentityType",0x00010001,1
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.Security.Authentication.Web.TBAccountManagerInternal,"ActivationType",0x00010001,1
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.Security.Authentication.Web.TBAccountManagerInternal,"Server",,"TokenBroker"
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.Security.Authentication.Web.TokenBrokerInternal,"ActivationType",0x00010001,1
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.Security.Authentication.Web.TokenBrokerInternal,"Server",,"TokenBroker"
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.Security.Authentication.Web.WamObjectStoreManager,"ActivationType",0x00010001,1
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.Security.Authentication.Web.WamObjectStoreManager,"Server",,"TokenBroker"
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.Security.Authentication.Web.WamProviderRegistration,"ActivationType",0x00010001,1
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.Security.Authentication.Web.WamProviderRegistration,"Server",,"TokenBroker"
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.Security.Authentication.Web.WamProviderRegistrationInformation,"ActivationType",0x00010001,1
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.Security.Authentication.Web.WamProviderRegistrationInformation,"Server",,"TokenBroker"
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.Security.Authentication.Web.WamProviderUtilities,"ActivationType",0x00010001,1
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.Security.Authentication.Web.WamProviderUtilities,"Server",,"TokenBroker"
 
 [TrustedInstallerService]
 AddReg=TrustedInstallerServiceKeys

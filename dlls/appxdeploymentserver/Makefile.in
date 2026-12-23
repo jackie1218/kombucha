@@ -1,0 +1,6 @@
+MODULE  = appxdeploymentserver.dll
+IMPORTS = advapi32 combase ole32
+
+SOURCES = \
+	appxdeploymentserver.rc \
+	main.c

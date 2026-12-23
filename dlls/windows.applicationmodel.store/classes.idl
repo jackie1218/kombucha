@@ -1,0 +1,90 @@
+/*
+ * Runtime Classes for windows.applicationmodel.store.dll
+ *
+ * Copyright 2026 Wine contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#pragma makedep register
+#pragma winrt ns_prefix
+
+import "windows.foundation.idl";
+import "windows.storage.streams.idl";
+import "windows.system.idl";
+import "windows.applicationmodel.idl";
+import "windows.applicationmodel.store.idl";
+import "windows.services.store.idl";
+
+namespace Windows.ApplicationModel.Store {
+    runtimeclass CurrentApp;
+    runtimeclass LicenseInformation;
+    runtimeclass ListingInformation;
+    runtimeclass ProductLicense;
+    runtimeclass ProductListing;
+    runtimeclass ProductPurchaseDisplayProperties;
+    runtimeclass PurchaseResults;
+    runtimeclass UnfulfilledConsumable;
+}
+
+namespace Windows.ApplicationModel.Store.LicenseManagement {
+    runtimeclass LicenseManager;
+    runtimeclass LicenseSatisfactionInfo;
+    runtimeclass LicenseSatisfactionResult;
+}
+
+namespace Windows.ApplicationModel.Store.Preview {
+    runtimeclass StoreConfiguration;
+    runtimeclass StoreHardwareManufacturerInfo;
+    runtimeclass StorePreview;
+    runtimeclass StorePreviewProductInfo;
+    runtimeclass StorePreviewPurchaseResults;
+    runtimeclass StorePreviewSkuInfo;
+    runtimeclass WebAuthenticationCoreManagerHelper;
+}
+
+namespace Windows.Services.Store {
+    runtimeclass StoreAcquireLicenseResult;
+    runtimeclass StoreAppLicense;
+    runtimeclass StoreAvailability;
+    runtimeclass StoreCanAcquireLicenseResult;
+    runtimeclass StoreCollectionData;
+    runtimeclass StoreConsumableResult;
+    runtimeclass StoreContext;
+    runtimeclass StoreImage;
+    runtimeclass StoreLicense;
+    runtimeclass StorePackageInstallOptions;
+    runtimeclass StorePackageLicense;
+    runtimeclass StorePackageUpdate;
+    runtimeclass StorePackageUpdateResult;
+    runtimeclass StorePrice;
+    runtimeclass StoreProduct;
+    runtimeclass StoreProductOptions;
+    runtimeclass StoreProductPagedQueryResult;
+    runtimeclass StoreProductQueryResult;
+    runtimeclass StoreProductResult;
+    runtimeclass StorePurchaseProperties;
+    runtimeclass StorePurchaseResult;
+    runtimeclass StoreQueueItem;
+    runtimeclass StoreQueueItemCompletedEventArgs;
+    runtimeclass StoreQueueItemStatus;
+    runtimeclass StoreRateAndReviewResult;
+    runtimeclass StoreRequestHelper;
+    runtimeclass StoreSendRequestResult;
+    runtimeclass StoreSku;
+    runtimeclass StoreSubscriptionInfo;
+    runtimeclass StoreUninstallStorePackageResult;
+    runtimeclass StoreVideo;
+}

@@ -1,0 +1,14 @@
+MODULE    = dosvc.dll
+IMPORTS   = uuid ole32 oleaut32 winhttp advapi32 rpcrt4
+
+EXTRADLLFLAGS = -Wb,--prefer-native
+
+SOURCES = \
+	dosvc_proxy.idl \
+	download.c \
+	manager.c \
+	rsrc.rc \
+	service.c
+
+dlldata_EXTRADEFS = -DENTRY_PREFIX=DOSVC_ -DWINE_REGISTER_DLL -DPROXY_DELEGATION \
+		-DPROXY_CLSID=CLSID_PSFactoryBuffer

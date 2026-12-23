@@ -2,6 +2,7 @@
  * WUAPI implementation
  *
  * Copyright 2008 Hans Leidekker
+ * Copyright 2026 Kombucha contributors
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -95,7 +96,7 @@ static HRESULT WINAPI wucf_CreateInstance( IClassFactory *iface, LPUNKNOWN pOute
 
 static HRESULT WINAPI wucf_LockServer( IClassFactory *iface, BOOL dolock )
 {
-    FIXME("(%p)->(%d)\n", iface, dolock);
+    TRACE("(%p)->(%d)\n", iface, dolock);
     return S_OK;
 }
 
@@ -112,6 +113,14 @@ static wucf sessioncf = { { &wucf_vtbl }, UpdateSession_create };
 static wucf updatescf = { { &wucf_vtbl }, AutomaticUpdates_create };
 static wucf sysinfocf = { { &wucf_vtbl }, SystemInformation_create };
 static wucf installercf = { { &wucf_vtbl }, UpdateInstaller_create };
+static wucf searchercf = { { &wucf_vtbl }, UpdateSearcher_create };
+static wucf downloadercf = { { &wucf_vtbl }, UpdateDownloader_create };
+static wucf updatecollcf = { { &wucf_vtbl }, UpdateCollection_create };
+static wucf stringcollcf = { { &wucf_vtbl }, StringCollection_create };
+static wucf svcmgrcf = { { &wucf_vtbl }, UpdateServiceManager_create };
+static wucf webproxycf = { { &wucf_vtbl }, WebProxy_create };
+static wucf agentinfocf = { { &wucf_vtbl }, WindowsUpdateAgentInfo_create };
+static wucf installagentcf = { { &wucf_vtbl }, InstallationAgent_create };
 
 HRESULT WINAPI DllGetClassObject( REFCLSID rclsid, REFIID iid, LPVOID *ppv )
 {
@@ -120,21 +129,30 @@ HRESULT WINAPI DllGetClassObject( REFCLSID rclsid, REFIID iid, LPVOID *ppv )
     TRACE("%s %s %p\n", debugstr_guid(rclsid), debugstr_guid(iid), ppv);
 
     if (IsEqualGUID( rclsid, &CLSID_UpdateSession ))
-    {
-       cf = &sessioncf.IClassFactory_iface;
-    }
+        cf = &sessioncf.IClassFactory_iface;
     else if (IsEqualGUID( rclsid, &CLSID_AutomaticUpdates ))
-    {
-       cf = &updatescf.IClassFactory_iface;
-    }
+        cf = &updatescf.IClassFactory_iface;
     else if (IsEqualGUID( rclsid, &CLSID_SystemInformation ))
-    {
-       cf = &sysinfocf.IClassFactory_iface;
-    }
+        cf = &sysinfocf.IClassFactory_iface;
     else if (IsEqualGUID( rclsid, &CLSID_UpdateInstaller ))
-    {
-       cf = &installercf.IClassFactory_iface;
-    }
+        cf = &installercf.IClassFactory_iface;
+    else if (IsEqualGUID( rclsid, &CLSID_UpdateSearcher ))
+        cf = &searchercf.IClassFactory_iface;
+    else if (IsEqualGUID( rclsid, &CLSID_UpdateDownloader ))
+        cf = &downloadercf.IClassFactory_iface;
+    else if (IsEqualGUID( rclsid, &CLSID_UpdateCollection ))
+        cf = &updatecollcf.IClassFactory_iface;
+    else if (IsEqualGUID( rclsid, &CLSID_StringCollection ))
+        cf = &stringcollcf.IClassFactory_iface;
+    else if (IsEqualGUID( rclsid, &CLSID_UpdateServiceManager ))
+        cf = &svcmgrcf.IClassFactory_iface;
+    else if (IsEqualGUID( rclsid, &CLSID_WebProxy ))
+        cf = &webproxycf.IClassFactory_iface;
+    else if (IsEqualGUID( rclsid, &CLSID_WindowsUpdateAgentInfo ))
+        cf = &agentinfocf.IClassFactory_iface;
+    else if (IsEqualGUID( rclsid, &CLSID_InstallationAgent ))
+        cf = &installagentcf.IClassFactory_iface;
+
     if (!cf) return CLASS_E_CLASSNOTAVAILABLE;
     return IClassFactory_QueryInterface( cf, iid, ppv );
 }

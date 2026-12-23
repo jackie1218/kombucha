@@ -1,0 +1,6 @@
+MODULE  = usermgrproxy.dll
+IMPORTS = combase advapi32
+
+SOURCES = \
+	classes.idl \
+	main.c

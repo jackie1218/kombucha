@@ -34,12 +34,14 @@
 #include "objbase.h"
 #include "roapi.h"
 #include "activation.h"
+#include "weakreference.h"
 #include "appmodel.h"
 
 #define WIDL_using_Windows_Foundation
 #define WIDL_using_Windows_Foundation_Collections
 #include "windows.foundation.h"
 #define WIDL_using_Windows_ApplicationModel
+#define WIDL_using_Windows_ApplicationModel_Activation
 #define WIDL_using_Windows_ApplicationModel_Core
 #define WIDL_using_Windows_Storage
 #define WIDL_using_Windows_Storage_Streams
@@ -84,10 +86,66 @@ struct appmodel_package_data
 extern IActivationFactory *package_factory;
 extern IActivationFactory *design_mode_factory;
 extern IActivationFactory *app_info_factory;
+extern IActivationFactory *package_catalog_factory;
+extern IActivationFactory *package_installing_args_factory;
+extern IActivationFactory *package_updating_args_factory;
+extern IActivationFactory *package_uninstalling_args_factory;
+extern IActivationFactory *package_status_changed_args_factory;
+extern IActivationFactory *package_staging_args_factory;
+extern IActivationFactory *fulltrust_launcher_factory;
+extern IActivationFactory *app_instance_factory;
+extern IActivationFactory *startup_task_factory;
 extern LONG model_module_ref;
+
+struct appmodel_weak_ref;
+HRESULT appmodel_weak_ref_get(struct appmodel_weak_ref **slot, IUnknown *target, LONG *target_ref, IWeakReference **out);
+void appmodel_weak_ref_invalidate(struct appmodel_weak_ref **slot);
+
+#define DEFINE_APPMODEL_WEAK_REF_SOURCE(pfx, impl_type, base_iface)                                 \
+    static inline impl_type *impl_from_##pfx##_weak(IWeakReferenceSource *iface)                    \
+    {                                                                                               \
+        return CONTAINING_RECORD(iface, impl_type, IWeakReferenceSource_iface);                     \
+    }                                                                                               \
+    static HRESULT WINAPI pfx##_weak_QueryInterface(IWeakReferenceSource *iface, REFIID iid, void **out) \
+    {                                                                                               \
+        impl_type *impl = impl_from_##pfx##_weak(iface);                                            \
+        return IInspectable_QueryInterface((IInspectable *)&impl->base_iface, iid, out);            \
+    }                                                                                               \
+    static ULONG WINAPI pfx##_weak_AddRef(IWeakReferenceSource *iface)                              \
+    {                                                                                               \
+        impl_type *impl = impl_from_##pfx##_weak(iface);                                            \
+        return IInspectable_AddRef((IInspectable *)&impl->base_iface);                              \
+    }                                                                                               \
+    static ULONG WINAPI pfx##_weak_Release(IWeakReferenceSource *iface)                             \
+    {                                                                                               \
+        impl_type *impl = impl_from_##pfx##_weak(iface);                                            \
+        return IInspectable_Release((IInspectable *)&impl->base_iface);                             \
+    }                                                                                               \
+    static HRESULT WINAPI pfx##_weak_GetWeakReference(IWeakReferenceSource *iface, IWeakReference **out) \
+    {                                                                                               \
+        impl_type *impl = impl_from_##pfx##_weak(iface);                                            \
+        return appmodel_weak_ref_get(&impl->weak_ref, (IUnknown *)&impl->base_iface, &impl->ref, out); \
+    }                                                                                               \
+    static const IWeakReferenceSourceVtbl pfx##_weak_vtbl =                                         \
+    {                                                                                               \
+        pfx##_weak_QueryInterface,                                                                  \
+        pfx##_weak_AddRef,                                                                          \
+        pfx##_weak_Release,                                                                         \
+        pfx##_weak_GetWeakReference,                                                                \
+    };
+
+static inline BOOL appmodel_is_reference_tracker(REFIID iid)
+{
+    static const IID iid_ref_tracker = {0x11d3b13a, 0x180e, 0x4789, {0xa8, 0xbe, 0x77, 0x12, 0x88, 0x28, 0x93, 0xe6}};
+    return IsEqualGUID(iid, &iid_ref_tracker);
+}
 
 /* Shared helpers in package.c */
 HRESULT appmodel_alloc_iids(const IID *src, ULONG count, ULONG *iid_count, IID **iids);
+HRESULT appmodel_async_obj_create(REFIID iid_op, HRESULT hr_res, IUnknown *result, void **out);
+HRESULT appmodel_async_action_create(HRESULT hr_res, IAsyncAction **out);
+HRESULT appmodel_vec_create(REFIID iid_vec, REFIID iid_iterable, REFIID iid_iterator,
+                            IUnknown **items, UINT32 count, void **out);
 void appmodel_package_data_free(struct appmodel_package_data *data);
 HRESULT appmodel_load_current_package(struct appmodel_package_data *out);
 HRESULT appmodel_resolve_ms_resource(const WCHAR *raw, const WCHAR *pkg_full_name, WCHAR **out);

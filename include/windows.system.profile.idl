@@ -29,21 +29,44 @@ import "windows.storage.streams.idl";
 import "windows.system.idl";
 
 namespace Windows.System.Profile {
+    [contractversion(1.0)]
+    apicontract ProfileRetailInfoContract
+    {};
+
     typedef enum SystemIdentificationSource SystemIdentificationSource;
+    typedef enum PlatformDataCollectionLevel PlatformDataCollectionLevel;
     interface IAnalyticsInfoStatics;
     interface IAnalyticsInfoStatics2;
     interface IAnalyticsVersionInfo;
     interface IAnalyticsVersionInfo2;
     interface IHardwareIdentificationStatics;
     interface IHardwareToken;
+    interface IKnownRetailInfoPropertiesStatics;
+    interface IPlatformDiagnosticsAndUsageDataSettingsStatics;
+    interface IRetailInfoStatics;
+    interface IRetailInfoStatics2;
     interface ISystemIdentificationInfo;
     interface ISystemIdentificationStatics;
+    interface IWindowsIntegrityPolicyStatics;
     runtimeclass AnalyticsVersionInfo;
     runtimeclass AnalyticsInfo;
     runtimeclass HardwareIdentification;
     runtimeclass HardwareToken;
+    runtimeclass KnownRetailInfoProperties;
+    runtimeclass PlatformDiagnosticsAndUsageDataSettings;
+    runtimeclass RetailInfo;
     runtimeclass SystemIdentification;
     runtimeclass SystemIdentificationInfo;
+    runtimeclass WindowsIntegrityPolicy;
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum PlatformDataCollectionLevel
+    {
+        Security = 0,
+        Basic    = 1,
+        Enhanced = 2,
+        Full     = 3,
+    };
 
     [contract(Windows.Foundation.UniversalApiContract, 3.0)]
     enum SystemIdentificationSource
@@ -182,5 +205,127 @@ namespace Windows.System.Profile {
     runtimeclass HardwareToken
     {
         [default] interface Windows.System.Profile.IHardwareToken;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.Profile.PlatformDiagnosticsAndUsageDataSettings),
+        uuid(b6e24c1b-7b1c-4b32-8c62-a66597ce723a)
+    ]
+    interface IPlatformDiagnosticsAndUsageDataSettingsStatics : IInspectable
+    {
+        [propget] HRESULT CollectionLevel([out, retval] Windows.System.Profile.PlatformDataCollectionLevel *value);
+        [eventadd] HRESULT CollectionLevelChanged([in] Windows.Foundation.EventHandler<IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT CollectionLevelChanged([in] EventRegistrationToken token);
+        HRESULT CanCollectDiagnostics([in] Windows.System.Profile.PlatformDataCollectionLevel level, [out, retval] boolean *result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.System.Profile.IPlatformDiagnosticsAndUsageDataSettingsStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass PlatformDiagnosticsAndUsageDataSettings
+    {
+    }
+
+    [
+        contract(Windows.System.Profile.ProfileRetailInfoContract, 1.0),
+        exclusiveto(Windows.System.Profile.RetailInfo),
+        uuid(0712c6b8-8b92-4f2a-8499-031f1798d6ef)
+    ]
+    interface IRetailInfoStatics : IInspectable
+    {
+        [propget] HRESULT IsDemoModeEnabled([out, retval] boolean *value);
+        [propget] HRESULT Properties([out, retval] Windows.Foundation.Collections.IMapView<HSTRING, IInspectable *> **value);
+    }
+
+    [
+        contract(Windows.System.Profile.ProfileRetailInfoContract, 1.0),
+        exclusiveto(Windows.System.Profile.RetailInfo),
+        uuid(a3b5d762-9e04-4f4c-b8e2-7a3c5d6e8f01)
+    ]
+    interface IRetailInfoStatics2 : IInspectable
+    {
+        [propget] HRESULT IsDemoModeEnabledEx([out, retval] boolean *value);
+    }
+
+    [
+        contract(Windows.System.Profile.ProfileRetailInfoContract, 1.0),
+        exclusiveto(Windows.System.Profile.KnownRetailInfoProperties),
+        uuid(99571178-500f-487e-8e75-29e551728712)
+    ]
+    interface IKnownRetailInfoPropertiesStatics : IInspectable
+    {
+        [propget] HRESULT RetailAccessCode([out, retval] HSTRING *value);
+        [propget] HRESULT ManufacturerName([out, retval] HSTRING *value);
+        [propget] HRESULT ModelName([out, retval] HSTRING *value);
+        [propget] HRESULT DisplayModelName([out, retval] HSTRING *value);
+        [propget] HRESULT Price([out, retval] HSTRING *value);
+        [propget] HRESULT IsFeatured([out, retval] HSTRING *value);
+        [propget] HRESULT FormFactor([out, retval] HSTRING *value);
+        [propget] HRESULT ScreenSize([out, retval] HSTRING *value);
+        [propget] HRESULT Weight([out, retval] HSTRING *value);
+        [propget] HRESULT DisplayDescription([out, retval] HSTRING *value);
+        [propget] HRESULT BatteryLifeDescription([out, retval] HSTRING *value);
+        [propget] HRESULT ProcessorDescription([out, retval] HSTRING *value);
+        [propget] HRESULT Memory([out, retval] HSTRING *value);
+        [propget] HRESULT StorageDescription([out, retval] HSTRING *value);
+        [propget] HRESULT GraphicsDescription([out, retval] HSTRING *value);
+        [propget] HRESULT FrontCameraDescription([out, retval] HSTRING *value);
+        [propget] HRESULT RearCameraDescription([out, retval] HSTRING *value);
+        [propget] HRESULT HasNfc([out, retval] HSTRING *value);
+        [propget] HRESULT HasSdSlot([out, retval] HSTRING *value);
+        [propget] HRESULT HasOpticalDrive([out, retval] HSTRING *value);
+        [propget] HRESULT IsOfficeInstalled([out, retval] HSTRING *value);
+        [propget] HRESULT WindowsEdition([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.System.Profile.WindowsIntegrityPolicy),
+        uuid(7d1d81db-8d63-4789-9ea5-ddcf65a94f3c)
+    ]
+    interface IWindowsIntegrityPolicyStatics : IInspectable
+    {
+        [propget] HRESULT IsEnabled([out, retval] boolean *value);
+        [propget] HRESULT IsEnabledForTrial([out, retval] boolean *value);
+        [propget] HRESULT CanDisable([out, retval] boolean *value);
+        [propget] HRESULT IsDisableSupported([out, retval] boolean *value);
+        [eventadd] HRESULT PolicyChanged([in] Windows.Foundation.EventHandler<IInspectable *> *handler,
+                                         [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT PolicyChanged([in] EventRegistrationToken token);
+    }
+
+    [
+        contract(Windows.System.Profile.ProfileRetailInfoContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.System.Profile.IRetailInfoStatics, Windows.System.Profile.ProfileRetailInfoContract, 1.0),
+        static(Windows.System.Profile.IRetailInfoStatics2, Windows.System.Profile.ProfileRetailInfoContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass RetailInfo
+    {
+    }
+
+    [
+        contract(Windows.System.Profile.ProfileRetailInfoContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.System.Profile.IKnownRetailInfoPropertiesStatics, Windows.System.Profile.ProfileRetailInfoContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass KnownRetailInfoProperties
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        marshaling_behavior(agile),
+        static(Windows.System.Profile.IWindowsIntegrityPolicyStatics, Windows.Foundation.UniversalApiContract, 5.0),
+        threading(both)
+    ]
+    runtimeclass WindowsIntegrityPolicy
+    {
     }
 }

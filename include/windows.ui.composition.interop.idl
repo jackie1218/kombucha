@@ -21,10 +21,16 @@
 #endif
 
 import "windows.ui.composition.idl";
+import "windows.ui.composition.desktop.idl";
 import "sdkddkver.h";
 
 namespace Windows.UI.Composition {
     interface ICompositorInterop;
+    interface ICompositorInterop2;
+    interface ICompositionGraphicsDeviceInterop;
+    interface ICompositionDrawingSurfaceInterop;
+    interface ICompositionDrawingSurfaceInterop2;
+    interface ICompositionCapabilitiesInteropFactory;
 
     [
         object,
@@ -36,5 +42,93 @@ namespace Windows.UI.Composition {
         HRESULT CreateCompositionSurfaceForHandle([in] HANDLE swapchain, [out, retval] ICompositionSurface **result);
         HRESULT CreateCompositionSurfaceForSwapChain([in] IUnknown *swapchain, [out, retval] ICompositionSurface **result);
         HRESULT CreateGraphicsDevice([in] IUnknown *device, [out, retval] ICompositionGraphicsDevice **result);
+    };
+
+    [
+        object,
+        uuid(d3eef34c-0667-4afc-8d13-867607b0fe91),
+        pointer_default(unique)
+    ]
+    interface ICompositorInterop2 : IUnknown
+    {
+        HRESULT CheckCompositionTextureSupport([in] IUnknown *rendering_device, [out, retval] BOOL *supports_composition_textures);
+        HRESULT CreateCompositionTexture([in] IUnknown *d3d_texture, [out, retval] ICompositionTexture **composition_texture);
+    };
+
+    [
+        object,
+        uuid(a116ff71-f8bf-4c8a-9c98-70779a32a9c8),
+        pointer_default(unique)
+    ]
+    interface ICompositionGraphicsDeviceInterop : IUnknown
+    {
+        HRESULT GetRenderingDevice([out, retval] IUnknown **value);
+        HRESULT SetRenderingDevice([in] IUnknown *value);
+    };
+
+    [
+        object,
+        uuid(fd04e6e3-fe0c-4c3c-ab19-a07601a576ee),
+        pointer_default(unique)
+    ]
+    interface ICompositionDrawingSurfaceInterop : IUnknown
+    {
+        HRESULT BeginDraw([in, unique] const RECT *update_rect, [in] REFIID iid, [out, iid_is(iid)] void **update_object, [out] POINT *update_offset);
+        HRESULT EndDraw();
+        HRESULT Resize([in] SIZE size_pixels);
+        HRESULT Scroll([in, unique] const RECT *scroll_rect, [in, unique] const RECT *clip_rect, [in] int offset_x, [in] int offset_y);
+        HRESULT ResumeDraw();
+        HRESULT SuspendDraw();
+    };
+
+    [
+        object,
+        uuid(41e64aae-98c0-4239-8e95-a330dd6aa18b),
+        pointer_default(unique)
+    ]
+    interface ICompositionDrawingSurfaceInterop2 : ICompositionDrawingSurfaceInterop
+    {
+        HRESULT CopySurface(
+            [in] IUnknown *destination_resource,
+            [in] int destination_offset_x,
+            [in] int destination_offset_y,
+            [in, unique] const RECT *source_rectangle
+        );
+    };
+
+    [
+        object,
+        uuid(2c9db356-e70d-4642-8298-bc4aa5b4865c),
+        pointer_default(unique)
+    ]
+    interface ICompositionCapabilitiesInteropFactory : IInspectable
+    {
+        HRESULT GetForWindow([in] HWND hwnd, [out, retval] ICompositionCapabilities **result);
+    };
+}
+
+namespace Windows.UI.Composition.Desktop {
+    interface ICompositorDesktopInterop;
+    interface IDesktopWindowTargetInterop;
+
+    [
+        object,
+        uuid(29e691fa-4567-4dca-b319-d0f207eb6807),
+        pointer_default(unique)
+    ]
+    interface ICompositorDesktopInterop : IUnknown
+    {
+        HRESULT CreateDesktopWindowTarget([in] HWND hwnd_target, [in] BOOL is_topmost, [out, retval] IDesktopWindowTarget **result);
+        HRESULT EnsureOnThread([in] DWORD thread_id);
+    };
+
+    [
+        object,
+        uuid(35dbf59e-e3f9-45b0-81e7-fe75f4145dc9),
+        pointer_default(unique)
+    ]
+    interface IDesktopWindowTargetInterop : IUnknown
+    {
+        [propget] HRESULT Hwnd([out, retval] HWND *value);
     };
 }

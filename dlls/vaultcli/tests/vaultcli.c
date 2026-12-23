@@ -18,6 +18,7 @@
  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
  */
 
+#define COBJMACROS
 #include <stdio.h>
 #include <stdarg.h>
 #include <stddef.h>
@@ -31,6 +32,15 @@
 #include "objbase.h"
 #include "winstring.h"
 #include "roapi.h"
+#define WIDL_using_Windows_Foundation
+#define WIDL_using_Windows_Foundation_Collections
+#include "windows.foundation.h"
+#define WIDL_using_Windows_Storage_Streams
+#include "windows.storage.streams.h"
+#define WIDL_using_Windows_System
+#include "windows.system.h"
+#define WIDL_using_Windows_Security_Credentials
+#include "windows.security.credentials.h"
 #include "vaultcli.h"
 #include "wine/test.h"
 
@@ -1036,6 +1046,153 @@ static void test_com_winrt(void)
     ok(p_get_act_factory(hstr, &factory) == CLASS_E_CLASSNOTAVAILABLE && factory == NULL,
        "GetActivationFactory unknown class\n");
     WindowsDeleteString(hstr);
+
+    /* Test WebAccountProvider and WebAccount activation factories */
+    {
+        IWebAccountProviderFactory *prov_factory = NULL;
+        IWebAccountProvider *provider = NULL;
+        IWebAccountProvider2 *provider2 = NULL;
+        IWebAccountProvider3 *provider3 = NULL;
+        IWebAccountProvider4 *provider4 = NULL;
+        IWebAccountFactory *acct_factory = NULL;
+        IWebAccount *account = NULL;
+        IWebAccount2 *account2 = NULL;
+        IMapView_HSTRING_HSTRING *props = NULL;
+        IAsyncAction *signout_op = NULL;
+        HSTRING hid = NULL, hdisp = NULL, huser = NULL, hout = NULL;
+        WebAccountState state = WebAccountState_None;
+        boolean is_sys = TRUE;
+        UINT32 prop_size = 99;
+        HRESULT hr;
+
+        ok(SUCCEEDED(WindowsCreateString(L"Windows.Security.Credentials.WebAccountProvider", 47, &hstr)),
+           "WindowsCreateString WebAccountProvider\n");
+        factory = NULL;
+        hr = p_get_act_factory(hstr, &factory);
+        WindowsDeleteString(hstr);
+        ok(hr == S_OK && factory != NULL, "GetActivationFactory WebAccountProvider got %#lx\n", hr);
+        if (SUCCEEDED(hr) && factory)
+        {
+            hr = IActivationFactory_QueryInterface(factory, &IID_IWebAccountProviderFactory, (void **)&prov_factory);
+            ok(hr == S_OK && prov_factory != NULL, "QI IWebAccountProviderFactory got %#lx\n", hr);
+            IActivationFactory_Release(factory);
+        }
+
+        if (prov_factory)
+        {
+            WindowsCreateString(L"https://login.microsoft.com", 27, &hid);
+            WindowsCreateString(L"Microsoft account", 17, &hdisp);
+            hr = IWebAccountProviderFactory_CreateWebAccountProvider(prov_factory, hid, hdisp, NULL, &provider);
+            ok(hr == S_OK && provider != NULL, "CreateWebAccountProvider got %#lx\n", hr);
+            WindowsDeleteString(hid);
+            WindowsDeleteString(hdisp);
+            IWebAccountProviderFactory_Release(prov_factory);
+        }
+
+        if (provider)
+        {
+            hr = IWebAccountProvider_get_Id(provider, &hout);
+            ok(hr == S_OK && !wcscmp(WindowsGetStringRawBuffer(hout, NULL), L"https://login.microsoft.com"),
+               "provider get_Id got %#lx\n", hr);
+            WindowsDeleteString(hout);
+
+            hr = IWebAccountProvider_QueryInterface(provider, &IID_IWebAccountProvider2, (void **)&provider2);
+            ok(hr == S_OK && provider2 != NULL, "QI IWebAccountProvider2 got %#lx\n", hr);
+            if (provider2)
+            {
+                hr = IWebAccountProvider2_get_Authority(provider2, &hout);
+                ok(hr == S_OK, "get_Authority got %#lx\n", hr);
+                WindowsDeleteString(hout);
+                IWebAccountProvider2_Release(provider2);
+            }
+
+            hr = IWebAccountProvider_QueryInterface(provider, &IID_IWebAccountProvider3, (void **)&provider3);
+            ok(hr == S_OK && provider3 != NULL, "QI IWebAccountProvider3 got %#lx\n", hr);
+            if (provider3) IWebAccountProvider3_Release(provider3);
+
+            hr = IWebAccountProvider_QueryInterface(provider, &IID_IWebAccountProvider4, (void **)&provider4);
+            ok(hr == S_OK && provider4 != NULL, "QI IWebAccountProvider4 got %#lx\n", hr);
+            if (provider4)
+            {
+                hr = IWebAccountProvider4_get_IsSystemProvider(provider4, &is_sys);
+                ok(hr == S_OK && !is_sys, "get_IsSystemProvider got %#lx %d\n", hr, is_sys);
+                IWebAccountProvider4_Release(provider4);
+            }
+        }
+
+        ok(SUCCEEDED(WindowsCreateString(L"Windows.Security.Credentials.WebAccount", 39, &hstr)),
+           "WindowsCreateString WebAccount\n");
+        factory = NULL;
+        hr = p_get_act_factory(hstr, &factory);
+        WindowsDeleteString(hstr);
+        ok(hr == S_OK && factory != NULL, "GetActivationFactory WebAccount got %#lx\n", hr);
+        if (SUCCEEDED(hr) && factory)
+        {
+            hr = IActivationFactory_QueryInterface(factory, &IID_IWebAccountFactory, (void **)&acct_factory);
+            ok(hr == S_OK && acct_factory != NULL, "QI IWebAccountFactory got %#lx\n", hr);
+            IActivationFactory_Release(factory);
+        }
+
+        if (acct_factory && provider)
+        {
+            WindowsCreateString(L"user@example.com", 16, &huser);
+            hr = IWebAccountFactory_CreateWebAccount(acct_factory, provider, huser, WebAccountState_Connected, &account);
+            ok(hr == S_OK && account != NULL, "CreateWebAccount got %#lx\n", hr);
+            WindowsDeleteString(huser);
+        }
+        if (acct_factory) IWebAccountFactory_Release(acct_factory);
+
+        if (account)
+        {
+            hr = IWebAccount_get_State(account, &state);
+            ok(hr == S_OK && state == WebAccountState_Connected, "get_State got %#lx %d\n", hr, state);
+            hr = IWebAccount_get_UserName(account, &hout);
+            ok(hr == S_OK && !wcscmp(WindowsGetStringRawBuffer(hout, NULL), L"user@example.com"),
+               "get_UserName got %#lx\n", hr);
+            WindowsDeleteString(hout);
+
+            hr = IWebAccount_QueryInterface(account, &IID_IWebAccount2, (void **)&account2);
+            ok(hr == S_OK && account2 != NULL, "QI IWebAccount2 got %#lx\n", hr);
+            if (account2)
+            {
+                hr = IWebAccount2_get_Properties(account2, &props);
+                ok(hr == S_OK && props != NULL, "get_Properties got %#lx\n", hr);
+                if (props)
+                {
+                    hr = IMapView_HSTRING_HSTRING_get_Size(props, &prop_size);
+                    ok(hr == S_OK && prop_size == 0, "props get_Size got %#lx %u\n", hr, prop_size);
+                    IMapView_HSTRING_HSTRING_Release(props);
+                }
+
+                {
+                    IAsyncOperation_IRandomAccessStream *pic_op = NULL;
+                    IRandomAccessStream *pic_stream = (void *)0xdeadbeef;
+                    hr = IWebAccount2_GetPictureAsync(account2, WebAccountPictureSize_Size64x64, &pic_op);
+                    ok(hr == S_OK && pic_op != NULL, "GetPictureAsync got %#lx\n", hr);
+                    if (pic_op)
+                    {
+                        hr = IAsyncOperation_IRandomAccessStream_GetResults(pic_op, &pic_stream);
+                        ok(FAILED(hr) && pic_stream == NULL,
+                           "GetPictureAsync GetResults should fail when no picture exists, got hr=%#lx stream=%p\n",
+                           hr, pic_stream);
+                        IAsyncOperation_IRandomAccessStream_Release(pic_op);
+                    }
+                }
+
+                hr = IWebAccount2_SignOutAsync(account2, &signout_op);
+                ok(hr == S_OK && signout_op != NULL, "SignOutAsync got %#lx\n", hr);
+                if (signout_op)
+                {
+                    hr = IAsyncAction_GetResults(signout_op);
+                    ok(hr == S_OK, "SignOutAsync GetResults got %#lx\n", hr);
+                    IAsyncAction_Release(signout_op);
+                }
+                IWebAccount2_Release(account2);
+            }
+            IWebAccount_Release(account);
+        }
+        if (provider) IWebAccountProvider_Release(provider);
+    }
 
     FreeLibrary(hvault);
 }

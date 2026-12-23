@@ -53,6 +53,7 @@ WINE_DEFAULT_DEBUG_CHANNEL(ver);
 #define APPX_ENTRY_RESOURCE     0x0008u
 #define APPX_ENTRY_BUNDLE       0x0010u
 #define APPX_ENTRY_OPTIONAL     0x0020u
+#define APPX_ENTRY_DYNAMIC      0x0040u
 
 struct parsed_package_full_name
 {
@@ -131,6 +132,31 @@ static INIT_ONCE process_package_once = INIT_ONCE_STATIC_INIT;
 static struct appx_process_state process_package_state;
 static RTL_SRWLOCK package_info_lock = RTL_SRWLOCK_INIT;
 static struct list package_info_list = LIST_INIT( package_info_list );
+static RTL_SRWLOCK dyn_dep_lock = RTL_SRWLOCK_INIT;
+static struct list dyn_dep_defs = LIST_INIT( dyn_dep_defs );
+static struct list dyn_dep_ctxs = LIST_INIT( dyn_dep_ctxs );
+static volatile LONG dyn_dep_next_seq = 0;
+
+struct dyn_pkg_dep_def
+{
+    struct list entry;
+    WCHAR dep_id[128];
+    WCHAR family_name[PACKAGE_FAMILY_NAME_MAX_LENGTH + 1];
+    PACKAGE_VERSION min_version;
+    DWORD arch_mask;
+    DWORD lifetime;
+    DWORD options;
+};
+
+struct dyn_pkg_dep_ctx
+{
+    struct list entry;
+    WCHAR dep_id[128];
+    INT32 rank;
+    DWORD options;
+    void *dll_cookie;
+    struct appx_package_entry pkg;
+};
 
 /* =========================================================================
  * String Grammar, Validation & FIPS 180-4 SHA-256 + Base32 Publisher ID
@@ -1411,15 +1437,96 @@ static BOOL package_already_in_list( const struct appx_package_entry *list, UINT
     return FALSE;
 }
 
-static void resolve_manifest_dependencies( const struct appx_dependency_decl *deps, UINT32 dep_count,
-                                           const WCHAR *root_dir, struct appx_package_entry *list,
-                                           UINT32 *list_count )
+static UINT32 get_current_process_package_arch( void )
+{
+#if defined(__x86_64__)
+    return PROCESSOR_ARCHITECTURE_AMD64;
+#elif defined(__i386__)
+    return PROCESSOR_ARCHITECTURE_INTEL;
+#elif defined(__aarch64__)
+    return PROCESSOR_ARCHITECTURE_ARM64;
+#elif defined(__arm__)
+    return PROCESSOR_ARCHITECTURE_ARM;
+#else
+    return PROCESSOR_ARCHITECTURE_NEUTRAL;
+#endif
+}
+
+static BOOL arch_matches_process( UINT32 arch )
+{
+    return arch == get_current_process_package_arch() || arch == PROCESSOR_ARCHITECTURE_NEUTRAL;
+}
+
+static BOOL arch_matches_mask( UINT32 arch, DWORD arch_mask )
+{
+    if (!arch_mask)
+        return arch_matches_process( arch );
+
+    switch (arch)
+    {
+    case PROCESSOR_ARCHITECTURE_NEUTRAL: return (arch_mask & 0x01) != 0;
+    case PROCESSOR_ARCHITECTURE_INTEL:   return (arch_mask & 0x02) != 0;
+    case PROCESSOR_ARCHITECTURE_AMD64:   return (arch_mask & 0x04) != 0;
+    case PROCESSOR_ARCHITECTURE_ARM:     return (arch_mask & 0x08) != 0;
+    case PROCESSOR_ARCHITECTURE_ARM64:   return (arch_mask & 0x10) != 0;
+    default:                             return FALSE;
+    }
+}
+
+static BOOL is_better_dep_candidate( UINT32 cand_arch, UINT64 cand_ver,
+                                     UINT32 best_arch, UINT64 best_ver )
+{
+    UINT32 proc_arch = get_current_process_package_arch();
+    BOOL cand_exact = (cand_arch == proc_arch);
+    BOOL best_exact = (best_arch == proc_arch);
+
+    if (cand_exact != best_exact) return cand_exact;
+    return cand_ver > best_ver;
+}
+
+static BOOL lookup_registered_package_is_framework( const WCHAR *full_name )
+{
+    static const WCHAR reg_prefix[] = L"Software\\Wine\\AppX\\Packages\\";
+    static const HKEY roots[2] = { HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE };
+    size_t fn_len = wcslen( full_name );
+    WCHAR *subkey;
+    int r;
+    BOOL is_fw = FALSE;
+
+    subkey = HeapAlloc( GetProcessHeap(), 0, (ARRAY_SIZE(reg_prefix) + fn_len) * sizeof(WCHAR) );
+    if (!subkey) return FALSE;
+    memcpy( subkey, reg_prefix, (ARRAY_SIZE(reg_prefix) - 1) * sizeof(WCHAR) );
+    memcpy( subkey + ARRAY_SIZE(reg_prefix) - 1, full_name, (fn_len + 1) * sizeof(WCHAR) );
+
+    for (r = 0; r < 2; r++)
+    {
+        HKEY key = NULL;
+        DWORD type = 0, val = 0, cb = sizeof(val);
+        if (RegOpenKeyExW( roots[r], subkey, 0, KEY_READ, &key ) != ERROR_SUCCESS)
+            continue;
+        if (RegQueryValueExW( key, L"Framework", NULL, &type, (BYTE *)&val, &cb ) == ERROR_SUCCESS &&
+            type == REG_DWORD)
+        {
+            is_fw = (val != 0);
+            RegCloseKey( key );
+            break;
+        }
+        RegCloseKey( key );
+    }
+
+    HeapFree( GetProcessHeap(), 0, subkey );
+    return is_fw;
+}
+
+static void resolve_manifest_dependencies_depth( const struct appx_dependency_decl *deps, UINT32 dep_count,
+                                                 const WCHAR *root_dir, struct appx_package_entry *list,
+                                                 UINT32 *list_count, UINT32 depth )
 {
     static const HKEY reg_roots[2] = { HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE };
     WCHAR *parent_dir = NULL;
     UINT32 d;
 
-    if (!dep_count || !root_dir) return;
+    if (!dep_count || !root_dir || depth >= 4) return;
     get_parent_directory( root_dir, &parent_dir, NULL );
 
     for (d = 0; d < dep_count && *list_count < APPX_MAX_GRAPH_PACKAGES; d++)
@@ -1452,17 +1559,22 @@ static void resolve_manifest_dependencies( const struct appx_dependency_decl *de
                 if (RegEnumKeyExW( pkg_root, idx, key_name, &name_len, NULL, NULL, NULL, NULL ) != ERROR_SUCCESS)
                     break;
                 if (!parse_package_full_name( key_name, &parsed )) continue;
+                if (!arch_matches_process( parsed.arch )) continue;
                 if (parsed.name_len != wcslen( dep->name ) || wcsnicmp( parsed.name, dep->name, parsed.name_len ))
                     continue;
                 if (parsed.version.Version < dep->min_version.Version) continue;
                 if (dep->has_publisher && wcsicmp( parsed.publisher_id, dep->publisher_id )) continue;
-                if (have_best && parsed.version.Version <= best.version.Version) continue;
+                if (have_best && !is_better_dep_candidate( parsed.arch, parsed.version.Version,
+                                                           best.arch, best.version.Version ))
+                    continue;
 
                 reg_path = lookup_registered_package_path( key_name );
                 if (!reg_path) continue;
 
                 if (build_package_entry_from_fullname( key_name, reg_path, &cand ))
                 {
+                    if (!(cand.flags & APPX_ENTRY_FRAMEWORK) && lookup_registered_package_is_framework( key_name ))
+                        cand.flags |= APPX_ENTRY_FRAMEWORK;
                     if (have_best) free_package_entry( &best );
                     best = cand;
                     have_best = TRUE;
@@ -1506,10 +1618,12 @@ static void resolve_manifest_dependencies( const struct appx_dependency_decl *de
                         sib_manifest = join_path_2( sib_dir, L"AppxManifest.xml" );
                         if (sib_manifest && load_manifest_from_file( sib_manifest, sib_dir, sib ))
                         {
-                            BOOL match = !wcsicmp( sib->pkg.name, dep->name ) &&
+                            BOOL match = arch_matches_process( sib->pkg.arch ) &&
+                                         !wcsicmp( sib->pkg.name, dep->name ) &&
                                          sib->pkg.version.Version >= dep->min_version.Version &&
                                          (!dep->has_publisher || !wcsicmp( sib->pkg.publisher_id, dep->publisher_id )) &&
-                                         (!have_best || sib->pkg.version.Version > best.version.Version);
+                                         (!have_best || is_better_dep_candidate( sib->pkg.arch, sib->pkg.version.Version,
+                                                                                 best.arch, best.version.Version ));
                             if (match)
                             {
                                 if (have_best) free_package_entry( &best );
@@ -1534,8 +1648,28 @@ static void resolve_manifest_dependencies( const struct appx_dependency_decl *de
         {
             if (!package_already_in_list( list, *list_count, best.full_name ))
             {
+                const WCHAR *dep_path = best.path;
                 best.flags |= APPX_ENTRY_DIRECT;
                 list[(*list_count)++] = best;
+
+                /* Transitive framework dependency resolution */
+                if (depth + 1 < 4 && dep_path && *list_count < APPX_MAX_GRAPH_PACKAGES)
+                {
+                    WCHAR *dep_manifest_path = join_path_2( dep_path, L"AppxManifest.xml" );
+                    if (dep_manifest_path)
+                    {
+                        struct parsed_appx_manifest *dep_m = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*dep_m) );
+                        if (dep_m && load_manifest_from_file( dep_manifest_path, dep_path, dep_m ))
+                        {
+                            if (dep_m->dep_count > 0)
+                                resolve_manifest_dependencies_depth( dep_m->deps, dep_m->dep_count, dep_path,
+                                                                     list, list_count, depth + 1 );
+                            free_parsed_manifest( dep_m );
+                        }
+                        HeapFree( GetProcessHeap(), 0, dep_m );
+                        HeapFree( GetProcessHeap(), 0, dep_manifest_path );
+                    }
+                }
             }
             else
             {
@@ -1545,6 +1679,41 @@ static void resolve_manifest_dependencies( const struct appx_dependency_decl *de
     }
 
     HeapFree( GetProcessHeap(), 0, parent_dir );
+}
+
+static void resolve_manifest_dependencies( const struct appx_dependency_decl *deps, UINT32 dep_count,
+                                           const WCHAR *root_dir, struct appx_package_entry *list,
+                                           UINT32 *list_count )
+{
+    resolve_manifest_dependencies_depth( deps, dep_count, root_dir, list, list_count, 0 );
+}
+
+static void register_package_graph_dll_dirs( const struct appx_process_state *st )
+{
+    UINT32 i;
+    BOOL added_any = FALSE;
+
+    if (!st || !st->has_package || st->package_count <= 1)
+        return;
+
+    for (i = 1; i < st->package_count; i++)
+    {
+        if (st->packages[i].path && st->packages[i].path[0])
+        {
+            UNICODE_STRING ustr;
+            void *cookie = NULL;
+            RtlInitUnicodeString( &ustr, st->packages[i].path );
+            if (LdrAddDllDirectory( &ustr, &cookie ) == STATUS_SUCCESS)
+            {
+                TRACE( "Added framework dependency DLL directory %s (cookie %p)\n",
+                       debugstr_w(st->packages[i].path), cookie );
+                added_any = TRUE;
+            }
+        }
+    }
+
+    if (added_any)
+        LdrSetDefaultDllDirectories( LOAD_LIBRARY_SEARCH_DEFAULT_DIRS );
 }
 
 static BOOL rel_path_eq_ci( const WCHAR *a, const WCHAR *b )
@@ -1840,6 +2009,9 @@ static BOOL CALLBACK init_process_package_state( INIT_ONCE *once, void *param, v
     }
 
 done:
+    if (process_package_state.has_package)
+        register_package_graph_dll_dirs( &process_package_state );
+
     HeapFree( GetProcessHeap(), 0, manifest );
     HeapFree( GetProcessHeap(), 0, env_desktop );
     HeapFree( GetProcessHeap(), 0, env_pkgpath );
@@ -1998,90 +2170,116 @@ BOOL appmodel_resolve_packaged_library( const WCHAR *rel_name, WCHAR **resolved_
     }
 
     st = get_process_package_state();
-    if (!st->has_package)
     {
-        *err_out = APPMODEL_ERROR_NO_PACKAGE;
-        return FALSE;
-    }
+        struct appx_package_entry combined[APPX_MAX_GRAPH_PACKAGES];
+        UINT32 combined_count = 0;
+        struct dyn_pkg_dep_ctx *ctx;
 
-    for (i = 0; i < st->package_count; i++)
-    {
-        const WCHAR *root = st->packages[i].path;
-        WCHAR *joined, *canon;
-        DWORD full_len, res_len, attrs;
-        size_t j;
-        const WCHAR *leaf;
-        BOOL has_dot;
-
-        if (!root || !*root) continue;
-
-        joined = join_path_2( root, rel_name );
-        if (!joined) continue;
-        for (j = 0; joined[j]; j++)
-            if (joined[j] == '/') joined[j] = '\\';
-
-        full_len = GetFullPathNameW( joined, 0, NULL, NULL );
-        if (!full_len)
+        RtlAcquireSRWLockShared( &dyn_dep_lock );
+        if (st->has_package)
         {
-            HeapFree( GetProcessHeap(), 0, joined );
-            continue;
+            for (i = 0; i < st->package_count && combined_count < APPX_MAX_GRAPH_PACKAGES; i++)
+                combined[combined_count++] = st->packages[i];
         }
-        canon = HeapAlloc( GetProcessHeap(), 0, (full_len + 5) * sizeof(WCHAR) );
-        if (!canon)
+        LIST_FOR_EACH_ENTRY( ctx, &dyn_dep_ctxs, struct dyn_pkg_dep_ctx, entry )
         {
-            HeapFree( GetProcessHeap(), 0, joined );
-            continue;
-        }
-        res_len = GetFullPathNameW( joined, full_len + 1, canon, NULL );
-        HeapFree( GetProcessHeap(), 0, joined );
-        if (!res_len || res_len >= full_len)
-        {
-            HeapFree( GetProcessHeap(), 0, canon );
-            continue;
+            if (combined_count < APPX_MAX_GRAPH_PACKAGES &&
+                !package_already_in_list( combined, combined_count, ctx->pkg.full_name ))
+                combined[combined_count++] = ctx->pkg;
         }
 
-        if (!is_path_within_root( root, canon ))
+        if (combined_count == 0)
         {
-            HeapFree( GetProcessHeap(), 0, canon );
-            *err_out = ERROR_INVALID_PARAMETER;
+            RtlReleaseSRWLockShared( &dyn_dep_lock );
+            *err_out = APPMODEL_ERROR_NO_PACKAGE;
             return FALSE;
         }
 
-        attrs = GetFileAttributesW( canon );
-        if (attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY))
+        for (i = 0; i < combined_count; i++)
         {
-            if (!verify_final_path_within_root( root, canon ))
+            const WCHAR *root = combined[i].path;
+            WCHAR *joined, *canon;
+            DWORD full_len, res_len, attrs;
+            size_t j;
+            const WCHAR *leaf;
+            BOOL has_dot;
+
+            if (!root || !*root) continue;
+
+            joined = join_path_2( root, rel_name );
+            if (!joined) continue;
+            for (j = 0; joined[j]; j++)
+                if (joined[j] == '/') joined[j] = '\\';
+
+            full_len = GetFullPathNameW( joined, 0, NULL, NULL );
+            if (!full_len)
+            {
+                HeapFree( GetProcessHeap(), 0, joined );
+                continue;
+            }
+            canon = HeapAlloc( GetProcessHeap(), 0, (full_len + 5) * sizeof(WCHAR) );
+            if (!canon)
+            {
+                HeapFree( GetProcessHeap(), 0, joined );
+                continue;
+            }
+            res_len = GetFullPathNameW( joined, full_len + 1, canon, NULL );
+            HeapFree( GetProcessHeap(), 0, joined );
+            if (!res_len || res_len >= full_len)
             {
                 HeapFree( GetProcessHeap(), 0, canon );
+                continue;
+            }
+
+            if (!is_path_within_root( root, canon ))
+            {
+                HeapFree( GetProcessHeap(), 0, canon );
+                RtlReleaseSRWLockShared( &dyn_dep_lock );
                 *err_out = ERROR_INVALID_PARAMETER;
                 return FALSE;
             }
-            *resolved_out = canon;
-            return TRUE;
-        }
 
-        /* Try appending ".dll" if leaf filename has no extension */
-        leaf = wcsrchr( canon, '\\' );
-        leaf = leaf ? leaf + 1 : canon;
-        has_dot = (wcschr( leaf, '.' ) != NULL);
-        if (!has_dot)
-        {
-            wcscat( canon, L".dll" );
             attrs = GetFileAttributesW( canon );
             if (attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY))
             {
                 if (!verify_final_path_within_root( root, canon ))
                 {
                     HeapFree( GetProcessHeap(), 0, canon );
+                    RtlReleaseSRWLockShared( &dyn_dep_lock );
                     *err_out = ERROR_INVALID_PARAMETER;
                     return FALSE;
                 }
+                RtlReleaseSRWLockShared( &dyn_dep_lock );
                 *resolved_out = canon;
                 return TRUE;
             }
-        }
 
-        HeapFree( GetProcessHeap(), 0, canon );
+            /* Try appending ".dll" if leaf filename has no extension */
+            leaf = wcsrchr( canon, '\\' );
+            leaf = leaf ? leaf + 1 : canon;
+            has_dot = (wcschr( leaf, '.' ) != NULL);
+            if (!has_dot)
+            {
+                wcscat( canon, L".dll" );
+                attrs = GetFileAttributesW( canon );
+                if (attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY))
+                {
+                    if (!verify_final_path_within_root( root, canon ))
+                    {
+                        HeapFree( GetProcessHeap(), 0, canon );
+                        RtlReleaseSRWLockShared( &dyn_dep_lock );
+                        *err_out = ERROR_INVALID_PARAMETER;
+                        return FALSE;
+                    }
+                    RtlReleaseSRWLockShared( &dyn_dep_lock );
+                    *resolved_out = canon;
+                    return TRUE;
+                }
+            }
+
+            HeapFree( GetProcessHeap(), 0, canon );
+        }
+        RtlReleaseSRWLockShared( &dyn_dep_lock );
     }
 
     *err_out = ERROR_MOD_NOT_FOUND;
@@ -2154,10 +2352,17 @@ static BOOL package_matches_filter( const struct appx_package_entry *pkg, UINT32
     UINT32 eff = flags;
     UINT32 type_mask;
 
-    if (!(eff & PACKAGE_FILTER_DYNAMIC))
+    if (!(eff & (PACKAGE_FILTER_STATIC | PACKAGE_FILTER_DYNAMIC)))
         eff |= PACKAGE_FILTER_STATIC;
-    if (!(eff & PACKAGE_FILTER_STATIC))
-        return FALSE;
+
+    if (pkg->flags & APPX_ENTRY_DYNAMIC)
+    {
+        if (!(eff & PACKAGE_FILTER_DYNAMIC)) return FALSE;
+    }
+    else
+    {
+        if (!(eff & PACKAGE_FILTER_STATIC)) return FALSE;
+    }
 
     type_mask = flags & (PACKAGE_FILTER_HEAD | PACKAGE_FILTER_DIRECT |
                          PACKAGE_FILTER_RESOURCE | PACKAGE_FILTER_BUNDLE |
@@ -2492,6 +2697,11 @@ LONG WINAPI GetCurrentPackageInfo2( UINT32 flags, PackagePathType path_type, UIN
                                     BYTE *buffer, UINT32 *count )
 {
     const struct appx_process_state *st;
+    struct appx_package_entry combined[APPX_MAX_GRAPH_PACKAGES];
+    UINT32 combined_count = 0, i;
+    struct dyn_pkg_dep_ctx *ctx;
+    BOOL has_dyn = FALSE;
+    LONG ret;
 
     TRACE( "(%#x %d %p %p %p)\n", flags, path_type, buffer_size, buffer, count );
     if (!buffer_size || (*buffer_size && !buffer) || (buffer && !count) ||
@@ -2499,9 +2709,31 @@ LONG WINAPI GetCurrentPackageInfo2( UINT32 flags, PackagePathType path_type, UIN
         return ERROR_INVALID_PARAMETER;
 
     st = get_process_package_state();
-    if (!st->has_package) return APPMODEL_ERROR_NO_PACKAGE;
-    return pack_package_info_list( st->packages, st->package_count, flags, path_type,
-                                   buffer_size, buffer, count );
+
+    RtlAcquireSRWLockShared( &dyn_dep_lock );
+    if (st->has_package)
+    {
+        for (i = 0; i < st->package_count && combined_count < APPX_MAX_GRAPH_PACKAGES; i++)
+            combined[combined_count++] = st->packages[i];
+    }
+    LIST_FOR_EACH_ENTRY( ctx, &dyn_dep_ctxs, struct dyn_pkg_dep_ctx, entry )
+    {
+        has_dyn = TRUE;
+        if (combined_count < APPX_MAX_GRAPH_PACKAGES &&
+            !package_already_in_list( combined, combined_count, ctx->pkg.full_name ))
+            combined[combined_count++] = ctx->pkg;
+    }
+
+    if (!st->has_package && !has_dyn)
+    {
+        RtlReleaseSRWLockShared( &dyn_dep_lock );
+        return APPMODEL_ERROR_NO_PACKAGE;
+    }
+
+    ret = pack_package_info_list( combined, combined_count, flags, path_type,
+                                  buffer_size, buffer, count );
+    RtlReleaseSRWLockShared( &dyn_dep_lock );
+    return ret;
 }
 
 /***********************************************************************
@@ -2832,13 +3064,87 @@ LONG WINAPI ClosePackageInfo( PACKAGE_INFO_REFERENCE ref )
 LONG WINAPI DECLSPEC_HOTPATCH GetPackagesByPackageFamily( const WCHAR *family_name, UINT32 *count,
                                                           WCHAR *full_names, UINT32 *buffer_len, WCHAR *buffer )
 {
-    FIXME( "(%s %p %p %p %p): stub\n", debugstr_w(family_name), count, full_names, buffer_len, buffer );
+    static const HKEY reg_roots[2] = { HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE };
+    const WCHAR *fam_name = NULL, *fam_pub = NULL;
+    size_t fam_name_len = 0;
+    WCHAR found[APPX_MAX_GRAPH_PACKAGES][PACKAGE_FULL_NAME_MAX_LENGTH + 1];
+    UINT32 found_count = 0, needed_chars = 0, i;
+    int r;
 
-    if (!count || !buffer_len)
+    TRACE( "(%s %p %p %p %p)\n", debugstr_w(family_name), count, full_names, buffer_len, buffer );
+
+    if (!family_name || !count || !buffer_len)
+        return ERROR_INVALID_PARAMETER;
+    if ((*count && !full_names) || (*buffer_len && !buffer))
+        return ERROR_INVALID_PARAMETER;
+    if (!parse_package_family_name( family_name, &fam_name, &fam_name_len, &fam_pub ))
         return ERROR_INVALID_PARAMETER;
 
-    *count = 0;
-    *buffer_len = 0;
+    for (r = 0; r < 2; r++)
+    {
+        HKEY pkg_root = NULL;
+        DWORD idx;
+
+        if (RegOpenKeyExW( reg_roots[r], L"Software\\Wine\\AppX\\Packages", 0, KEY_READ, &pkg_root ) != ERROR_SUCCESS)
+            continue;
+
+        for (idx = 0; idx < APPX_MAX_REG_SUBKEYS && found_count < APPX_MAX_GRAPH_PACKAGES; idx++)
+        {
+            WCHAR key_name[PACKAGE_FULL_NAME_MAX_LENGTH + 2];
+            DWORD name_len = ARRAY_SIZE(key_name);
+            struct parsed_package_full_name parsed;
+            BOOL dup = FALSE;
+
+            if (RegEnumKeyExW( pkg_root, idx, key_name, &name_len, NULL, NULL, NULL, NULL ) != ERROR_SUCCESS)
+                break;
+            if (!parse_package_full_name( key_name, &parsed ))
+                continue;
+            if (parsed.name_len != fam_name_len || wcsnicmp( parsed.name, fam_name, fam_name_len ))
+                continue;
+            if (wcsicmp( parsed.publisher_id, fam_pub ))
+                continue;
+
+            for (i = 0; i < found_count; i++)
+            {
+                if (!wcsicmp( found[i], key_name )) { dup = TRUE; break; }
+            }
+            if (dup) continue;
+
+            wcscpy( found[found_count++], key_name );
+            needed_chars += (UINT32)wcslen( key_name ) + 1;
+        }
+        RegCloseKey( pkg_root );
+    }
+
+    if (found_count == 0)
+    {
+        *count = 0;
+        *buffer_len = 0;
+        return ERROR_SUCCESS;
+    }
+
+    if (*count < found_count || *buffer_len < needed_chars)
+    {
+        *count = found_count;
+        *buffer_len = needed_chars;
+        return ERROR_INSUFFICIENT_BUFFER;
+    }
+
+    {
+        WCHAR **ptrs = (WCHAR **)full_names;
+        WCHAR *dst = buffer;
+
+        for (i = 0; i < found_count; i++)
+        {
+            size_t len = wcslen( found[i] ) + 1;
+            ptrs[i] = dst;
+            memcpy( dst, found[i], len * sizeof(WCHAR) );
+            dst += len;
+        }
+    }
+
+    *count = found_count;
+    *buffer_len = needed_chars;
     return ERROR_SUCCESS;
 }
 
@@ -3846,9 +4152,39 @@ HRESULT WINAPI AppXCheckPplSupport( const WCHAR *full_name, BOOL *supported )
  */
 HRESULT WINAPI CheckIsMSIXPackage( const WCHAR *full_name, BOOL *is_msix )
 {
+    static const WCHAR reg_prefix[] = L"Software\\Wine\\AppX\\Packages\\";
+    static const HKEY roots[2] = { HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE };
+    WCHAR *subkey;
+    size_t fn_len;
+    int r;
+
     TRACE( "(%s, %p)\n", debugstr_w(full_name), is_msix );
     if (!full_name || !is_msix) return E_INVALIDARG;
     *is_msix = FALSE;
+
+    fn_len = wcslen( full_name );
+    subkey = HeapAlloc( GetProcessHeap(), 0, (ARRAY_SIZE(reg_prefix) + fn_len) * sizeof(WCHAR) );
+    if (!subkey) return E_OUTOFMEMORY;
+    memcpy( subkey, reg_prefix, (ARRAY_SIZE(reg_prefix) - 1) * sizeof(WCHAR) );
+    memcpy( subkey + ARRAY_SIZE(reg_prefix) - 1, full_name, (fn_len + 1) * sizeof(WCHAR) );
+
+    for (r = 0; r < 2; r++)
+    {
+        HKEY key = NULL;
+        DWORD val = 0, type = 0, cb = sizeof(val);
+        if (RegOpenKeyExW( roots[r], subkey, 0, KEY_READ, &key ) == ERROR_SUCCESS)
+        {
+            if (RegQueryValueExW( key, L"IsMsix", NULL, &type, (BYTE *)&val, &cb ) == ERROR_SUCCESS &&
+                type == REG_DWORD)
+                *is_msix = (val != 0);
+            else
+                *is_msix = TRUE;
+            RegCloseKey( key );
+            break;
+        }
+    }
+
+    HeapFree( GetProcessHeap(), 0, subkey );
     return S_OK;
 }
 
@@ -3862,6 +4198,130 @@ UINT32 WINAPI GetPackageGraphRevisionId( void )
     return (UINT32)pkg_graph_rev_id;
 }
 
+static WCHAR *heap_strdup_w( const WCHAR *src )
+{
+    size_t len = wcslen( src ) + 1;
+    WCHAR *dst = HeapAlloc( GetProcessHeap(), 0, len * sizeof(WCHAR) );
+    if (dst) memcpy( dst, src, len * sizeof(WCHAR) );
+    return dst;
+}
+
+static BOOL resolve_package_by_family( const WCHAR *family_name, PACKAGE_VERSION min_ver,
+                                       DWORD arch_mask, struct appx_package_entry *out )
+{
+    static const HKEY reg_roots[2] = { HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE };
+    const WCHAR *sep;
+    size_t name_len;
+    const WCHAR *pub_id;
+    struct appx_package_entry best;
+    BOOL have_best = FALSE;
+    int r;
+
+    memset( out, 0, sizeof(*out) );
+    if (!family_name || !*family_name) return FALSE;
+    sep = wcsrchr( family_name, '_' );
+    if (!sep || sep == family_name || wcslen( sep + 1 ) != PACKAGE_PUBLISHERID_MAX_LENGTH)
+        return FALSE;
+
+    name_len = (size_t)(sep - family_name);
+    pub_id = sep + 1;
+    memset( &best, 0, sizeof(best) );
+
+    for (r = 0; r < 2; r++)
+    {
+        HKEY pkg_root = NULL;
+        DWORD idx;
+
+        if (RegOpenKeyExW( reg_roots[r], L"Software\\Wine\\AppX\\Packages", 0,
+                           KEY_READ, &pkg_root ) != ERROR_SUCCESS)
+            continue;
+
+        for (idx = 0; idx < APPX_MAX_REG_SUBKEYS; idx++)
+        {
+            WCHAR key_name[PACKAGE_FULL_NAME_MAX_LENGTH + 2];
+            DWORD key_len = ARRAY_SIZE(key_name);
+            struct parsed_package_full_name parsed;
+            WCHAR *reg_path;
+            struct appx_package_entry cand;
+
+            if (RegEnumKeyExW( pkg_root, idx, key_name, &key_len, NULL, NULL, NULL, NULL ) != ERROR_SUCCESS)
+                break;
+            if (!parse_package_full_name( key_name, &parsed )) continue;
+            if (!arch_matches_mask( parsed.arch, arch_mask )) continue;
+            if (parsed.name_len != name_len || wcsnicmp( parsed.name, family_name, name_len )) continue;
+            if (wcsicmp( parsed.publisher_id, pub_id )) continue;
+            if (parsed.version.Version < min_ver.Version) continue;
+            if (have_best && !is_better_dep_candidate( parsed.arch, parsed.version.Version,
+                                                       best.arch, best.version.Version ))
+                continue;
+
+            reg_path = lookup_registered_package_path( key_name );
+            if (!reg_path) continue;
+
+            if (build_package_entry_from_fullname( key_name, reg_path, &cand ))
+            {
+                if (!(cand.flags & APPX_ENTRY_FRAMEWORK) && lookup_registered_package_is_framework( key_name ))
+                    cand.flags |= APPX_ENTRY_FRAMEWORK;
+                if (have_best) free_package_entry( &best );
+                best = cand;
+                have_best = TRUE;
+            }
+            HeapFree( GetProcessHeap(), 0, reg_path );
+        }
+        RegCloseKey( pkg_root );
+    }
+
+    if (!have_best) return FALSE;
+    *out = best;
+    return TRUE;
+}
+
+static BOOL lookup_dyn_dep_def_locked( const WCHAR *dep_id, WCHAR *family_out, size_t family_cap,
+                                       PACKAGE_VERSION *min_ver_out, DWORD *arch_mask_out )
+{
+    struct dyn_pkg_dep_def *def;
+    WCHAR reg_key[256];
+    HKEY hk = NULL;
+
+    LIST_FOR_EACH_ENTRY( def, &dyn_dep_defs, struct dyn_pkg_dep_def, entry )
+    {
+        if (!wcscmp( def->dep_id, dep_id ))
+        {
+            lstrcpynW( family_out, def->family_name, (int)family_cap );
+            family_out[family_cap - 1] = 0;
+            *min_ver_out = def->min_version;
+            *arch_mask_out = def->arch_mask;
+            return TRUE;
+        }
+    }
+
+    if (swprintf( reg_key, ARRAY_SIZE(reg_key), L"Software\\Wine\\AppX\\DynamicDependencies\\%s", dep_id ) > 0 &&
+        RegOpenKeyExW( HKEY_CURRENT_USER, reg_key, 0, KEY_READ, &hk ) == ERROR_SUCCESS)
+    {
+        DWORD type = 0, cb = (DWORD)(family_cap * sizeof(WCHAR));
+        UINT64 ver = 0;
+        DWORD arch = 0;
+        BOOL ok = FALSE;
+
+        if (RegQueryValueExW( hk, L"FamilyName", NULL, &type, (BYTE *)family_out, &cb ) == ERROR_SUCCESS &&
+            type == REG_SZ && family_out[0])
+        {
+            family_out[family_cap - 1] = 0;
+            cb = sizeof(ver);
+            RegQueryValueExW( hk, L"MinVersion", NULL, &type, (BYTE *)&ver, &cb );
+            cb = sizeof(arch);
+            RegQueryValueExW( hk, L"ArchMask", NULL, &type, (BYTE *)&arch, &cb );
+            min_ver_out->Version = ver;
+            *arch_mask_out = arch;
+            ok = TRUE;
+        }
+        RegCloseKey( hk );
+        return ok;
+    }
+
+    return FALSE;
+}
+
 /***********************************************************************
  *         TryCreatePackageDependency   (kernelbase.@)
  */
@@ -3869,11 +4329,66 @@ HRESULT WINAPI TryCreatePackageDependency( PSID user, const WCHAR *pkg_family, P
                                            DWORD arch, DWORD lifetime, const WCHAR *artifact,
                                            DWORD options, WCHAR **dep_id )
 {
+    struct appx_package_entry resolved;
+    struct dyn_pkg_dep_def *def;
+    WCHAR id_buf[128];
+    WCHAR *ret_id;
+    LONG seq;
+    BOOL found;
+
     TRACE( "(%p, %s, %I64u, %lu, %lu, %s, 0x%08lx, %p)\n",
            user, debugstr_w(pkg_family), min_ver.Version, arch, lifetime, debugstr_w(artifact), options, dep_id );
-    if (!pkg_family || !dep_id) return E_INVALIDARG;
+
+    if (!pkg_family || !*pkg_family || !dep_id) return E_INVALIDARG;
     *dep_id = NULL;
-    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+    if (wcslen( pkg_family ) > PACKAGE_FAMILY_NAME_MAX_LENGTH) return E_INVALIDARG;
+
+    found = resolve_package_by_family( pkg_family, min_ver, arch, &resolved );
+    if (found)
+        free_package_entry( &resolved );
+    else if (!(options & 1 /* CreatePackageDependencyOptions_DoNotVerifyDependencyResolution */))
+        return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+
+    seq = InterlockedIncrement( &dyn_dep_next_seq );
+    swprintf( id_buf, ARRAY_SIZE(id_buf), L"WinePkgDep_%lu_%ld", GetCurrentProcessId(), seq );
+
+    def = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*def) );
+    if (!def) return E_OUTOFMEMORY;
+    wcscpy( def->dep_id, id_buf );
+    wcscpy( def->family_name, pkg_family );
+    def->min_version = min_ver;
+    def->arch_mask = arch;
+    def->lifetime = lifetime;
+    def->options = options;
+
+    ret_id = heap_strdup_w( id_buf );
+    if (!ret_id)
+    {
+        HeapFree( GetProcessHeap(), 0, def );
+        return E_OUTOFMEMORY;
+    }
+
+    RtlAcquireSRWLockExclusive( &dyn_dep_lock );
+    list_add_tail( &dyn_dep_defs, &def->entry );
+    RtlReleaseSRWLockExclusive( &dyn_dep_lock );
+
+    /* Persist definition metadata in HKCU for cross-call resolution */
+    {
+        WCHAR reg_key[256];
+        HKEY hk = NULL;
+        if (swprintf( reg_key, ARRAY_SIZE(reg_key), L"Software\\Wine\\AppX\\DynamicDependencies\\%s", id_buf ) > 0 &&
+            RegCreateKeyExW( HKEY_CURRENT_USER, reg_key, 0, NULL, 0, KEY_WRITE, NULL, &hk, NULL ) == ERROR_SUCCESS)
+        {
+            RegSetValueExW( hk, L"FamilyName", 0, REG_SZ, (const BYTE *)pkg_family,
+                            (DWORD)((wcslen( pkg_family ) + 1) * sizeof(WCHAR)) );
+            RegSetValueExW( hk, L"MinVersion", 0, REG_QWORD, (const BYTE *)&min_ver.Version, sizeof(min_ver.Version) );
+            RegSetValueExW( hk, L"ArchMask", 0, REG_DWORD, (const BYTE *)&arch, sizeof(arch) );
+            RegCloseKey( hk );
+        }
+    }
+
+    *dep_id = ret_id;
+    return S_OK;
 }
 
 /***********************************************************************
@@ -3891,8 +4406,27 @@ HRESULT WINAPI TryCreatePackageDependency2( PSID user, const WCHAR *pkg_family, 
  */
 HRESULT WINAPI DeletePackageDependency( const WCHAR *dep_id )
 {
+    struct dyn_pkg_dep_def *def, *next;
+    WCHAR reg_key[256];
+
     TRACE( "(%s)\n", debugstr_w(dep_id) );
-    if (!dep_id) return E_INVALIDARG;
+    if (!dep_id || !*dep_id) return E_INVALIDARG;
+
+    RtlAcquireSRWLockExclusive( &dyn_dep_lock );
+    LIST_FOR_EACH_ENTRY_SAFE( def, next, &dyn_dep_defs, struct dyn_pkg_dep_def, entry )
+    {
+        if (!wcscmp( def->dep_id, dep_id ))
+        {
+            list_remove( &def->entry );
+            HeapFree( GetProcessHeap(), 0, def );
+            break;
+        }
+    }
+    RtlReleaseSRWLockExclusive( &dyn_dep_lock );
+
+    if (swprintf( reg_key, ARRAY_SIZE(reg_key), L"Software\\Wine\\AppX\\DynamicDependencies\\%s", dep_id ) > 0)
+        RegDeleteKeyExW( HKEY_CURRENT_USER, reg_key, 0, 0 );
+
     return S_OK;
 }
 
@@ -3902,11 +4436,78 @@ HRESULT WINAPI DeletePackageDependency( const WCHAR *dep_id )
 HRESULT WINAPI AddPackageDependency( const WCHAR *dep_id, INT32 rank, DWORD options,
                                      HANDLE *ctx, WCHAR **pkg_full_name )
 {
+    WCHAR family_name[PACKAGE_FAMILY_NAME_MAX_LENGTH + 1];
+    PACKAGE_VERSION min_ver;
+    DWORD arch_mask = 0;
+    struct dyn_pkg_dep_ctx *ctx_obj, *iter;
+    struct list *insert_before = NULL;
+    WCHAR *full_copy = NULL;
+    BOOL found;
+
     TRACE( "(%s, %d, 0x%08lx, %p, %p)\n", debugstr_w(dep_id), rank, options, ctx, pkg_full_name );
-    if (!dep_id || !ctx) return E_INVALIDARG;
+    if (!dep_id || !*dep_id || !ctx) return E_INVALIDARG;
     *ctx = NULL;
     if (pkg_full_name) *pkg_full_name = NULL;
-    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+
+    RtlAcquireSRWLockShared( &dyn_dep_lock );
+    found = lookup_dyn_dep_def_locked( dep_id, family_name, ARRAY_SIZE(family_name), &min_ver, &arch_mask );
+    RtlReleaseSRWLockShared( &dyn_dep_lock );
+    if (!found) return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+
+    ctx_obj = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*ctx_obj) );
+    if (!ctx_obj) return E_OUTOFMEMORY;
+
+    if (!resolve_package_by_family( family_name, min_ver, arch_mask, &ctx_obj->pkg ))
+    {
+        HeapFree( GetProcessHeap(), 0, ctx_obj );
+        return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+    }
+
+    ctx_obj->pkg.flags |= APPX_ENTRY_DYNAMIC | APPX_ENTRY_DIRECT;
+    lstrcpynW( ctx_obj->dep_id, dep_id, ARRAY_SIZE(ctx_obj->dep_id) );
+    ctx_obj->rank = rank;
+    ctx_obj->options = options;
+
+    if (pkg_full_name)
+    {
+        full_copy = heap_strdup_w( ctx_obj->pkg.full_name );
+        if (!full_copy)
+        {
+            free_package_entry( &ctx_obj->pkg );
+            HeapFree( GetProcessHeap(), 0, ctx_obj );
+            return E_OUTOFMEMORY;
+        }
+    }
+
+    if (ctx_obj->pkg.path && ctx_obj->pkg.path[0])
+    {
+        UNICODE_STRING ustr;
+        RtlInitUnicodeString( &ustr, ctx_obj->pkg.path );
+        if (LdrAddDllDirectory( &ustr, &ctx_obj->dll_cookie ) != STATUS_SUCCESS)
+            ctx_obj->dll_cookie = NULL;
+    }
+
+    RtlAcquireSRWLockExclusive( &dyn_dep_lock );
+    LIST_FOR_EACH_ENTRY( iter, &dyn_dep_ctxs, struct dyn_pkg_dep_ctx, entry )
+    {
+        if (rank < iter->rank ||
+            (rank == iter->rank && (options & 1 /* AddPackageDependencyOptions_PrependIfRankCollision */)))
+        {
+            insert_before = &iter->entry;
+            break;
+        }
+    }
+    if (insert_before)
+        list_add_before( insert_before, &ctx_obj->entry );
+    else
+        list_add_tail( &dyn_dep_ctxs, &ctx_obj->entry );
+    RtlReleaseSRWLockExclusive( &dyn_dep_lock );
+
+    InterlockedIncrement( &pkg_graph_rev_id );
+
+    *ctx = (HANDLE)ctx_obj;
+    if (pkg_full_name) *pkg_full_name = full_copy;
+    return S_OK;
 }
 
 /***********************************************************************
@@ -3923,8 +4524,30 @@ HRESULT WINAPI AddPackageDependency2( const WCHAR *dep_id, INT32 rank, DWORD opt
  */
 HRESULT WINAPI RemovePackageDependency( HANDLE ctx )
 {
+    struct dyn_pkg_dep_ctx *iter, *found = NULL;
+
     TRACE( "(%p)\n", ctx );
     if (!ctx) return E_INVALIDARG;
+
+    RtlAcquireSRWLockExclusive( &dyn_dep_lock );
+    LIST_FOR_EACH_ENTRY( iter, &dyn_dep_ctxs, struct dyn_pkg_dep_ctx, entry )
+    {
+        if ((HANDLE)iter == ctx)
+        {
+            list_remove( &iter->entry );
+            found = iter;
+            break;
+        }
+    }
+    RtlReleaseSRWLockExclusive( &dyn_dep_lock );
+
+    if (!found) return E_INVALIDARG;
+
+    if (found->dll_cookie)
+        LdrRemoveDllDirectory( found->dll_cookie );
+    free_package_entry( &found->pkg );
+    HeapFree( GetProcessHeap(), 0, found );
+
     InterlockedIncrement( &pkg_graph_rev_id );
     return S_OK;
 }
@@ -3934,10 +4557,31 @@ HRESULT WINAPI RemovePackageDependency( HANDLE ctx )
  */
 HRESULT WINAPI GetResolvedPackageFullNameForPackageDependency( const WCHAR *dep_id, WCHAR **full_name )
 {
+    WCHAR family_name[PACKAGE_FAMILY_NAME_MAX_LENGTH + 1];
+    PACKAGE_VERSION min_ver;
+    DWORD arch_mask = 0;
+    struct appx_package_entry resolved;
+    WCHAR *copy;
+    BOOL found;
+
     TRACE( "(%s, %p)\n", debugstr_w(dep_id), full_name );
-    if (!dep_id || !full_name) return E_INVALIDARG;
+    if (!dep_id || !*dep_id || !full_name) return E_INVALIDARG;
     *full_name = NULL;
-    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+
+    RtlAcquireSRWLockShared( &dyn_dep_lock );
+    found = lookup_dyn_dep_def_locked( dep_id, family_name, ARRAY_SIZE(family_name), &min_ver, &arch_mask );
+    RtlReleaseSRWLockShared( &dyn_dep_lock );
+    if (!found) return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+
+    if (!resolve_package_by_family( family_name, min_ver, arch_mask, &resolved ))
+        return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+
+    copy = heap_strdup_w( resolved.full_name );
+    free_package_entry( &resolved );
+    if (!copy) return E_OUTOFMEMORY;
+
+    *full_name = copy;
+    return S_OK;
 }
 
 /***********************************************************************
@@ -3953,10 +4597,27 @@ HRESULT WINAPI GetResolvedPackageFullNameForPackageDependency2( const WCHAR *dep
  */
 HRESULT WINAPI GetIdForPackageDependencyContext( HANDLE ctx, WCHAR **dep_id )
 {
+    struct dyn_pkg_dep_ctx *iter;
+    WCHAR *copy = NULL;
+
     TRACE( "(%p, %p)\n", ctx, dep_id );
     if (!ctx || !dep_id) return E_INVALIDARG;
     *dep_id = NULL;
-    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+
+    RtlAcquireSRWLockShared( &dyn_dep_lock );
+    LIST_FOR_EACH_ENTRY( iter, &dyn_dep_ctxs, struct dyn_pkg_dep_ctx, entry )
+    {
+        if ((HANDLE)iter == ctx)
+        {
+            copy = heap_strdup_w( iter->dep_id );
+            break;
+        }
+    }
+    RtlReleaseSRWLockShared( &dyn_dep_lock );
+
+    if (!copy) return E_INVALIDARG;
+    *dep_id = copy;
+    return S_OK;
 }
 
 /***********************************************************************

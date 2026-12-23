@@ -1,5 +1,6 @@
 MODULE    = clipc.dll
 IMPORTLIB = clipc
+IMPORTS   = advapi32 ntdll
 
 SOURCES = \
 	main.c

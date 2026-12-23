@@ -17,7 +17,9 @@
  */
 #define COBJMACROS
 #include <stdarg.h>
+#include <stdint.h>
 #include <limits.h>
+#include <math.h>
 
 #include "windef.h"
 #include "winbase.h"
@@ -1113,6 +1115,725 @@ static void test_ManifestLanguages_packaged(void)
     IApplicationLanguagesStatics_Release( statics );
 }
 
+/* {11d3b13a-180e-4789-a8be-7712882893e6} Windows.UI.Xaml.Hosting.IReferenceTracker */
+static const IID test_IID_IReferenceTracker =
+    { 0x11d3b13a, 0x180e, 0x4789, { 0xa8, 0xbe, 0x77, 0x12, 0x88, 0x28, 0x93, 0xe6 } };
+
+static void check_no_reference_tracker_( unsigned int line, void *obj )
+{
+    IUnknown *iface = obj;
+    void *out = (void *)0xdeadbeef;
+    HRESULT hr;
+
+    hr = IUnknown_QueryInterface( iface, &test_IID_IReferenceTracker, &out );
+    ok_(__FILE__, line)( hr == E_NOINTERFACE && out == NULL,
+                         "IReferenceTracker got hr %#lx, out %p\n", hr, out );
+}
+#define check_no_reference_tracker( obj ) check_no_reference_tracker_( __LINE__, obj )
+
+struct single_str_iter
+{
+    IIterator_HSTRING IIterator_HSTRING_iface;
+    LONG ref;
+    HSTRING val;
+    BOOL done;
+};
+
+static HRESULT WINAPI ssi_QI( IIterator_HSTRING *i, REFIID iid, void **o )
+{
+    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
+        IsEqualGUID( iid, &IID_IIterator_HSTRING ))
+    { *o = i; IIterator_HSTRING_AddRef( i ); return S_OK; }
+    *o = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG WINAPI ssi_AddRef( IIterator_HSTRING *i ) { return InterlockedIncrement( &CONTAINING_RECORD( i, struct single_str_iter, IIterator_HSTRING_iface )->ref ); }
+static ULONG WINAPI ssi_Release( IIterator_HSTRING *i )
+{
+    struct single_str_iter *impl = CONTAINING_RECORD( i, struct single_str_iter, IIterator_HSTRING_iface );
+    ULONG r = InterlockedDecrement( &impl->ref );
+    if (!r) { WindowsDeleteString( impl->val ); free( impl ); }
+    return r;
+}
+static HRESULT WINAPI ssi_GetIids( IIterator_HSTRING *i, ULONG *c, IID **id ) { return E_NOTIMPL; }
+static HRESULT WINAPI ssi_GetRCN( IIterator_HSTRING *i, HSTRING *n ) { return E_NOTIMPL; }
+static HRESULT WINAPI ssi_GetTL( IIterator_HSTRING *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
+static HRESULT WINAPI ssi_get_Current( IIterator_HSTRING *i, HSTRING *v )
+{
+    struct single_str_iter *impl = CONTAINING_RECORD( i, struct single_str_iter, IIterator_HSTRING_iface );
+    if (impl->done) return E_BOUNDS;
+    return WindowsDuplicateString( impl->val, v );
+}
+static HRESULT WINAPI ssi_get_HasCurrent( IIterator_HSTRING *i, boolean *v )
+{
+    *v = !CONTAINING_RECORD( i, struct single_str_iter, IIterator_HSTRING_iface )->done;
+    return S_OK;
+}
+static HRESULT WINAPI ssi_MoveNext( IIterator_HSTRING *i, boolean *v )
+{
+    CONTAINING_RECORD( i, struct single_str_iter, IIterator_HSTRING_iface )->done = TRUE;
+    *v = FALSE;
+    return S_OK;
+}
+static HRESULT WINAPI ssi_GetMany( IIterator_HSTRING *i, UINT32 c, HSTRING *items, UINT32 *out ) { return E_NOTIMPL; }
+
+static const IIterator_HSTRINGVtbl ssi_vtbl =
+{
+    ssi_QI, ssi_AddRef, ssi_Release, ssi_GetIids, ssi_GetRCN, ssi_GetTL,
+    ssi_get_Current, ssi_get_HasCurrent, ssi_MoveNext, ssi_GetMany,
+};
+
+struct single_str_iterable
+{
+    IIterable_HSTRING IIterable_HSTRING_iface;
+    LONG ref;
+    HSTRING val;
+};
+
+static HRESULT WINAPI ssib_QI( IIterable_HSTRING *i, REFIID iid, void **o )
+{
+    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
+        IsEqualGUID( iid, &IID_IIterable_HSTRING ))
+    { *o = i; IIterable_HSTRING_AddRef( i ); return S_OK; }
+    *o = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG WINAPI ssib_AddRef( IIterable_HSTRING *i ) { return InterlockedIncrement( &CONTAINING_RECORD( i, struct single_str_iterable, IIterable_HSTRING_iface )->ref ); }
+static ULONG WINAPI ssib_Release( IIterable_HSTRING *i ) { return InterlockedDecrement( &CONTAINING_RECORD( i, struct single_str_iterable, IIterable_HSTRING_iface )->ref ); }
+static HRESULT WINAPI ssib_GetIids( IIterable_HSTRING *i, ULONG *c, IID **id ) { return E_NOTIMPL; }
+static HRESULT WINAPI ssib_GetRCN( IIterable_HSTRING *i, HSTRING *n ) { return E_NOTIMPL; }
+static HRESULT WINAPI ssib_GetTL( IIterable_HSTRING *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
+static HRESULT WINAPI ssib_First( IIterable_HSTRING *i, IIterator_HSTRING **out )
+{
+    struct single_str_iterable *src = CONTAINING_RECORD( i, struct single_str_iterable, IIterable_HSTRING_iface );
+    struct single_str_iter *it = calloc( 1, sizeof(*it) );
+    if (!it) return E_OUTOFMEMORY;
+    it->IIterator_HSTRING_iface.lpVtbl = &ssi_vtbl;
+    it->ref = 1;
+    if (src->val) WindowsDuplicateString( src->val, &it->val );
+    else it->done = TRUE;
+    *out = &it->IIterator_HSTRING_iface;
+    return S_OK;
+}
+
+static const IIterable_HSTRINGVtbl ssib_vtbl =
+{
+    ssib_QI, ssib_AddRef, ssib_Release, ssib_GetIids, ssib_GetRCN, ssib_GetTL, ssib_First,
+};
+
+static void test_SignificantDigitsNumberRounder(void)
+{
+    static const struct
+    {
+        enum RoundingAlgorithm alg;
+        INT32 p15, n15, p25, n25;
+        DOUBLE dp15, dn15, dp25, dn25;
+    } cases[] =
+    {
+        { RoundingAlgorithm_RoundDown,           10, -20, 20, -30,  1.0, -2.0, 2.0, -3.0 },
+        { RoundingAlgorithm_RoundUp,             20, -10, 30, -20,  2.0, -1.0, 3.0, -2.0 },
+        { RoundingAlgorithm_RoundTowardsZero,    10, -10, 20, -20,  1.0, -1.0, 2.0, -2.0 },
+        { RoundingAlgorithm_RoundAwayFromZero,   20, -20, 30, -30,  2.0, -2.0, 3.0, -3.0 },
+        { RoundingAlgorithm_RoundHalfDown,       10, -20, 20, -30,  1.0, -2.0, 2.0, -3.0 },
+        { RoundingAlgorithm_RoundHalfUp,         20, -10, 30, -20,  2.0, -1.0, 3.0, -2.0 },
+        { RoundingAlgorithm_RoundHalfTowardsZero,10, -10, 20, -20,  1.0, -1.0, 2.0, -2.0 },
+        { RoundingAlgorithm_RoundHalfAwayFromZero,20,-20, 30, -30,  2.0, -2.0, 3.0, -3.0 },
+        { RoundingAlgorithm_RoundHalfToEven,     20, -20, 20, -20,  2.0, -2.0, 2.0, -2.0 },
+        { RoundingAlgorithm_RoundHalfToOdd,      10, -10, 30, -30,  1.0, -1.0, 3.0, -3.0 },
+    };
+    INumberRounder *nr = NULL;
+    ISignificantDigitsNumberRounder *sigr = NULL;
+    enum RoundingAlgorithm alg = RoundingAlgorithm_None;
+    UINT32 sig = 0, u32 = 0;
+    INT32 i32 = 0;
+    INT64 i64 = 0;
+    UINT64 u64 = 0;
+    FLOAT f32 = 0.0f;
+    DOUBLE f64 = 0.0;
+    HSTRING cls;
+    SIZE_T k;
+    HRESULT hr;
+
+    WindowsCreateString( RuntimeClass_Windows_Globalization_NumberFormatting_SignificantDigitsNumberRounder,
+                         wcslen( RuntimeClass_Windows_Globalization_NumberFormatting_SignificantDigitsNumberRounder ), &cls );
+    hr = RoActivateInstance( cls, (IInspectable **)&nr );
+    WindowsDeleteString( cls );
+    ok( hr == S_OK && nr != NULL, "SignificantDigitsNumberRounder activate hr %#lx\n", hr );
+    if (FAILED( hr )) return;
+
+    check_interface( nr, &IID_IAgileObject );
+    check_interface( nr, &IID_IMarshal );
+    check_no_reference_tracker( nr );
+
+    hr = INumberRounder_QueryInterface( nr, &IID_ISignificantDigitsNumberRounder, (void **)&sigr );
+    ok( hr == S_OK && sigr != NULL, "QI ISignificantDigitsNumberRounder hr %#lx\n", hr );
+
+    hr = ISignificantDigitsNumberRounder_get_RoundingAlgorithm( sigr, &alg );
+    ok( hr == S_OK && alg == RoundingAlgorithm_RoundHalfUp, "default alg %d hr %#lx\n", alg, hr );
+    hr = ISignificantDigitsNumberRounder_get_SignificantDigits( sigr, &sig );
+    ok( hr == S_OK && sig == 1, "default sig %u hr %#lx\n", sig, hr );
+
+    /* Validation */
+    hr = ISignificantDigitsNumberRounder_put_RoundingAlgorithm( sigr, RoundingAlgorithm_None );
+    ok( hr == E_INVALIDARG, "put_RoundingAlgorithm(None) hr %#lx\n", hr );
+    hr = ISignificantDigitsNumberRounder_put_RoundingAlgorithm( sigr, (enum RoundingAlgorithm)11 );
+    ok( hr == E_INVALIDARG, "put_RoundingAlgorithm(11) hr %#lx\n", hr );
+    hr = ISignificantDigitsNumberRounder_put_SignificantDigits( sigr, 0 );
+    ok( hr == E_INVALIDARG, "put_SignificantDigits(0) hr %#lx\n", hr );
+
+    /* All 10 algorithms on tie-breaking cases */
+    for (k = 0; k < ARRAY_SIZE(cases); k++)
+    {
+        hr = ISignificantDigitsNumberRounder_put_RoundingAlgorithm( sigr, cases[k].alg );
+        ok( hr == S_OK, "put_RoundingAlgorithm(%d) hr %#lx\n", cases[k].alg, hr );
+        hr = ISignificantDigitsNumberRounder_put_SignificantDigits( sigr, 1 );
+        ok( hr == S_OK, "put_SignificantDigits(1) hr %#lx\n", hr );
+
+        INumberRounder_RoundInt32( nr, 15, &i32 );
+        ok( i32 == cases[k].p15, "alg %d RoundInt32(15) = %d != %d\n", cases[k].alg, i32, cases[k].p15 );
+        INumberRounder_RoundInt32( nr, -15, &i32 );
+        ok( i32 == cases[k].n15, "alg %d RoundInt32(-15) = %d != %d\n", cases[k].alg, i32, cases[k].n15 );
+        INumberRounder_RoundInt32( nr, 25, &i32 );
+        ok( i32 == cases[k].p25, "alg %d RoundInt32(25) = %d != %d\n", cases[k].alg, i32, cases[k].p25 );
+        INumberRounder_RoundInt32( nr, -25, &i32 );
+        ok( i32 == cases[k].n25, "alg %d RoundInt32(-25) = %d != %d\n", cases[k].alg, i32, cases[k].n25 );
+
+        INumberRounder_RoundDouble( nr, 1.5, &f64 );
+        ok( fabs( f64 - cases[k].dp15 ) < 1e-12, "alg %d RoundDouble(1.5) = %.15g != %.15g\n", cases[k].alg, f64, cases[k].dp15 );
+        INumberRounder_RoundDouble( nr, -1.5, &f64 );
+        ok( fabs( f64 - cases[k].dn15 ) < 1e-12, "alg %d RoundDouble(-1.5) = %.15g != %.15g\n", cases[k].alg, f64, cases[k].dn15 );
+        INumberRounder_RoundDouble( nr, 2.5, &f64 );
+        ok( fabs( f64 - cases[k].dp25 ) < 1e-12, "alg %d RoundDouble(2.5) = %.15g != %.15g\n", cases[k].alg, f64, cases[k].dp25 );
+        INumberRounder_RoundDouble( nr, -2.5, &f64 );
+        ok( fabs( f64 - cases[k].dn25 ) < 1e-12, "alg %d RoundDouble(-2.5) = %.15g != %.15g\n", cases[k].alg, f64, cases[k].dn25 );
+    }
+
+    /* Special values, rollover, 64-bit precision, WinUI 2.8 NumberBox cases */
+    ISignificantDigitsNumberRounder_put_RoundingAlgorithm( sigr, RoundingAlgorithm_RoundHalfUp );
+    ISignificantDigitsNumberRounder_put_SignificantDigits( sigr, 1 );
+    INumberRounder_RoundInt32( nr, 0, &i32 ); ok( i32 == 0, "RoundInt32(0) = %d\n", i32 );
+    INumberRounder_RoundInt32( nr, 99, &i32 ); ok( i32 == 100, "RoundInt32(99) = %d\n", i32 );
+    INumberRounder_RoundUInt32( nr, 4567, &u32 ); ok( u32 == 5000, "RoundUInt32(4567) = %u\n", u32 );
+
+    ISignificantDigitsNumberRounder_put_SignificantDigits( sigr, 16 );
+    INumberRounder_RoundInt64( nr, 12345678901234565LL, &i64 );
+    ok( i64 == 12345678901234570LL, "RoundInt64(16 sig) = %I64d\n", i64 );
+    INumberRounder_RoundUInt64( nr, 18446744073709551615ULL, &u64 );
+    ok( u64 == 18446744073709550000ULL, "RoundUInt64(MAX, 16 sig) = %I64u\n", u64 );
+
+    ISignificantDigitsNumberRounder_put_SignificantDigits( sigr, 2 );
+    ISignificantDigitsNumberRounder_put_RoundingAlgorithm( sigr, RoundingAlgorithm_RoundDown );
+    INumberRounder_RoundDouble( nr, 0.29, &f64 );
+    ok( fabs( f64 - 0.29 ) < 1e-15, "RoundDouble(0.29, sig=2, Down) = %.17g\n", f64 );
+    INumberRounder_RoundSingle( nr, 1.25f, &f32 );
+    ok( fabsf( f32 - 1.2f ) < 1e-6f, "RoundSingle(1.25f, sig=2, Down) = %g\n", f32 );
+
+    /* WinUI 2.8 NumberBox artifact cleanup: 0.1 + 0.2 -> 0.3 */
+    ISignificantDigitsNumberRounder_put_RoundingAlgorithm( sigr, RoundingAlgorithm_RoundHalfUp );
+    ISignificantDigitsNumberRounder_put_SignificantDigits( sigr, 10 );
+    INumberRounder_RoundDouble( nr, 0.1 + 0.2, &f64 );
+    ok( f64 == 0.3, "WinUI NumberBox 0.1+0.2 rounded = %.17g\n", f64 );
+
+    INumberRounder_RoundDouble( nr, 0.0, &f64 ); ok( f64 == 0.0, "RoundDouble(0.0)\n" );
+    INumberRounder_RoundDouble( nr, (DOUBLE)NAN, &f64 ); ok( isnan( f64 ), "RoundDouble(NaN)\n" );
+    INumberRounder_RoundDouble( nr, (DOUBLE)INFINITY, &f64 ); ok( isinf( f64 ) && f64 > 0, "RoundDouble(+Inf)\n" );
+    INumberRounder_RoundDouble( nr, -(DOUBLE)INFINITY, &f64 ); ok( isinf( f64 ) && f64 < 0, "RoundDouble(-Inf)\n" );
+    INumberRounder_RoundSingle( nr, (FLOAT)NAN, &f32 ); ok( isnan( f32 ), "RoundSingle(NaN)\n" );
+    INumberRounder_RoundSingle( nr, (FLOAT)INFINITY, &f32 ); ok( isinf( f32 ) && f32 > 0, "RoundSingle(+Inf)\n" );
+
+    /* Pair with DecimalFormatter (WinUI 2.8 NumberBox flow) */
+    {
+        IDecimalFormatterFactory *df_fac = NULL;
+        INumberFormatter *df = NULL;
+        INumberFormatterOptions *nfo = NULL;
+        INumberRounderOption *nro = NULL;
+        HSTRING lang_hs, geo_hs, formatted = NULL;
+        struct single_str_iterable langs = { { &ssib_vtbl }, 1, NULL };
+
+        WindowsCreateString( L"en-US", 5, &lang_hs );
+        WindowsCreateString( L"US", 2, &geo_hs );
+        langs.val = lang_hs;
+
+        WindowsCreateString( RuntimeClass_Windows_Globalization_NumberFormatting_DecimalFormatter,
+                             wcslen( RuntimeClass_Windows_Globalization_NumberFormatting_DecimalFormatter ), &cls );
+        hr = RoGetActivationFactory( cls, &IID_IDecimalFormatterFactory, (void **)&df_fac );
+        WindowsDeleteString( cls );
+        ok( hr == S_OK && df_fac != NULL, "DecimalFormatter factory hr %#lx\n", hr );
+        if (SUCCEEDED( hr ))
+        {
+            hr = IDecimalFormatterFactory_CreateDecimalFormatter( df_fac, &langs.IIterable_HSTRING_iface, geo_hs, &df );
+            ok( hr == S_OK && df != NULL, "CreateDecimalFormatter hr %#lx\n", hr );
+            if (SUCCEEDED( hr ))
+            {
+                INumberFormatter_QueryInterface( df, &IID_INumberFormatterOptions, (void **)&nfo );
+                INumberFormatter_QueryInterface( df, &IID_INumberRounderOption, (void **)&nro );
+                INumberFormatterOptions_put_FractionDigits( nfo, 0 );
+                INumberRounderOption_put_NumberRounder( nro, nr );
+                hr = INumberFormatter_FormatDouble( df, 0.1 + 0.2, &formatted );
+                ok( hr == S_OK && !wcscmp( WindowsGetStringRawBuffer( formatted, NULL ), L"0.3" ),
+                    "NumberBox FormatDouble(0.1+0.2) = %s (hr %#lx)\n", debugstr_hstring( formatted ), hr );
+                WindowsDeleteString( formatted );
+                INumberRounderOption_Release( nro );
+                INumberFormatterOptions_Release( nfo );
+                INumberFormatter_Release( df );
+            }
+            IDecimalFormatterFactory_Release( df_fac );
+        }
+        WindowsDeleteString( geo_hs );
+        WindowsDeleteString( lang_hs );
+    }
+
+    ISignificantDigitsNumberRounder_Release( sigr );
+    INumberRounder_Release( nr );
+}
+
+static void test_IncrementNumberRounder(void)
+{
+    static const DOUBLE valid_incs[] = { 0.001, 0.01, 0.05, 0.25, 0.5, 1.0, 5.0, 10.0, 100.0 };
+    static const struct
+    {
+        enum RoundingAlgorithm alg;
+        DOUBLE pos_half;  /* 1.005 with inc 0.01 */
+        DOUBLE neg_half;  /* -1.005 with inc 0.01 */
+        DOUBLE even_half; /* 1.015 with inc 0.01 */
+    } cases[] =
+    {
+        { RoundingAlgorithm_RoundDown,            1.00, -1.01, 1.01 },
+        { RoundingAlgorithm_RoundUp,              1.01, -1.00, 1.02 },
+        { RoundingAlgorithm_RoundTowardsZero,     1.00, -1.00, 1.01 },
+        { RoundingAlgorithm_RoundAwayFromZero,    1.01, -1.01, 1.02 },
+        { RoundingAlgorithm_RoundHalfDown,        1.00, -1.01, 1.01 },
+        { RoundingAlgorithm_RoundHalfUp,          1.01, -1.00, 1.02 },
+        { RoundingAlgorithm_RoundHalfTowardsZero, 1.00, -1.00, 1.01 },
+        { RoundingAlgorithm_RoundHalfAwayFromZero,1.01, -1.01, 1.02 },
+        { RoundingAlgorithm_RoundHalfToEven,      1.00, -1.00, 1.02 },
+        { RoundingAlgorithm_RoundHalfToOdd,       1.01, -1.01, 1.01 },
+    };
+    INumberRounder *nr = NULL;
+    IIncrementNumberRounder *incr = NULL;
+    enum RoundingAlgorithm alg = RoundingAlgorithm_None;
+    DOUBLE inc = 0.0, f64 = 0.0;
+    FLOAT f32 = 0.0f;
+    INT32 i32 = 0;
+    UINT32 u32 = 0;
+    INT64 i64 = 0;
+    UINT64 u64 = 0;
+    HSTRING cls;
+    SIZE_T k;
+    HRESULT hr;
+
+    WindowsCreateString( RuntimeClass_Windows_Globalization_NumberFormatting_IncrementNumberRounder,
+                         wcslen( RuntimeClass_Windows_Globalization_NumberFormatting_IncrementNumberRounder ), &cls );
+    hr = RoActivateInstance( cls, (IInspectable **)&nr );
+    WindowsDeleteString( cls );
+    ok( hr == S_OK && nr != NULL, "IncrementNumberRounder activate hr %#lx\n", hr );
+    if (FAILED( hr )) return;
+
+    check_interface( nr, &IID_IAgileObject );
+    check_interface( nr, &IID_IMarshal );
+    check_no_reference_tracker( nr );
+
+    hr = INumberRounder_QueryInterface( nr, &IID_IIncrementNumberRounder, (void **)&incr );
+    ok( hr == S_OK && incr != NULL, "QI IIncrementNumberRounder hr %#lx\n", hr );
+
+    hr = IIncrementNumberRounder_get_RoundingAlgorithm( incr, &alg );
+    ok( hr == S_OK && alg == RoundingAlgorithm_RoundHalfUp, "default alg %d hr %#lx\n", alg, hr );
+    hr = IIncrementNumberRounder_get_Increment( incr, &inc );
+    ok( hr == S_OK && inc == 1.0, "default inc %g hr %#lx\n", inc, hr );
+
+    /* Validation */
+    ok( IIncrementNumberRounder_put_RoundingAlgorithm( incr, RoundingAlgorithm_None ) == E_INVALIDARG, "alg None\n" );
+    ok( IIncrementNumberRounder_put_RoundingAlgorithm( incr, (enum RoundingAlgorithm)11 ) == E_INVALIDARG, "alg 11\n" );
+    ok( IIncrementNumberRounder_put_Increment( incr, 0.0 ) == E_INVALIDARG, "inc 0\n" );
+    ok( IIncrementNumberRounder_put_Increment( incr, -1.0 ) == E_INVALIDARG, "inc -1\n" );
+    ok( IIncrementNumberRounder_put_Increment( incr, (DOUBLE)NAN ) == E_INVALIDARG, "inc NaN\n" );
+    ok( IIncrementNumberRounder_put_Increment( incr, (DOUBLE)INFINITY ) == E_INVALIDARG, "inc Inf\n" );
+    ok( IIncrementNumberRounder_put_Increment( incr, 1.5 ) == E_INVALIDARG, "inc 1.5\n" );
+    ok( IIncrementNumberRounder_put_Increment( incr, 0.3 ) == E_INVALIDARG, "inc 0.3\n" );
+
+    for (k = 0; k < ARRAY_SIZE(valid_incs); k++)
+    {
+        hr = IIncrementNumberRounder_put_Increment( incr, valid_incs[k] );
+        ok( hr == S_OK, "put_Increment(%g) hr %#lx\n", valid_incs[k], hr );
+    }
+
+    /* All 10 algorithms on 0.01 increment */
+    IIncrementNumberRounder_put_Increment( incr, 0.01 );
+    for (k = 0; k < ARRAY_SIZE(cases); k++)
+    {
+        IIncrementNumberRounder_put_RoundingAlgorithm( incr, cases[k].alg );
+        INumberRounder_RoundDouble( nr, 1.005, &f64 );
+        ok( fabs( f64 - cases[k].pos_half ) < 1e-12, "alg %d RoundDouble(1.005, 0.01) = %.15g != %.15g\n",
+            cases[k].alg, f64, cases[k].pos_half );
+        INumberRounder_RoundDouble( nr, -1.005, &f64 );
+        ok( fabs( f64 - cases[k].neg_half ) < 1e-12, "alg %d RoundDouble(-1.005, 0.01) = %.15g != %.15g\n",
+            cases[k].alg, f64, cases[k].neg_half );
+        INumberRounder_RoundDouble( nr, 1.015, &f64 );
+        ok( fabs( f64 - cases[k].even_half ) < 1e-12, "alg %d RoundDouble(1.015, 0.01) = %.15g != %.15g\n",
+            cases[k].alg, f64, cases[k].even_half );
+    }
+
+    /* 0.05 (CHF) & 0.25 increments */
+    IIncrementNumberRounder_put_RoundingAlgorithm( incr, RoundingAlgorithm_RoundHalfUp );
+    IIncrementNumberRounder_put_Increment( incr, 0.05 );
+    INumberRounder_RoundDouble( nr, 1.025, &f64 );
+    ok( fabs( f64 - 1.05 ) < 1e-12, "RoundDouble(1.025, 0.05) = %.15g\n", f64 );
+    IIncrementNumberRounder_put_Increment( incr, 0.25 );
+    INumberRounder_RoundDouble( nr, 1.125, &f64 );
+    ok( fabs( f64 - 1.25 ) < 1e-12, "RoundDouble(1.125, 0.25) = %.15g\n", f64 );
+    INumberRounder_RoundSingle( nr, 1.125f, &f32 );
+    ok( fabsf( f32 - 1.25f ) < 1e-6f, "RoundSingle(1.125f, 0.25) = %g\n", f32 );
+
+    /* Exact integer arithmetic on 32/64-bit ints */
+    IIncrementNumberRounder_put_Increment( incr, 10.0 );
+    IIncrementNumberRounder_put_RoundingAlgorithm( incr, RoundingAlgorithm_RoundHalfToEven );
+    INumberRounder_RoundInt32( nr, 15, &i32 ); ok( i32 == 20, "RoundInt32(15, 10, HalfToEven) = %d\n", i32 );
+    INumberRounder_RoundInt32( nr, 25, &i32 ); ok( i32 == 20, "RoundInt32(25, 10, HalfToEven) = %d\n", i32 );
+    INumberRounder_RoundUInt32( nr, 35, &u32 ); ok( u32 == 40, "RoundUInt32(35, 10, HalfToEven) = %u\n", u32 );
+    INumberRounder_RoundInt64( nr, 9007199254740995LL, &i64 ); /* > 2^53 */
+    ok( i64 == 9007199254741000LL, "RoundInt64(>2^53, 10, HalfToEven) = %I64d\n", i64 );
+    INumberRounder_RoundUInt64( nr, 18000000000000000025ULL, &u64 );
+    ok( u64 == 18000000000000000020ULL, "RoundUInt64(10, HalfToEven) = %I64u\n", u64 );
+
+    /* Unit fraction increment leaves integers unchanged */
+    IIncrementNumberRounder_put_Increment( incr, 0.25 );
+    INumberRounder_RoundInt64( nr, 9007199254740993LL, &i64 );
+    ok( i64 == 9007199254740993LL, "RoundInt64(0.25) = %I64d\n", i64 );
+
+    /* Exact binary64 representation edge case: 0.3 / 0.1 with RoundDown */
+    IIncrementNumberRounder_put_Increment( incr, 0.1 );
+    IIncrementNumberRounder_put_RoundingAlgorithm( incr, RoundingAlgorithm_RoundDown );
+    INumberRounder_RoundDouble( nr, 0.3, &f64 );
+    ok( fabs( f64 - 0.3 ) < 1e-15, "RoundDouble(0.3, 0.1, Down) = %.17g\n", f64 );
+
+    /* Special values */
+    INumberRounder_RoundDouble( nr, 0.0, &f64 ); ok( f64 == 0.0, "inc RoundDouble(0)\n" );
+    INumberRounder_RoundDouble( nr, (DOUBLE)NAN, &f64 ); ok( isnan( f64 ), "inc RoundDouble(NaN)\n" );
+    INumberRounder_RoundDouble( nr, (DOUBLE)INFINITY, &f64 ); ok( isinf( f64 ) && f64 > 0, "inc RoundDouble(+Inf)\n" );
+
+    IIncrementNumberRounder_Release( incr );
+    INumberRounder_Release( nr );
+}
+
+static void test_NumeralSystemTranslator(void)
+{
+    INumeralSystemTranslator *nst = NULL;
+    INumeralSystemTranslatorFactory *fac = NULL;
+    IVectorView_HSTRING *langs = NULL;
+    UINT32 size = 0;
+    HSTRING cls, str = NULL, in = NULL, out = NULL;
+    HRESULT hr;
+
+    WindowsCreateString( RuntimeClass_Windows_Globalization_NumberFormatting_NumeralSystemTranslator,
+                         wcslen( RuntimeClass_Windows_Globalization_NumberFormatting_NumeralSystemTranslator ), &cls );
+    hr = RoActivateInstance( cls, (IInspectable **)&nst );
+    ok( hr == S_OK && nst != NULL, "NumeralSystemTranslator activate hr %#lx\n", hr );
+    if (SUCCEEDED( hr ))
+    {
+        check_interface( nst, &IID_IAgileObject );
+        check_interface( nst, &IID_IMarshal );
+        check_no_reference_tracker( nst );
+
+        hr = INumeralSystemTranslator_get_NumeralSystem( nst, &str );
+        ok( hr == S_OK && !wcscmp( WindowsGetStringRawBuffer( str, NULL ), L"Latn" ),
+            "default NumeralSystem = %s (hr %#lx)\n", debugstr_hstring( str ), hr );
+        WindowsDeleteString( str );
+
+        hr = INumeralSystemTranslator_get_ResolvedLanguage( nst, &str );
+        ok( hr == S_OK && WindowsGetStringLen( str ) > 0, "ResolvedLanguage = %s (hr %#lx)\n", debugstr_hstring( str ), hr );
+        WindowsDeleteString( str );
+
+        hr = INumeralSystemTranslator_get_Languages( nst, &langs );
+        ok( hr == S_OK && langs != NULL, "Languages hr %#lx\n", hr );
+        if (langs)
+        {
+            IVectorView_HSTRING_get_Size( langs, &size );
+            ok( size >= 1, "Languages size %u\n", size );
+            IVectorView_HSTRING_Release( langs );
+        }
+
+        WindowsCreateString( L"0123456789.5", 12, &in );
+        hr = INumeralSystemTranslator_TranslateNumerals( nst, in, &out );
+        ok( hr == S_OK && !wcscmp( WindowsGetStringRawBuffer( out, NULL ), L"0123456789.5" ),
+            "Latn translate = %s\n", debugstr_hstring( out ) );
+        WindowsDeleteString( out );
+
+        /* Arab (U+0660) */
+        WindowsCreateString( L"Arab", 4, &str );
+        hr = INumeralSystemTranslator_put_NumeralSystem( nst, str );
+        WindowsDeleteString( str );
+        ok( hr == S_OK, "put_NumeralSystem(Arab) hr %#lx\n", hr );
+        hr = INumeralSystemTranslator_TranslateNumerals( nst, in, &out );
+        ok( hr == S_OK && !wcscmp( WindowsGetStringRawBuffer( out, NULL ),
+            L"\x0660\x0661\x0662\x0663\x0664\x0665\x0666\x0667\x0668\x0669.\x0665" ),
+            "Arab translate = %s\n", debugstr_hstring( out ) );
+        WindowsDeleteString( out );
+
+        /* ArabExt (U+06F0) */
+        WindowsCreateString( L"ArabExt", 7, &str );
+        hr = INumeralSystemTranslator_put_NumeralSystem( nst, str );
+        WindowsDeleteString( str );
+        ok( hr == S_OK, "put_NumeralSystem(ArabExt) hr %#lx\n", hr );
+        hr = INumeralSystemTranslator_TranslateNumerals( nst, in, &out );
+        ok( hr == S_OK && WindowsGetStringRawBuffer( out, NULL )[0] == 0x06F0 &&
+            WindowsGetStringRawBuffer( out, NULL )[9] == 0x06F9,
+            "ArabExt translate = %s\n", debugstr_hstring( out ) );
+        WindowsDeleteString( out );
+
+        /* Deva (U+0966) */
+        WindowsCreateString( L"Deva", 4, &str );
+        hr = INumeralSystemTranslator_put_NumeralSystem( nst, str );
+        WindowsDeleteString( str );
+        ok( hr == S_OK, "put_NumeralSystem(Deva) hr %#lx\n", hr );
+        hr = INumeralSystemTranslator_TranslateNumerals( nst, in, &out );
+        ok( hr == S_OK && WindowsGetStringRawBuffer( out, NULL )[0] == 0x0966 &&
+            WindowsGetStringRawBuffer( out, NULL )[9] == 0x096F,
+            "Deva translate = %s\n", debugstr_hstring( out ) );
+        WindowsDeleteString( out );
+
+        /* Beng (U+09E6) */
+        WindowsCreateString( L"Beng", 4, &str );
+        hr = INumeralSystemTranslator_put_NumeralSystem( nst, str );
+        WindowsDeleteString( str );
+        ok( hr == S_OK, "put_NumeralSystem(Beng) hr %#lx\n", hr );
+        hr = INumeralSystemTranslator_TranslateNumerals( nst, in, &out );
+        ok( hr == S_OK && WindowsGetStringRawBuffer( out, NULL )[0] == 0x09E6,
+            "Beng translate = %s\n", debugstr_hstring( out ) );
+        WindowsDeleteString( out );
+
+        /* Thai (U+0E50) */
+        WindowsCreateString( L"Thai", 4, &str );
+        hr = INumeralSystemTranslator_put_NumeralSystem( nst, str );
+        WindowsDeleteString( str );
+        ok( hr == S_OK, "put_NumeralSystem(Thai) hr %#lx\n", hr );
+        hr = INumeralSystemTranslator_TranslateNumerals( nst, in, &out );
+        ok( hr == S_OK && WindowsGetStringRawBuffer( out, NULL )[0] == 0x0E50 &&
+            WindowsGetStringRawBuffer( out, NULL )[9] == 0x0E59,
+            "Thai translate = %s\n", debugstr_hstring( out ) );
+        WindowsDeleteString( out );
+
+        /* Invalid numeral systems */
+        WindowsCreateString( L"NotASystem", 10, &str );
+        hr = INumeralSystemTranslator_put_NumeralSystem( nst, str );
+        WindowsDeleteString( str );
+        ok( hr == E_INVALIDARG, "put_NumeralSystem(invalid) hr %#lx\n", hr );
+        ok( INumeralSystemTranslator_put_NumeralSystem( nst, NULL ) == E_INVALIDARG, "put_NumeralSystem(NULL)\n" );
+
+        WindowsDeleteString( in );
+        INumeralSystemTranslator_Release( nst );
+    }
+
+    /* Factory Create */
+    hr = RoGetActivationFactory( cls, &IID_INumeralSystemTranslatorFactory, (void **)&fac );
+    WindowsDeleteString( cls );
+    ok( hr == S_OK && fac != NULL, "NumeralSystemTranslatorFactory hr %#lx\n", hr );
+    if (SUCCEEDED( hr ))
+    {
+        struct single_str_iterable it = { { &ssib_vtbl }, 1, NULL };
+        INumeralSystemTranslator *nst2 = NULL;
+
+        hr = INumeralSystemTranslatorFactory_Create( fac, NULL, &nst2 );
+        ok( hr == E_INVALIDARG, "Create(NULL) hr %#lx\n", hr );
+
+        WindowsCreateString( L"ja-JP", 5, &it.val );
+        hr = INumeralSystemTranslatorFactory_Create( fac, &it.IIterable_HSTRING_iface, &nst2 );
+        ok( hr == S_OK && nst2 != NULL, "Create(ja-JP) hr %#lx\n", hr );
+        if (SUCCEEDED( hr ))
+        {
+            hr = INumeralSystemTranslator_get_ResolvedLanguage( nst2, &str );
+            ok( hr == S_OK && !wcscmp( WindowsGetStringRawBuffer( str, NULL ), L"ja-JP" ),
+                "Factory ResolvedLanguage = %s\n", debugstr_hstring( str ) );
+            WindowsDeleteString( str );
+            INumeralSystemTranslator_Release( nst2 );
+        }
+        WindowsDeleteString( it.val );
+        INumeralSystemTranslatorFactory_Release( fac );
+    }
+}
+
+static void test_DecimalAndCurrencyFormatterFixes(void)
+{
+    INumberFormatter *df = NULL;
+    INumberFormatterOptions *nfo = NULL;
+    ISignificantDigitsOption *sigo = NULL;
+    IDecimalFormatterFactory *df_fac = NULL;
+    ICurrencyFormatterFactory *cf_fac = NULL;
+    INT32 int_d = -1, frac_d = -1, sig_d = -1;
+    boolean grouped = TRUE;
+    HSTRING cls, lang_hs, geo_hs, str = NULL;
+    struct single_str_iterable langs = { { &ssib_vtbl }, 1, NULL };
+    HRESULT hr;
+
+    /* Default DecimalFormatter options */
+    WindowsCreateString( RuntimeClass_Windows_Globalization_NumberFormatting_DecimalFormatter,
+                         wcslen( RuntimeClass_Windows_Globalization_NumberFormatting_DecimalFormatter ), &cls );
+    hr = RoActivateInstance( cls, (IInspectable **)&df );
+    ok( hr == S_OK && df != NULL, "DecimalFormatter activate hr %#lx\n", hr );
+    if (SUCCEEDED( hr ))
+    {
+        check_no_reference_tracker( df );
+        INumberFormatter_QueryInterface( df, &IID_INumberFormatterOptions, (void **)&nfo );
+        INumberFormatter_QueryInterface( df, &IID_ISignificantDigitsOption, (void **)&sigo );
+
+        INumberFormatterOptions_get_FractionDigits( nfo, &frac_d );
+        INumberFormatterOptions_get_IntegerDigits( nfo, &int_d );
+        INumberFormatterOptions_get_IsGrouped( nfo, &grouped );
+        ISignificantDigitsOption_get_SignificantDigits( sigo, &sig_d );
+
+        ok( frac_d == 2, "DecimalFormatter default FractionDigits = %d != 2\n", frac_d );
+        ok( int_d == 1, "DecimalFormatter default IntegerDigits = %d != 1\n", int_d );
+        ok( grouped == FALSE, "DecimalFormatter default IsGrouped = %d != 0\n", grouped );
+        ok( sig_d == 0, "DecimalFormatter default SignificantDigits = %d != 0\n", sig_d );
+
+        ISignificantDigitsOption_Release( sigo );
+        INumberFormatterOptions_Release( nfo );
+        INumberFormatter_Release( df );
+    }
+
+    /* SignificantDigits formatting with explicit en-US locale */
+    WindowsCreateString( L"en-US", 5, &lang_hs );
+    WindowsCreateString( L"US", 2, &geo_hs );
+    langs.val = lang_hs;
+
+    hr = RoGetActivationFactory( cls, &IID_IDecimalFormatterFactory, (void **)&df_fac );
+    WindowsDeleteString( cls );
+    ok( hr == S_OK && df_fac != NULL, "IDecimalFormatterFactory hr %#lx\n", hr );
+    if (SUCCEEDED( hr ))
+    {
+        hr = IDecimalFormatterFactory_CreateDecimalFormatter( df_fac, &langs.IIterable_HSTRING_iface, geo_hs, &df );
+        ok( hr == S_OK && df != NULL, "CreateDecimalFormatter(en-US) hr %#lx\n", hr );
+        if (SUCCEEDED( hr ))
+        {
+            INumberFormatter_QueryInterface( df, &IID_INumberFormatterOptions, (void **)&nfo );
+            INumberFormatter_QueryInterface( df, &IID_ISignificantDigitsOption, (void **)&sigo );
+
+            INumberFormatterOptions_put_FractionDigits( nfo, 0 );
+            ISignificantDigitsOption_put_SignificantDigits( sigo, 4 );
+
+            INumberFormatter_FormatDouble( df, 1.2, &str );
+            ok( !wcscmp( WindowsGetStringRawBuffer( str, NULL ), L"1.200" ),
+                "sig=4 FormatDouble(1.2) = %s\n", debugstr_hstring( str ) );
+            WindowsDeleteString( str );
+
+            INumberFormatter_FormatDouble( df, 123.45, &str );
+            ok( !wcscmp( WindowsGetStringRawBuffer( str, NULL ), L"123.45" ),
+                "sig=4 FormatDouble(123.45) = %s\n", debugstr_hstring( str ) );
+            WindowsDeleteString( str );
+
+            INumberFormatter_FormatInt( df, 12, &str );
+            ok( !wcscmp( WindowsGetStringRawBuffer( str, NULL ), L"12.00" ),
+                "sig=4 FormatInt(12) = %s\n", debugstr_hstring( str ) );
+            WindowsDeleteString( str );
+
+            ISignificantDigitsOption_put_SignificantDigits( sigo, 3 );
+            INumberFormatter_FormatDouble( df, 0.0012, &str );
+            ok( !wcscmp( WindowsGetStringRawBuffer( str, NULL ), L"0.00120" ),
+                "sig=3 FormatDouble(0.0012) = %s\n", debugstr_hstring( str ) );
+            WindowsDeleteString( str );
+
+            ISignificantDigitsOption_Release( sigo );
+            INumberFormatterOptions_Release( nfo );
+            INumberFormatter_Release( df );
+        }
+        IDecimalFormatterFactory_Release( df_fac );
+    }
+
+    /* CurrencyFormatter::ApplyRoundingForCurrency */
+    WindowsCreateString( RuntimeClass_Windows_Globalization_NumberFormatting_CurrencyFormatter,
+                         wcslen( RuntimeClass_Windows_Globalization_NumberFormatting_CurrencyFormatter ), &cls );
+    hr = RoGetActivationFactory( cls, &IID_ICurrencyFormatterFactory, (void **)&cf_fac );
+    WindowsDeleteString( cls );
+    ok( hr == S_OK && cf_fac != NULL, "ICurrencyFormatterFactory hr %#lx\n", hr );
+    if (SUCCEEDED( hr ))
+    {
+        static const struct
+        {
+            const WCHAR *code;
+            DOUBLE expected_inc;
+            DOUBLE input;
+            const WCHAR *expected_str;
+        } curr_cases[] =
+        {
+            { L"USD", 0.01,  19.995, L"$20.00" },
+            { L"CHF", 0.05,  19.97,  L"CHF19.95" },
+            { L"JPY", 1.0,   123.6,  L"\x00A5" L"124" },
+            { L"KWD", 0.001, 1.2345, L"KWD1.235" },
+        };
+        SIZE_T k;
+
+        for (k = 0; k < ARRAY_SIZE(curr_cases); k++)
+        {
+            ICurrencyFormatter *cf = NULL;
+            ICurrencyFormatter2 *cf2 = NULL;
+            INumberFormatter *nf = NULL;
+            INumberRounderOption *nro = NULL;
+            INumberRounder *nr = NULL;
+            IIncrementNumberRounder *incr = NULL;
+            HSTRING code_hs;
+            DOUBLE inc = 0.0;
+            enum RoundingAlgorithm alg = RoundingAlgorithm_None;
+
+            WindowsCreateString( curr_cases[k].code, 3, &code_hs );
+            hr = ICurrencyFormatterFactory_CreateCurrencyFormatterCodeContext(
+                cf_fac, code_hs, &langs.IIterable_HSTRING_iface, geo_hs, &cf );
+            WindowsDeleteString( code_hs );
+            ok( hr == S_OK && cf != NULL, "CreateCurrencyFormatter(%s) hr %#lx\n",
+                wine_dbgstr_w( curr_cases[k].code ), hr );
+            if (FAILED( hr )) continue;
+
+            check_no_reference_tracker( cf );
+            ICurrencyFormatter_QueryInterface( cf, &IID_ICurrencyFormatter2, (void **)&cf2 );
+            ICurrencyFormatter_QueryInterface( cf, &IID_INumberFormatter, (void **)&nf );
+            ICurrencyFormatter_QueryInterface( cf, &IID_INumberRounderOption, (void **)&nro );
+
+            hr = ICurrencyFormatter2_ApplyRoundingForCurrency( cf2, RoundingAlgorithm_RoundHalfUp );
+            ok( hr == S_OK, "ApplyRoundingForCurrency(%s) hr %#lx\n", wine_dbgstr_w( curr_cases[k].code ), hr );
+
+            hr = INumberRounderOption_get_NumberRounder( nro, &nr );
+            ok( hr == S_OK && nr != NULL, "get_NumberRounder(%s) hr %#lx\n", wine_dbgstr_w( curr_cases[k].code ), hr );
+            if (nr)
+            {
+                hr = INumberRounder_QueryInterface( nr, &IID_IIncrementNumberRounder, (void **)&incr );
+                ok( hr == S_OK && incr != NULL, "QI IIncrementNumberRounder hr %#lx\n", hr );
+                if (incr)
+                {
+                    IIncrementNumberRounder_get_Increment( incr, &inc );
+                    IIncrementNumberRounder_get_RoundingAlgorithm( incr, &alg );
+                    ok( fabs( inc - curr_cases[k].expected_inc ) < 1e-12,
+                        "%s increment %g != %g\n", wine_dbgstr_w( curr_cases[k].code ), inc, curr_cases[k].expected_inc );
+                    ok( alg == RoundingAlgorithm_RoundHalfUp, "%s alg %d\n", wine_dbgstr_w( curr_cases[k].code ), alg );
+                    IIncrementNumberRounder_Release( incr );
+                }
+                INumberRounder_Release( nr );
+            }
+
+            hr = INumberFormatter_FormatDouble( nf, curr_cases[k].input, &str );
+            ok( hr == S_OK && !wcscmp( WindowsGetStringRawBuffer( str, NULL ), curr_cases[k].expected_str ),
+                "%s FormatDouble(%g) = %s != %s\n", wine_dbgstr_w( curr_cases[k].code ),
+                curr_cases[k].input, debugstr_hstring( str ), wine_dbgstr_w( curr_cases[k].expected_str ) );
+            WindowsDeleteString( str );
+
+            /* RoundingAlgorithm_None clears rounder; invalid fails */
+            ok( ICurrencyFormatter2_ApplyRoundingForCurrency( cf2, (enum RoundingAlgorithm)99 ) == E_INVALIDARG,
+                "ApplyRoundingForCurrency(99) should fail\n" );
+            ok( ICurrencyFormatter2_ApplyRoundingForCurrency( cf2, RoundingAlgorithm_None ) == S_OK,
+                "ApplyRoundingForCurrency(None) should succeed\n" );
+            nr = (INumberRounder *)0xdeadbeef;
+            INumberRounderOption_get_NumberRounder( nro, &nr );
+            ok( nr == NULL, "ApplyRoundingForCurrency(None) did not clear rounder (%p)\n", nr );
+
+            INumberRounderOption_Release( nro );
+            INumberFormatter_Release( nf );
+            ICurrencyFormatter2_Release( cf2 );
+            ICurrencyFormatter_Release( cf );
+        }
+        ICurrencyFormatterFactory_Release( cf_fac );
+    }
+
+    WindowsDeleteString( geo_hs );
+    WindowsDeleteString( lang_hs );
+}
+
 START_TEST(globalization)
 {
     HMODULE kernel32;
@@ -1130,6 +1851,10 @@ START_TEST(globalization)
     test_ApplicationLanguages();
     test_Identifiers_Calendar_Formatters();
     test_ManifestLanguages_packaged();
+    test_SignificantDigitsNumberRounder();
+    test_IncrementNumberRounder();
+    test_NumeralSystemTranslator();
+    test_DecimalAndCurrencyFormatterFixes();
 
     RoUninitialize();
 }

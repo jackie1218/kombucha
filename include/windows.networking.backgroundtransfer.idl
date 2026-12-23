@@ -1,0 +1,825 @@
+/*
+ * Copyright 2026 Kombucha contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifdef __WIDL__
+#pragma makedep header install
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.applicationmodel.background.idl";
+import "windows.security.credentials.idl";
+import "windows.storage.idl";
+import "windows.storage.streams.idl";
+import "windows.ui.notifications.idl";
+import "windows.web.idl";
+
+namespace Windows.Networking.BackgroundTransfer {
+    typedef enum BackgroundTransferBehavior BackgroundTransferBehavior;
+    typedef enum BackgroundTransferCostPolicy BackgroundTransferCostPolicy;
+    typedef enum BackgroundTransferPriority BackgroundTransferPriority;
+    typedef enum BackgroundTransferStatus BackgroundTransferStatus;
+
+    typedef struct BackgroundDownloadProgress BackgroundDownloadProgress;
+    typedef struct BackgroundTransferFileRange BackgroundTransferFileRange;
+    typedef struct BackgroundUploadProgress BackgroundUploadProgress;
+
+    interface IBackgroundDownloader;
+    interface IBackgroundDownloader2;
+    interface IBackgroundDownloader3;
+    interface IBackgroundDownloaderFactory;
+    interface IBackgroundDownloaderStaticMethods;
+    interface IBackgroundDownloaderStaticMethods2;
+    interface IBackgroundDownloaderUserConsent;
+    interface IBackgroundTransferBase;
+    interface IBackgroundTransferCompletionGroup;
+    interface IBackgroundTransferCompletionGroupTriggerDetails;
+    interface IBackgroundTransferContentPart;
+    interface IBackgroundTransferContentPartFactory;
+    interface IBackgroundTransferErrorStaticMethods;
+    interface IBackgroundTransferGroup;
+    interface IBackgroundTransferGroupStatics;
+    interface IBackgroundTransferOperation;
+    interface IBackgroundTransferOperationPriority;
+    interface IBackgroundTransferRangesDownloadedEventArgs;
+    interface IBackgroundUploader;
+    interface IBackgroundUploader2;
+    interface IBackgroundUploader3;
+    interface IBackgroundUploaderFactory;
+    interface IBackgroundUploaderStaticMethods;
+    interface IBackgroundUploaderStaticMethods2;
+    interface IBackgroundUploaderUserConsent;
+    interface IContentPrefetcher;
+    interface IContentPrefetcherTime;
+    interface IDownloadOperation;
+    interface IDownloadOperation2;
+    interface IDownloadOperation3;
+    interface IDownloadOperation4;
+    interface IDownloadOperation5;
+    interface IResponseInformation;
+    interface IUnconstrainedTransferRequestResult;
+    interface IUploadOperation;
+    interface IUploadOperation2;
+    interface IUploadOperation3;
+    interface IUploadOperation4;
+
+    runtimeclass BackgroundDownloader;
+    runtimeclass BackgroundTransferCompletionGroup;
+    runtimeclass BackgroundTransferCompletionGroupTriggerDetails;
+    runtimeclass BackgroundTransferContentPart;
+    runtimeclass BackgroundTransferError;
+    runtimeclass BackgroundTransferGroup;
+    runtimeclass BackgroundTransferRangesDownloadedEventArgs;
+    runtimeclass BackgroundUploader;
+    runtimeclass ContentPrefetcher;
+    runtimeclass DownloadOperation;
+    runtimeclass ResponseInformation;
+    runtimeclass UnconstrainedTransferRequestResult;
+    runtimeclass UploadOperation;
+
+    declare {
+        interface Windows.Foundation.Collections.IIterable<Windows.Foundation.Uri *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Foundation.Uri *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Foundation.Uri *>;
+        interface Windows.Foundation.Collections.IVector<Windows.Foundation.Uri *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Networking.BackgroundTransfer.BackgroundTransferContentPart *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Networking.BackgroundTransfer.BackgroundTransferContentPart *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Networking.BackgroundTransfer.BackgroundTransferFileRange>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Networking.BackgroundTransfer.BackgroundTransferFileRange>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Networking.BackgroundTransfer.BackgroundTransferFileRange>;
+        interface Windows.Foundation.Collections.IVector<Windows.Networking.BackgroundTransfer.BackgroundTransferFileRange>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Networking.BackgroundTransfer.DownloadOperation *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Networking.BackgroundTransfer.DownloadOperation *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Networking.BackgroundTransfer.DownloadOperation *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Networking.BackgroundTransfer.UploadOperation *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Networking.BackgroundTransfer.UploadOperation *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Networking.BackgroundTransfer.UploadOperation *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Web.WebErrorStatus>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Web.WebErrorStatus>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Web.WebErrorStatus>;
+        interface Windows.Foundation.Collections.IVector<Windows.Web.WebErrorStatus>;
+        interface Windows.Foundation.IReference<Windows.Web.WebErrorStatus>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVectorView<Windows.Networking.BackgroundTransfer.DownloadOperation *> *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVectorView<Windows.Networking.BackgroundTransfer.UploadOperation *> *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Networking.BackgroundTransfer.DownloadOperation *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Networking.BackgroundTransfer.UnconstrainedTransferRequestResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Networking.BackgroundTransfer.UploadOperation *>;
+        interface Windows.Foundation.AsyncOperationProgressHandler<Windows.Networking.BackgroundTransfer.DownloadOperation *, Windows.Networking.BackgroundTransfer.DownloadOperation *>;
+        interface Windows.Foundation.AsyncOperationProgressHandler<Windows.Networking.BackgroundTransfer.UploadOperation *, Windows.Networking.BackgroundTransfer.UploadOperation *>;
+        interface Windows.Foundation.AsyncOperationWithProgressCompletedHandler<Windows.Networking.BackgroundTransfer.DownloadOperation *, Windows.Networking.BackgroundTransfer.DownloadOperation *>;
+        interface Windows.Foundation.AsyncOperationWithProgressCompletedHandler<Windows.Networking.BackgroundTransfer.UploadOperation *, Windows.Networking.BackgroundTransfer.UploadOperation *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.Networking.BackgroundTransfer.DownloadOperation *> *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.Networking.BackgroundTransfer.UploadOperation *> *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Networking.BackgroundTransfer.DownloadOperation *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Networking.BackgroundTransfer.UnconstrainedTransferRequestResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Networking.BackgroundTransfer.UploadOperation *>;
+        interface Windows.Foundation.IAsyncOperationWithProgress<Windows.Networking.BackgroundTransfer.DownloadOperation *, Windows.Networking.BackgroundTransfer.DownloadOperation *>;
+        interface Windows.Foundation.IAsyncOperationWithProgress<Windows.Networking.BackgroundTransfer.UploadOperation *, Windows.Networking.BackgroundTransfer.UploadOperation *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.Networking.BackgroundTransfer.DownloadOperation *, Windows.Networking.BackgroundTransfer.BackgroundTransferRangesDownloadedEventArgs *>;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum BackgroundTransferBehavior
+    {
+        Parallel   = 0,
+        Serialized = 1,
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum BackgroundTransferCostPolicy
+    {
+        Default          = 0,
+        UnrestrictedOnly = 1,
+        Always           = 2,
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum BackgroundTransferPriority
+    {
+        Default = 0,
+        High    = 1,
+        Low     = 2,
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum BackgroundTransferStatus
+    {
+        Idle                            = 0,
+        Running                         = 1,
+        PausedByApplication             = 2,
+        PausedCostedNetwork             = 3,
+        PausedNoNetwork                 = 4,
+        Completed                       = 5,
+        Canceled                        = 6,
+        Error                           = 7,
+        PausedRecoverableWebErrorStatus = 8,
+        PausedSystemPolicy              = 32,
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    struct BackgroundDownloadProgress
+    {
+        UINT64 BytesReceived;
+        UINT64 TotalBytesToReceive;
+        Windows.Networking.BackgroundTransfer.BackgroundTransferStatus Status;
+        boolean HasResponseChanged;
+        boolean HasRestarted;
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0)]
+    struct BackgroundTransferFileRange
+    {
+        UINT64 Offset;
+        UINT64 Length;
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    struct BackgroundUploadProgress
+    {
+        UINT64 BytesReceived;
+        UINT64 BytesSent;
+        UINT64 TotalBytesToReceive;
+        UINT64 TotalBytesToSend;
+        Windows.Networking.BackgroundTransfer.BackgroundTransferStatus Status;
+        boolean HasResponseChanged;
+        boolean HasRestarted;
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(2a9da250-c769-458c-afe8-feb8d4d3b2ef)
+    ]
+    interface IBackgroundTransferBase : IInspectable
+    {
+        HRESULT SetRequestHeader([in] HSTRING headerName, [in] HSTRING headerValue);
+        [propget] HRESULT ServerCredential([out, retval] Windows.Security.Credentials.PasswordCredential **credential);
+        [propput] HRESULT ServerCredential([in] Windows.Security.Credentials.PasswordCredential *credential);
+        [propget] HRESULT ProxyCredential([out, retval] Windows.Security.Credentials.PasswordCredential **credential);
+        [propput] HRESULT ProxyCredential([in] Windows.Security.Credentials.PasswordCredential *credential);
+        [propget] HRESULT Method([out, retval] HSTRING *value);
+        [propput] HRESULT Method([in] HSTRING value);
+        [propget] HRESULT Group([out, retval] HSTRING *value);
+        [propput] HRESULT Group([in] HSTRING value);
+        [propget] HRESULT CostPolicy([out, retval] Windows.Networking.BackgroundTransfer.BackgroundTransferCostPolicy *value);
+        [propput] HRESULT CostPolicy([in] Windows.Networking.BackgroundTransfer.BackgroundTransferCostPolicy value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundDownloader),
+        uuid(c1c79333-6649-4b1d-a826-a4b3dd234d0b)
+    ]
+    interface IBackgroundDownloader : IInspectable
+        requires Windows.Networking.BackgroundTransfer.IBackgroundTransferBase
+    {
+        HRESULT CreateDownload([in] Windows.Foundation.Uri *uri, [in] Windows.Storage.IStorageFile *resultFile, [out, retval] Windows.Networking.BackgroundTransfer.DownloadOperation **operation);
+        HRESULT CreateDownloadFromFile([in] Windows.Foundation.Uri *uri, [in] Windows.Storage.IStorageFile *resultFile, [in] Windows.Storage.IStorageFile *requestBodyFile, [out, retval] Windows.Networking.BackgroundTransfer.DownloadOperation **operation);
+        HRESULT CreateDownloadAsync([in] Windows.Foundation.Uri *uri, [in] Windows.Storage.IStorageFile *resultFile, [in] Windows.Storage.Streams.IInputStream *requestBodyStream, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Networking.BackgroundTransfer.DownloadOperation *> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundDownloader),
+        uuid(a94a5847-348d-4a35-890e-8a1ef3798479)
+    ]
+    interface IBackgroundDownloader2 : IInspectable
+    {
+        [propget] HRESULT TransferGroup([out, retval] Windows.Networking.BackgroundTransfer.BackgroundTransferGroup **value);
+        [propput] HRESULT TransferGroup([in] Windows.Networking.BackgroundTransfer.BackgroundTransferGroup *value);
+        [propget] HRESULT SuccessToastNotification([out, retval] Windows.UI.Notifications.ToastNotification **value);
+        [propput] HRESULT SuccessToastNotification([in] Windows.UI.Notifications.ToastNotification *value);
+        [propget] HRESULT FailureToastNotification([out, retval] Windows.UI.Notifications.ToastNotification **value);
+        [propput] HRESULT FailureToastNotification([in] Windows.UI.Notifications.ToastNotification *value);
+        [propget] HRESULT SuccessTileNotification([out, retval] Windows.UI.Notifications.TileNotification **value);
+        [propput] HRESULT SuccessTileNotification([in] Windows.UI.Notifications.TileNotification *value);
+        [propget] HRESULT FailureTileNotification([out, retval] Windows.UI.Notifications.TileNotification **value);
+        [propput] HRESULT FailureTileNotification([in] Windows.UI.Notifications.TileNotification *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundDownloader),
+        uuid(d11a8c48-86e8-48e2-b615-6976aabf861d)
+    ]
+    interface IBackgroundDownloader3 : IInspectable
+    {
+        [propget] HRESULT CompletionGroup([out, retval] Windows.Networking.BackgroundTransfer.BackgroundTransferCompletionGroup **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundDownloader),
+        uuid(26836c24-d89e-46f4-a29a-4f4d4f144155)
+    ]
+    interface IBackgroundDownloaderFactory : IInspectable
+    {
+        HRESULT CreateWithCompletionGroup([in] Windows.Networking.BackgroundTransfer.BackgroundTransferCompletionGroup *completionGroup, [out, retval] Windows.Networking.BackgroundTransfer.BackgroundDownloader **backgroundDownloader);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundDownloader),
+        uuid(52a65a35-c64e-426c-9919-540d0d21a650)
+    ]
+    interface IBackgroundDownloaderStaticMethods : IInspectable
+    {
+        HRESULT GetCurrentDownloadsAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.Networking.BackgroundTransfer.DownloadOperation *> *> **operation);
+        HRESULT GetCurrentDownloadsForGroupAsync([in] HSTRING group, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.Networking.BackgroundTransfer.DownloadOperation *> *> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundDownloader),
+        uuid(2faa1327-1ad4-4ca5-b2cd-08dbf0746afe)
+    ]
+    interface IBackgroundDownloaderStaticMethods2 : IInspectable
+    {
+        HRESULT GetCurrentDownloadsForTransferGroupAsync([in] Windows.Networking.BackgroundTransfer.BackgroundTransferGroup *group, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.Networking.BackgroundTransfer.DownloadOperation *> *> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundDownloader),
+        uuid(5d14e906-9266-4808-bd71-5925f2a3130a)
+    ]
+    interface IBackgroundDownloaderUserConsent : IInspectable
+    {
+        HRESULT RequestUnconstrainedDownloadsAsync([in] Windows.Foundation.Collections.IIterable<Windows.Networking.BackgroundTransfer.DownloadOperation *> *operations, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Networking.BackgroundTransfer.UnconstrainedTransferRequestResult *> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundTransferCompletionGroup),
+        uuid(2d930225-986b-574d-7950-0add47f5d706)
+    ]
+    interface IBackgroundTransferCompletionGroup : IInspectable
+    {
+        [propget] HRESULT Trigger([out, retval] Windows.ApplicationModel.Background.IBackgroundTrigger **value);
+        [propget] HRESULT IsEnabled([out, retval] boolean *value);
+        HRESULT Enable();
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundTransferCompletionGroupTriggerDetails),
+        uuid(7b6be286-6e47-5136-7fcb-fa4389f46f5b)
+    ]
+    interface IBackgroundTransferCompletionGroupTriggerDetails : IInspectable
+    {
+        [propget] HRESULT Downloads([out, retval] Windows.Foundation.Collections.IVectorView<Windows.Networking.BackgroundTransfer.DownloadOperation *> **value);
+        [propget] HRESULT Uploads([out, retval] Windows.Foundation.Collections.IVectorView<Windows.Networking.BackgroundTransfer.UploadOperation *> **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundTransferContentPart),
+        uuid(e8e15657-d7d1-4ed8-838e-674ac217ace6)
+    ]
+    interface IBackgroundTransferContentPart : IInspectable
+    {
+        HRESULT SetHeader([in] HSTRING headerName, [in] HSTRING headerValue);
+        HRESULT SetText([in] HSTRING value);
+        HRESULT SetFile([in] Windows.Storage.IStorageFile *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(90ef98a9-7a01-4a0b-9f80-a0b0bb370f8d)
+    ]
+    interface IBackgroundTransferContentPartFactory : IInspectable
+    {
+        HRESULT CreateWithName([in] HSTRING name, [out, retval] Windows.Networking.BackgroundTransfer.BackgroundTransferContentPart **value);
+        HRESULT CreateWithNameAndFileName([in] HSTRING name, [in] HSTRING fileName, [out, retval] Windows.Networking.BackgroundTransfer.BackgroundTransferContentPart **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundTransferError),
+        uuid(aad33b04-1192-4bf4-8b68-39c5add244e2)
+    ]
+    interface IBackgroundTransferErrorStaticMethods : IInspectable
+    {
+        HRESULT GetStatus([in] INT32 hresult, [out, retval] Windows.Web.WebErrorStatus *status);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundTransferGroup),
+        uuid(d8c3e3e4-6459-4540-85eb-aaa1c8903677)
+    ]
+    interface IBackgroundTransferGroup : IInspectable
+    {
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+        [propget] HRESULT TransferBehavior([out, retval] Windows.Networking.BackgroundTransfer.BackgroundTransferBehavior *value);
+        [propput] HRESULT TransferBehavior([in] Windows.Networking.BackgroundTransfer.BackgroundTransferBehavior value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundTransferGroup),
+        uuid(02ec50b2-7d18-495b-aa22-32a97d45d3e2)
+    ]
+    interface IBackgroundTransferGroupStatics : IInspectable
+    {
+        HRESULT CreateGroup([in] HSTRING name, [out, retval] Windows.Networking.BackgroundTransfer.BackgroundTransferGroup **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(ded06846-90ca-44fb-8fb1-124154c0d539)
+    ]
+    interface IBackgroundTransferOperation : IInspectable
+    {
+        [propget] HRESULT Guid([out, retval] GUID *value);
+        [propget] HRESULT RequestedUri([out, retval] Windows.Foundation.Uri **value);
+        [propget] HRESULT Method([out, retval] HSTRING *value);
+        [propget] HRESULT Group([out, retval] HSTRING *value);
+        [propget] HRESULT CostPolicy([out, retval] Windows.Networking.BackgroundTransfer.BackgroundTransferCostPolicy *value);
+        [propput] HRESULT CostPolicy([in] Windows.Networking.BackgroundTransfer.BackgroundTransferCostPolicy value);
+        HRESULT GetResultStreamAt([in] UINT64 position, [out, retval] Windows.Storage.Streams.IInputStream **value);
+        HRESULT GetResponseInformation([out, retval] Windows.Networking.BackgroundTransfer.ResponseInformation **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(04854327-5254-4b3a-915e-0aa49275c0f9)
+    ]
+    interface IBackgroundTransferOperationPriority : IInspectable
+    {
+        [propget] HRESULT Priority([out, retval] Windows.Networking.BackgroundTransfer.BackgroundTransferPriority *value);
+        [propput] HRESULT Priority([in] Windows.Networking.BackgroundTransfer.BackgroundTransferPriority value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundTransferRangesDownloadedEventArgs),
+        uuid(3ebc7453-bf48-4a88-9248-b0c165184f5c)
+    ]
+    interface IBackgroundTransferRangesDownloadedEventArgs : IInspectable
+    {
+        [propget] HRESULT WasDownloadRestarted([out, retval] boolean *value);
+        [propget] HRESULT AddedRanges([out, retval] Windows.Foundation.Collections.IVector<Windows.Networking.BackgroundTransfer.BackgroundTransferFileRange> **value);
+        HRESULT GetDeferral([out, retval] Windows.Foundation.Deferral **result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundUploader),
+        uuid(c595c9ae-cead-465b-8801-c55ac90a01ce)
+    ]
+    interface IBackgroundUploader : IInspectable
+        requires Windows.Networking.BackgroundTransfer.IBackgroundTransferBase
+    {
+        HRESULT CreateUpload([in] Windows.Foundation.Uri *uri, [in] Windows.Storage.IStorageFile *sourceFile, [out, retval] Windows.Networking.BackgroundTransfer.UploadOperation **operation);
+        HRESULT CreateUploadFromStreamAsync([in] Windows.Foundation.Uri *uri, [in] Windows.Storage.Streams.IInputStream *sourceStream, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Networking.BackgroundTransfer.UploadOperation *> **operation);
+        HRESULT CreateUploadWithFormDataAndAutoBoundaryAsync([in] Windows.Foundation.Uri *uri, [in] Windows.Foundation.Collections.IIterable<Windows.Networking.BackgroundTransfer.BackgroundTransferContentPart *> *parts, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Networking.BackgroundTransfer.UploadOperation *> **operation);
+        HRESULT CreateUploadWithSubTypeAsync([in] Windows.Foundation.Uri *uri, [in] Windows.Foundation.Collections.IIterable<Windows.Networking.BackgroundTransfer.BackgroundTransferContentPart *> *parts, [in] HSTRING subType, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Networking.BackgroundTransfer.UploadOperation *> **operation);
+        HRESULT CreateUploadWithSubTypeAndBoundaryAsync([in] Windows.Foundation.Uri *uri, [in] Windows.Foundation.Collections.IIterable<Windows.Networking.BackgroundTransfer.BackgroundTransferContentPart *> *parts, [in] HSTRING subType, [in] HSTRING boundary, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Networking.BackgroundTransfer.UploadOperation *> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundUploader),
+        uuid(8e0612ce-0c34-4463-807f-198a1b8bd4ad)
+    ]
+    interface IBackgroundUploader2 : IInspectable
+    {
+        [propget] HRESULT TransferGroup([out, retval] Windows.Networking.BackgroundTransfer.BackgroundTransferGroup **value);
+        [propput] HRESULT TransferGroup([in] Windows.Networking.BackgroundTransfer.BackgroundTransferGroup *value);
+        [propget] HRESULT SuccessToastNotification([out, retval] Windows.UI.Notifications.ToastNotification **value);
+        [propput] HRESULT SuccessToastNotification([in] Windows.UI.Notifications.ToastNotification *value);
+        [propget] HRESULT FailureToastNotification([out, retval] Windows.UI.Notifications.ToastNotification **value);
+        [propput] HRESULT FailureToastNotification([in] Windows.UI.Notifications.ToastNotification *value);
+        [propget] HRESULT SuccessTileNotification([out, retval] Windows.UI.Notifications.TileNotification **value);
+        [propput] HRESULT SuccessTileNotification([in] Windows.UI.Notifications.TileNotification *value);
+        [propget] HRESULT FailureTileNotification([out, retval] Windows.UI.Notifications.TileNotification **value);
+        [propput] HRESULT FailureTileNotification([in] Windows.UI.Notifications.TileNotification *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundUploader),
+        uuid(b95e9439-5bf0-4b3a-8c47-2c6199a854b9)
+    ]
+    interface IBackgroundUploader3 : IInspectable
+    {
+        [propget] HRESULT CompletionGroup([out, retval] Windows.Networking.BackgroundTransfer.BackgroundTransferCompletionGroup **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundUploader),
+        uuid(736203c7-10e7-48a0-ac3c-1ac71095ec57)
+    ]
+    interface IBackgroundUploaderFactory : IInspectable
+    {
+        HRESULT CreateWithCompletionGroup([in] Windows.Networking.BackgroundTransfer.BackgroundTransferCompletionGroup *completionGroup, [out, retval] Windows.Networking.BackgroundTransfer.BackgroundUploader **backgroundUploader);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundUploader),
+        uuid(f2875cfb-9b05-4741-9121-740a83e247df)
+    ]
+    interface IBackgroundUploaderStaticMethods : IInspectable
+    {
+        HRESULT GetCurrentUploadsAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.Networking.BackgroundTransfer.UploadOperation *> *> **operation);
+        HRESULT GetCurrentUploadsForGroupAsync([in] HSTRING group, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.Networking.BackgroundTransfer.UploadOperation *> *> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundUploader),
+        uuid(e919ac62-ea08-42f0-a2ac-07e467549080)
+    ]
+    interface IBackgroundUploaderStaticMethods2 : IInspectable
+    {
+        HRESULT GetCurrentUploadsForTransferGroupAsync([in] Windows.Networking.BackgroundTransfer.BackgroundTransferGroup *group, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.Networking.BackgroundTransfer.UploadOperation *> *> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.BackgroundUploader),
+        uuid(3bb384cb-0760-461d-907f-5138f84d44c1)
+    ]
+    interface IBackgroundUploaderUserConsent : IInspectable
+    {
+        HRESULT RequestUnconstrainedUploadsAsync([in] Windows.Foundation.Collections.IIterable<Windows.Networking.BackgroundTransfer.UploadOperation *> *operations, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Networking.BackgroundTransfer.UnconstrainedTransferRequestResult *> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.ContentPrefetcher),
+        uuid(a8d6f754-7dc1-4cd9-8810-2a6aa9417e11)
+    ]
+    interface IContentPrefetcher : IInspectable
+    {
+        [propget] HRESULT ContentUris([out, retval] Windows.Foundation.Collections.IVector<Windows.Foundation.Uri *> **value);
+        [propput] HRESULT IndirectContentUri([in] Windows.Foundation.Uri *value);
+        [propget] HRESULT IndirectContentUri([out, retval] Windows.Foundation.Uri **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.ContentPrefetcher),
+        uuid(e361fd08-132a-4fde-a7cc-fcb0e66523af)
+    ]
+    interface IContentPrefetcherTime : IInspectable
+    {
+        [propget] HRESULT LastSuccessfulPrefetchTime([out, retval] Windows.Foundation.IReference<Windows.Foundation.DateTime> **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.DownloadOperation),
+        uuid(bd87ebb0-5714-4e09-ba68-bef73903b0d7)
+    ]
+    interface IDownloadOperation : IInspectable
+        requires Windows.Networking.BackgroundTransfer.IBackgroundTransferOperation
+    {
+        [propget] HRESULT ResultFile([out, retval] Windows.Storage.IStorageFile **value);
+        [propget] HRESULT Progress([out, retval] Windows.Networking.BackgroundTransfer.BackgroundDownloadProgress *value);
+        HRESULT StartAsync([out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Networking.BackgroundTransfer.DownloadOperation *, Windows.Networking.BackgroundTransfer.DownloadOperation *> **operation);
+        HRESULT AttachAsync([out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Networking.BackgroundTransfer.DownloadOperation *, Windows.Networking.BackgroundTransfer.DownloadOperation *> **operation);
+        HRESULT Pause();
+        HRESULT Resume();
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.DownloadOperation),
+        uuid(a3cced40-8f9c-4353-9cd4-290dee387c38)
+    ]
+    interface IDownloadOperation2 : IInspectable
+    {
+        [propget] HRESULT TransferGroup([out, retval] Windows.Networking.BackgroundTransfer.BackgroundTransferGroup **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.DownloadOperation),
+        uuid(5027351c-7d5e-4adc-b8d3-df5c6031b9cc)
+    ]
+    interface IDownloadOperation3 : IInspectable
+    {
+        [propget] HRESULT IsRandomAccessRequired([out, retval] boolean *value);
+        [propput] HRESULT IsRandomAccessRequired([in] boolean value);
+        HRESULT GetResultRandomAccessStreamReference([out, retval] Windows.Storage.Streams.IRandomAccessStreamReference **stream);
+        HRESULT GetDownloadedRanges([out, retval] Windows.Foundation.Collections.IVector<Windows.Networking.BackgroundTransfer.BackgroundTransferFileRange> **value);
+        [eventadd] HRESULT RangesDownloaded(
+            [in] Windows.Foundation.TypedEventHandler<Windows.Networking.BackgroundTransfer.DownloadOperation *, Windows.Networking.BackgroundTransfer.BackgroundTransferRangesDownloadedEventArgs *> *eventHandler,
+            [out, retval] EventRegistrationToken *eventCookie);
+        [eventremove] HRESULT RangesDownloaded([in] EventRegistrationToken eventCookie);
+        [propput] HRESULT RequestedUri([in] Windows.Foundation.Uri *value);
+        [propget] HRESULT RecoverableWebErrorStatuses([out, retval] Windows.Foundation.Collections.IVector<Windows.Web.WebErrorStatus> **value);
+        [propget] HRESULT CurrentWebErrorStatus([out, retval] Windows.Foundation.IReference<Windows.Web.WebErrorStatus> **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.DownloadOperation),
+        uuid(0cdaaef4-8cef-404a-966d-f058400bed80)
+    ]
+    interface IDownloadOperation4 : IInspectable
+    {
+        HRESULT MakeCurrentInTransferGroup();
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.DownloadOperation),
+        uuid(a699a86f-5590-463a-b8d6-1e491a2760a5)
+    ]
+    interface IDownloadOperation5 : IInspectable
+    {
+        HRESULT SetRequestHeader([in] HSTRING headerName, [in] HSTRING headerValue);
+        HRESULT RemoveRequestHeader([in] HSTRING headerName);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.ResponseInformation),
+        uuid(f8bb9a12-f713-4792-8b68-d9d297f91d2e)
+    ]
+    interface IResponseInformation : IInspectable
+    {
+        [propget] HRESULT IsResumable([out, retval] boolean *value);
+        [propget] HRESULT ActualUri([out, retval] Windows.Foundation.Uri **value);
+        [propget] HRESULT StatusCode([out, retval] UINT32 *value);
+        [propget] HRESULT Headers([out, retval] Windows.Foundation.Collections.IMapView<HSTRING, HSTRING> **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.UnconstrainedTransferRequestResult),
+        uuid(4c24b81f-d944-4112-a98e-6a69522b7ebb)
+    ]
+    interface IUnconstrainedTransferRequestResult : IInspectable
+    {
+        [propget] HRESULT IsUnconstrained([out, retval] boolean *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.UploadOperation),
+        uuid(3e5624e0-7389-434c-8b35-427fd36bbdae)
+    ]
+    interface IUploadOperation : IInspectable
+        requires Windows.Networking.BackgroundTransfer.IBackgroundTransferOperation
+    {
+        [propget] HRESULT SourceFile([out, retval] Windows.Storage.IStorageFile **value);
+        [propget] HRESULT Progress([out, retval] Windows.Networking.BackgroundTransfer.BackgroundUploadProgress *value);
+        HRESULT StartAsync([out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Networking.BackgroundTransfer.UploadOperation *, Windows.Networking.BackgroundTransfer.UploadOperation *> **operation);
+        HRESULT AttachAsync([out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Networking.BackgroundTransfer.UploadOperation *, Windows.Networking.BackgroundTransfer.UploadOperation *> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.UploadOperation),
+        uuid(556189f2-2774-4df6-9fa5-209f2bfb12f7)
+    ]
+    interface IUploadOperation2 : IInspectable
+    {
+        [propget] HRESULT TransferGroup([out, retval] Windows.Networking.BackgroundTransfer.BackgroundTransferGroup **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.UploadOperation),
+        uuid(42c92ca3-de39-4546-bc62-3774b4294de3)
+    ]
+    interface IUploadOperation3 : IInspectable
+    {
+        HRESULT MakeCurrentInTransferGroup();
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.Networking.BackgroundTransfer.UploadOperation),
+        uuid(50edef31-fac5-41ee-b030-dc77caee9faa)
+    ]
+    interface IUploadOperation4 : IInspectable
+    {
+        HRESULT SetRequestHeader([in] HSTRING headerName, [in] HSTRING headerValue);
+        HRESULT RemoveRequestHeader([in] HSTRING headerName);
+    }
+
+    /* Runtime classes */
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 1.0),
+        activatable(Windows.Networking.BackgroundTransfer.IBackgroundDownloaderFactory, Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.Networking.BackgroundTransfer.IBackgroundDownloaderStaticMethods, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.Networking.BackgroundTransfer.IBackgroundDownloaderStaticMethods2, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.Networking.BackgroundTransfer.IBackgroundDownloaderUserConsent, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass BackgroundDownloader
+    {
+        [default] interface Windows.Networking.BackgroundTransfer.IBackgroundDownloader;
+        interface Windows.Networking.BackgroundTransfer.IBackgroundTransferBase;
+        interface Windows.Networking.BackgroundTransfer.IBackgroundDownloader2;
+        interface Windows.Networking.BackgroundTransfer.IBackgroundDownloader3;
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass BackgroundTransferCompletionGroup
+    {
+        [default] interface Windows.Networking.BackgroundTransfer.IBackgroundTransferCompletionGroup;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass BackgroundTransferCompletionGroupTriggerDetails
+    {
+        [default] interface Windows.Networking.BackgroundTransfer.IBackgroundTransferCompletionGroupTriggerDetails;
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 1.0),
+        activatable(Windows.Networking.BackgroundTransfer.IBackgroundTransferContentPartFactory, Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass BackgroundTransferContentPart
+    {
+        [default] interface Windows.Networking.BackgroundTransfer.IBackgroundTransferContentPart;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.Networking.BackgroundTransfer.IBackgroundTransferErrorStaticMethods, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass BackgroundTransferError
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.Networking.BackgroundTransfer.IBackgroundTransferGroupStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass BackgroundTransferGroup
+    {
+        [default] interface Windows.Networking.BackgroundTransfer.IBackgroundTransferGroup;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass BackgroundTransferRangesDownloadedEventArgs
+    {
+        [default] interface Windows.Networking.BackgroundTransfer.IBackgroundTransferRangesDownloadedEventArgs;
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 1.0),
+        activatable(Windows.Networking.BackgroundTransfer.IBackgroundUploaderFactory, Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.Networking.BackgroundTransfer.IBackgroundUploaderStaticMethods, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.Networking.BackgroundTransfer.IBackgroundUploaderStaticMethods2, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.Networking.BackgroundTransfer.IBackgroundUploaderUserConsent, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass BackgroundUploader
+    {
+        [default] interface Windows.Networking.BackgroundTransfer.IBackgroundUploader;
+        interface Windows.Networking.BackgroundTransfer.IBackgroundTransferBase;
+        interface Windows.Networking.BackgroundTransfer.IBackgroundUploader2;
+        interface Windows.Networking.BackgroundTransfer.IBackgroundUploader3;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.Networking.BackgroundTransfer.IContentPrefetcher, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.Networking.BackgroundTransfer.IContentPrefetcherTime, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass ContentPrefetcher
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass DownloadOperation
+    {
+        [default] interface Windows.Networking.BackgroundTransfer.IDownloadOperation;
+        interface Windows.Networking.BackgroundTransfer.IBackgroundTransferOperation;
+        interface Windows.Networking.BackgroundTransfer.IBackgroundTransferOperationPriority;
+        interface Windows.Networking.BackgroundTransfer.IDownloadOperation2;
+        [contract(Windows.Foundation.UniversalApiContract, 4.0)] interface Windows.Networking.BackgroundTransfer.IDownloadOperation3;
+        [contract(Windows.Foundation.UniversalApiContract, 5.0)] interface Windows.Networking.BackgroundTransfer.IDownloadOperation4;
+        [contract(Windows.Foundation.UniversalApiContract, 8.0)] interface Windows.Networking.BackgroundTransfer.IDownloadOperation5;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass ResponseInformation
+    {
+        [default] interface Windows.Networking.BackgroundTransfer.IResponseInformation;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass UnconstrainedTransferRequestResult
+    {
+        [default] interface Windows.Networking.BackgroundTransfer.IUnconstrainedTransferRequestResult;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass UploadOperation
+    {
+        [default] interface Windows.Networking.BackgroundTransfer.IUploadOperation;
+        interface Windows.Networking.BackgroundTransfer.IBackgroundTransferOperation;
+        interface Windows.Networking.BackgroundTransfer.IBackgroundTransferOperationPriority;
+        interface Windows.Networking.BackgroundTransfer.IUploadOperation2;
+        [contract(Windows.Foundation.UniversalApiContract, 5.0)] interface Windows.Networking.BackgroundTransfer.IUploadOperation3;
+        [contract(Windows.Foundation.UniversalApiContract, 8.0)] interface Windows.Networking.BackgroundTransfer.IUploadOperation4;
+    }
+}

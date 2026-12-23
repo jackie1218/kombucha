@@ -1,0 +1,399 @@
+/*
+ * Copyright 2026 Kombucha contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.ui.xaml.interop.idl";
+import "windows.ui.xaml.idl";
+
+namespace Windows.UI.Xaml.Data {
+    typedef enum BindingMode BindingMode;
+    typedef enum RelativeSourceMode RelativeSourceMode;
+    typedef enum UpdateSourceTrigger UpdateSourceTrigger;
+    typedef struct LoadMoreItemsResult LoadMoreItemsResult;
+
+    interface IBinding;
+    interface IBinding2;
+    interface IBindingBase;
+    interface IBindingBaseFactory;
+    interface IBindingExpression;
+    interface IBindingExpressionBase;
+    interface IBindingExpressionBaseFactory;
+    interface IBindingExpressionFactory;
+    interface IBindingFactory;
+    interface IBindingOperations;
+    interface IBindingOperationsStatics;
+    interface ICollectionView;
+    interface ICollectionViewSource;
+    interface ICollectionViewSourceStatics;
+    interface ICurrentChangingEventArgs;
+    interface ICustomProperty;
+    interface ICustomPropertyProvider;
+    interface IItemIndexRange;
+    interface IItemIndexRangeFactory;
+    interface INotifyPropertyChanged;
+    interface IPropertyChangedEventArgs;
+    interface IPropertyChangedEventArgsFactory;
+    interface IRelativeSource;
+    interface IRelativeSourceFactory;
+    interface ISupportIncrementalLoading;
+    interface IValueConverter;
+
+    runtimeclass Binding;
+    runtimeclass BindingBase;
+    runtimeclass BindingExpression;
+    runtimeclass BindingExpressionBase;
+    runtimeclass BindingOperations;
+    runtimeclass CollectionViewSource;
+    runtimeclass CurrentChangingEventArgs;
+    runtimeclass ItemIndexRange;
+    runtimeclass PropertyChangedEventArgs;
+    runtimeclass RelativeSource;
+
+    declare {
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.UI.Xaml.Data.LoadMoreItemsResult>;
+        interface Windows.Foundation.IAsyncOperation<Windows.UI.Xaml.Data.LoadMoreItemsResult>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.Data.ItemIndexRange *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Data.ItemIndexRange *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.Data.ItemIndexRange *>;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum BindingMode
+    {
+        OneWay  = 1,
+        OneTime = 2,
+        TwoWay  = 3
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum RelativeSourceMode
+    {
+        None            = 0,
+        TemplatedParent = 1,
+        Self            = 2
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum UpdateSourceTrigger
+    {
+        Default         = 0,
+        PropertyChanged = 1,
+        Explicit        = 2,
+        LostFocus       = 3
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    struct LoadMoreItemsResult
+    {
+        UINT32 Count;
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(50f19c16-0a22-4d8e-a089-1ea9951657d2)]
+    delegate HRESULT PropertyChangedEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.Data.PropertyChangedEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(f3888db8-139f-4dce-8dc9-f7f1444d1185)]
+    delegate HRESULT CurrentChangingEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.Data.CurrentChangingEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(e6f2fef0-0712-487f-b313-f300b8d79aa1)]
+    interface IValueConverter : IInspectable
+    {
+        HRESULT Convert([in] IInspectable *value, [in] Windows.UI.Xaml.Interop.TypeName target_type, [in] IInspectable *parameter, [in] HSTRING language, [out, retval] IInspectable **result);
+        HRESULT ConvertBack([in] IInspectable *value, [in] Windows.UI.Xaml.Interop.TypeName target_type, [in] IInspectable *parameter, [in] HSTRING language, [out, retval] IInspectable **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(cf75d69c-f2f4-486b-b302-bb4c09baebfa)]
+    interface INotifyPropertyChanged : IInspectable
+    {
+        [eventadd] HRESULT PropertyChanged([in] Windows.UI.Xaml.Data.PropertyChangedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT PropertyChanged([in] EventRegistrationToken token);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(30da92c0-23e8-42a0-ae7c-734a0e5d2782)]
+    interface ICustomProperty : IInspectable
+    {
+        [propget] HRESULT Type([out, retval] Windows.UI.Xaml.Interop.TypeName *value);
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+        HRESULT GetValue([in] IInspectable *target, [out, retval] IInspectable **result);
+        HRESULT SetValue([in] IInspectable *target, [in] IInspectable *value);
+        HRESULT GetIndexedValue([in] IInspectable *target, [in] IInspectable *index, [out, retval] IInspectable **result);
+        HRESULT SetIndexedValue([in] IInspectable *target, [in] IInspectable *value, [in] IInspectable *index);
+        [propget] HRESULT CanWrite([out, retval] boolean *value);
+        [propget] HRESULT CanRead([out, retval] boolean *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(7c925755-3e48-42b4-8677-76372267033f)]
+    interface ICustomPropertyProvider : IInspectable
+    {
+        HRESULT GetCustomProperty([in] HSTRING name, [out, retval] Windows.UI.Xaml.Data.ICustomProperty **result);
+        HRESULT GetIndexedProperty([in] HSTRING name, [in] Windows.UI.Xaml.Interop.TypeName type, [out, retval] Windows.UI.Xaml.Data.ICustomProperty **result);
+        HRESULT GetStringRepresentation([out, retval] HSTRING *result);
+        [propget] HRESULT Type([out, retval] Windows.UI.Xaml.Interop.TypeName *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(7f5ee992-7694-4e6c-a51b-e34bf43de743)]
+    interface ISupportIncrementalLoading : IInspectable
+    {
+        HRESULT LoadMoreItemsAsync([in] UINT32 count, [out, retval] Windows.Foundation.IAsyncOperation<Windows.UI.Xaml.Data.LoadMoreItemsResult> **result);
+        [propget] HRESULT HasMoreItems([out, retval] boolean *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.CurrentChangingEventArgs), uuid(f9891e29-51cc-47dd-a5b9-35dc4914af69)]
+    interface ICurrentChangingEventArgs : IInspectable
+    {
+        [propget] HRESULT Cancel([out, retval] boolean *value);
+        [propput] HRESULT Cancel([in] boolean value);
+        [propget] HRESULT IsCancelable([out, retval] boolean *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(7e01b9d8-d7b5-48b6-b31c-5bb5bdf5f09b)]
+    interface ICollectionView : IInspectable
+        requires Windows.Foundation.Collections.IObservableVector<IInspectable *>,
+                 Windows.Foundation.Collections.IVector<IInspectable *>,
+                 Windows.Foundation.Collections.IIterable<IInspectable *>
+    {
+        [propget] HRESULT CurrentItem([out, retval] IInspectable **value);
+        [propget] HRESULT CurrentPosition([out, retval] INT32 *value);
+        [propget] HRESULT IsCurrentAfterLast([out, retval] boolean *value);
+        [propget] HRESULT IsCurrentBeforeFirst([out, retval] boolean *value);
+        [propget] HRESULT CollectionGroups([out, retval] Windows.Foundation.Collections.IObservableVector<IInspectable *> **value);
+        [propget] HRESULT HasMoreItems([out, retval] boolean *value);
+        [eventadd] HRESULT CurrentChanged([in] Windows.Foundation.EventHandler<IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT CurrentChanged([in] EventRegistrationToken token);
+        [eventadd] HRESULT CurrentChanging([in] Windows.UI.Xaml.Data.CurrentChangingEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT CurrentChanging([in] EventRegistrationToken token);
+        HRESULT MoveCurrentTo([in] IInspectable *item, [out, retval] boolean *result);
+        HRESULT MoveCurrentToPosition([in] INT32 index, [out, retval] boolean *result);
+        HRESULT MoveCurrentToFirst([out, retval] boolean *result);
+        HRESULT MoveCurrentToLast([out, retval] boolean *result);
+        HRESULT MoveCurrentToNext([out, retval] boolean *result);
+        HRESULT MoveCurrentToPrevious([out, retval] boolean *result);
+        HRESULT LoadMoreItemsAsync([in] UINT32 count, [out, retval] Windows.Foundation.IAsyncOperation<Windows.UI.Xaml.Data.LoadMoreItemsResult> **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.PropertyChangedEventArgs), uuid(4f33a9a0-5cf4-47a4-b16f-d7faaf17457e)]
+    interface IPropertyChangedEventArgs : IInspectable
+    {
+        [propget] HRESULT PropertyName([out, retval] HSTRING *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.PropertyChangedEventArgs), uuid(6dcc9c03-e0c7-4eee-8ea9-37e3406eeb1c)]
+    interface IPropertyChangedEventArgsFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] HSTRING name, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Data.PropertyChangedEventArgs **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.BindingBase), uuid(1589a2ab-3d15-49bc-a447-8a5448e58870)]
+    interface IBindingBase : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.BindingBase), uuid(22dafc3a-7701-4666-a1ba-9859bdcfec34)]
+    interface IBindingBaseFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Data.BindingBase **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.Binding), uuid(3f7a0c6b-d00f-4730-8c1d-48e16c46f9ca)]
+    interface IBinding : IInspectable
+    {
+        [propget] HRESULT Path([out, retval] Windows.UI.Xaml.PropertyPath **value);
+        [propput] HRESULT Path([in] Windows.UI.Xaml.PropertyPath *value);
+        [propget] HRESULT Mode([out, retval] Windows.UI.Xaml.Data.BindingMode *value);
+        [propput] HRESULT Mode([in] Windows.UI.Xaml.Data.BindingMode value);
+        [propget] HRESULT Source([out, retval] IInspectable **value);
+        [propput] HRESULT Source([in] IInspectable *value);
+        [propget] HRESULT RelativeSource([out, retval] Windows.UI.Xaml.Data.RelativeSource **value);
+        [propput] HRESULT RelativeSource([in] Windows.UI.Xaml.Data.RelativeSource *value);
+        [propget] HRESULT ElementName([out, retval] HSTRING *value);
+        [propput] HRESULT ElementName([in] HSTRING value);
+        [propget] HRESULT Converter([out, retval] Windows.UI.Xaml.Data.IValueConverter **value);
+        [propput] HRESULT Converter([in] Windows.UI.Xaml.Data.IValueConverter *value);
+        [propget] HRESULT ConverterParameter([out, retval] IInspectable **value);
+        [propput] HRESULT ConverterParameter([in] IInspectable *value);
+        [propget] HRESULT ConverterLanguage([out, retval] HSTRING *value);
+        [propput] HRESULT ConverterLanguage([in] HSTRING value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.Binding), uuid(34f96fcb-0406-48b3-9e82-f333ec4c6910)]
+    interface IBinding2 : IInspectable
+    {
+        [propget] HRESULT FallbackValue([out, retval] IInspectable **value);
+        [propput] HRESULT FallbackValue([in] IInspectable *value);
+        [propget] HRESULT TargetNullValue([out, retval] IInspectable **value);
+        [propput] HRESULT TargetNullValue([in] IInspectable *value);
+        [propget] HRESULT UpdateSourceTrigger([out, retval] Windows.UI.Xaml.Data.UpdateSourceTrigger *value);
+        [propput] HRESULT UpdateSourceTrigger([in] Windows.UI.Xaml.Data.UpdateSourceTrigger value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.Binding), uuid(ff42bb08-c39e-4f7e-8434-a1569083883c)]
+    interface IBindingFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Data.Binding **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.BindingExpressionBase), uuid(fded3154-e954-4f67-8fb6-6ed79b3a1cb3)]
+    interface IBindingExpressionBase : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.BindingExpressionBase), uuid(ea7116a7-c2d9-4375-b471-66b9c48c7930)]
+    interface IBindingExpressionBaseFactory : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.BindingExpression), uuid(516a19a5-c2fd-4a9e-9fd3-9aa42f995a3c)]
+    interface IBindingExpression : IInspectable
+    {
+        [propget] HRESULT DataItem([out, retval] IInspectable **value);
+        [propget] HRESULT ParentBinding([out, retval] Windows.UI.Xaml.Data.Binding **value);
+        HRESULT UpdateSource();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.BindingExpression), uuid(1cb3a250-0357-46c0-87e1-c1f09060643b)]
+    interface IBindingExpressionFactory : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.BindingOperations), uuid(6fffd738-9839-419c-a17a-4b3604e1524e)]
+    interface IBindingOperations : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.BindingOperations), uuid(e155ef73-95a0-4aab-8c7d-2a47da073c79)]
+    interface IBindingOperationsStatics : IInspectable
+    {
+        HRESULT SetBinding([in] Windows.UI.Xaml.DependencyObject *target, [in] Windows.UI.Xaml.DependencyProperty *dp, [in] Windows.UI.Xaml.Data.BindingBase *binding);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.RelativeSource), uuid(2397ce84-2822-483a-b499-d0f031e06c6b)]
+    interface IRelativeSource : IInspectable
+    {
+        [propget] HRESULT Mode([out, retval] Windows.UI.Xaml.Data.RelativeSourceMode *value);
+        [propput] HRESULT Mode([in] Windows.UI.Xaml.Data.RelativeSourceMode value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.RelativeSource), uuid(ef8392cd-446e-4f93-aacb-9b1255577460)]
+    interface IRelativeSourceFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Data.RelativeSource **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.CollectionViewSource), uuid(a66a1146-d2fb-4ead-be9f-3578a466dcfe)]
+    interface ICollectionViewSource : IInspectable
+    {
+        [propget] HRESULT Source([out, retval] IInspectable **value);
+        [propput] HRESULT Source([in] IInspectable *value);
+        [propget] HRESULT View([out, retval] Windows.UI.Xaml.Data.ICollectionView **value);
+        [propget] HRESULT IsSourceGrouped([out, retval] boolean *value);
+        [propput] HRESULT IsSourceGrouped([in] boolean value);
+        [propget] HRESULT ItemsPath([out, retval] Windows.UI.Xaml.PropertyPath **value);
+        [propput] HRESULT ItemsPath([in] Windows.UI.Xaml.PropertyPath *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.CollectionViewSource), uuid(173a0710-46af-4c02-81dc-eeda64cced22)]
+    interface ICollectionViewSourceStatics : IInspectable
+    {
+        [propget] HRESULT SourceProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ViewProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT IsSourceGroupedProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ItemsPathProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.ItemIndexRange), uuid(83b834be-0583-4a26-9b64-8bf4a2f65704)]
+    interface IItemIndexRange : IInspectable
+    {
+        [propget] HRESULT FirstIndex([out, retval] INT32 *value);
+        [propget] HRESULT Length([out, retval] UINT32 *value);
+        [propget] HRESULT LastIndex([out, retval] INT32 *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Data.ItemIndexRange), uuid(86e2c440-2e7a-4c7d-a664-e8abf07bfc7e)]
+    interface IItemIndexRangeFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] INT32 first_index, [in] UINT32 length, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Data.ItemIndexRange **value);
+    }
+
+    [composable(Windows.UI.Xaml.Data.IBindingBaseFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass BindingBase
+    {
+        [default] interface Windows.UI.Xaml.Data.IBindingBase;
+    }
+
+    [composable(Windows.UI.Xaml.Data.IBindingFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass Binding
+    {
+        [default] interface Windows.UI.Xaml.Data.IBinding;
+        interface Windows.UI.Xaml.Data.IBinding2;
+    }
+
+    [composable(Windows.UI.Xaml.Data.IBindingExpressionBaseFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass BindingExpressionBase
+    {
+        [default] interface Windows.UI.Xaml.Data.IBindingExpressionBase;
+    }
+
+    [composable(Windows.UI.Xaml.Data.IBindingExpressionFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass BindingExpression
+    {
+        [default] interface Windows.UI.Xaml.Data.IBindingExpression;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Data.IBindingOperationsStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass BindingOperations
+    {
+        [default] interface Windows.UI.Xaml.Data.IBindingOperations;
+    }
+
+    [composable(Windows.UI.Xaml.Data.IRelativeSourceFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass RelativeSource
+    {
+        [default] interface Windows.UI.Xaml.Data.IRelativeSource;
+    }
+
+    [composable(Windows.UI.Xaml.Data.IPropertyChangedEventArgsFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass PropertyChangedEventArgs
+    {
+        [default] interface Windows.UI.Xaml.Data.IPropertyChangedEventArgs;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Data.ICollectionViewSourceStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass CollectionViewSource
+    {
+        [default] interface Windows.UI.Xaml.Data.ICollectionViewSource;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass CurrentChangingEventArgs
+    {
+        [default] interface Windows.UI.Xaml.Data.ICurrentChangingEventArgs;
+    }
+
+    [composable(Windows.UI.Xaml.Data.IItemIndexRangeFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass ItemIndexRange
+    {
+        [default] interface Windows.UI.Xaml.Data.IItemIndexRange;
+    }
+}

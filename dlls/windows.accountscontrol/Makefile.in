@@ -1,0 +1,8 @@
+MODULE  = windows.accountscontrol.dll
+IMPORTS = combase user32 gdi32
+
+SOURCES = \
+	accounts_pane.c \
+	classes.idl \
+	commands.c \
+	main.c

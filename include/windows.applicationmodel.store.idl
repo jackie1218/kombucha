@@ -1,0 +1,891 @@
+/*
+ * Copyright 2026 Wine contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifdef __WIDL__
+#pragma makedep header install winmd
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.storage.streams.idl";
+import "windows.system.idl";
+
+namespace Windows.ApplicationModel.Store {
+    typedef enum FulfillmentResult FulfillmentResult;
+    typedef enum ProductPurchaseStatus ProductPurchaseStatus;
+    typedef enum ProductType ProductType;
+
+    interface ICurrentApp;
+    interface ICurrentApp2Statics;
+    interface ICurrentAppStaticsWithFiltering;
+    interface ICurrentAppWithCampaignId;
+    interface ICurrentAppWithConsumables;
+    interface ILicenseInformation;
+    interface IListingInformation;
+    interface IListingInformation2;
+    interface IProductLicense;
+    interface IProductLicenseWithFulfillment;
+    interface IProductListing;
+    interface IProductListing2;
+    interface IProductListingWithConsumables;
+    interface IProductListingWithMetadata;
+    interface IProductPurchaseDisplayProperties;
+    interface IProductPurchaseDisplayPropertiesFactory;
+    interface IPurchaseResults;
+    interface IUnfulfilledConsumable;
+
+    runtimeclass CurrentApp;
+    runtimeclass LicenseInformation;
+    runtimeclass ListingInformation;
+    runtimeclass ProductLicense;
+    runtimeclass ProductListing;
+    runtimeclass ProductPurchaseDisplayProperties;
+    runtimeclass PurchaseResults;
+    runtimeclass UnfulfilledConsumable;
+
+    declare {
+        interface Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.ApplicationModel.Store.ProductLicense *>;
+        interface Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.ApplicationModel.Store.ProductListing *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.ApplicationModel.Store.ProductLicense *> *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.ApplicationModel.Store.ProductListing *> *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.ApplicationModel.Store.UnfulfilledConsumable *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.ApplicationModel.Store.ProductLicense *> *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.ApplicationModel.Store.ProductListing *> *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.ApplicationModel.Store.UnfulfilledConsumable *>;
+        interface Windows.Foundation.Collections.IMapView<HSTRING, Windows.ApplicationModel.Store.ProductLicense *>;
+        interface Windows.Foundation.Collections.IMapView<HSTRING, Windows.ApplicationModel.Store.ProductListing *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Store.UnfulfilledConsumable *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.ApplicationModel.Store.FulfillmentResult>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.ApplicationModel.Store.ListingInformation *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.ApplicationModel.Store.PurchaseResults *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Store.UnfulfilledConsumable *> *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.Store.FulfillmentResult>;
+        interface Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.Store.ListingInformation *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.Store.PurchaseResults *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Store.UnfulfilledConsumable *> *>;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum FulfillmentResult
+    {
+        Succeeded        = 0,
+        NothingToFulfill = 1,
+        PurchasePending  = 2,
+        PurchaseReverted = 3,
+        ServerError      = 4
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum ProductPurchaseStatus
+    {
+        Succeeded        = 0,
+        AlreadyPurchased = 1,
+        NotFulfilled     = 2,
+        NotPurchased     = 3
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum ProductType
+    {
+        Unknown    = 0,
+        Durable    = 1,
+        Consumable = 2
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(d4a50255-1369-4c36-832f-6f2d88e3659b)
+    ]
+    delegate HRESULT LicenseChangedEventHandler();
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.ProductLicense),
+        uuid(363308c7-2bcf-4c0e-8f2f-e808aaa8f99d)
+    ]
+    interface IProductLicense : IInspectable
+    {
+        [propget] HRESULT ProductId([out, retval] HSTRING *value);
+        [propget] HRESULT ExpirationDate([out, retval] Windows.Foundation.DateTime *value);
+        [propget] HRESULT IsActive([out, retval] boolean *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.ProductLicense),
+        uuid(fc535c8a-f667-40f3-ba3c-045a63abb3ac)
+    ]
+    interface IProductLicenseWithFulfillment : IInspectable
+        requires Windows.ApplicationModel.Store.IProductLicense
+    {
+        [propget] HRESULT IsConsumable([out, retval] boolean *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.LicenseInformation),
+        uuid(8eb7dc30-f170-4ed5-8e21-1516da3fd367)
+    ]
+    interface ILicenseInformation : IInspectable
+    {
+        [propget] HRESULT ProductLicenses([out, retval] Windows.Foundation.Collections.IMapView<HSTRING, Windows.ApplicationModel.Store.ProductLicense *> **value);
+        [propget] HRESULT ExpirationDate([out, retval] Windows.Foundation.DateTime *value);
+        [propget] HRESULT IsActive([out, retval] boolean *value);
+        [propget] HRESULT IsTrial([out, retval] boolean *value);
+        [eventadd] HRESULT LicenseChanged([in] Windows.ApplicationModel.Store.LicenseChangedEventHandler *handler, [out, retval] EventRegistrationToken *cookie);
+        [eventremove] HRESULT LicenseChanged([in] EventRegistrationToken cookie);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.ProductListing),
+        uuid(45a7d6ad-c750-4d9c-947c-b00dcbf9e9c2)
+    ]
+    interface IProductListing : IInspectable
+    {
+        [propget] HRESULT ProductId([out, retval] HSTRING *value);
+        [propget] HRESULT FormattedPrice([out, retval] HSTRING *value);
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.ProductListing),
+        uuid(f89e290f-73fe-494d-a939-08a9b2495abe)
+    ]
+    interface IProductListing2 : IInspectable
+    {
+        [propget] HRESULT FormattedBasePrice([out, retval] HSTRING *value);
+        [propget] HRESULT SaleEndDate([out, retval] Windows.Foundation.DateTime *value);
+        [propget] HRESULT IsOnSale([out, retval] boolean *value);
+        [propget] HRESULT CurrencyCode([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.ProductListing),
+        uuid(124da567-23f8-423e-9532-189943c40ace)
+    ]
+    interface IProductListingWithMetadata : IInspectable
+        requires Windows.ApplicationModel.Store.IProductListing
+    {
+        [propget] HRESULT Description([out, retval] HSTRING *value);
+        [propget] HRESULT Keywords([out, retval] Windows.Foundation.Collections.IIterable<HSTRING> **value);
+        [propget] HRESULT ProductType([out, retval] Windows.ApplicationModel.Store.ProductType *value);
+        [propget] HRESULT Tag([out, retval] HSTRING *value);
+        [propget] HRESULT ImageUri([out, retval] Windows.Foundation.Uri **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.ProductListing),
+        uuid(eb9e9790-8f6b-481f-93a7-5c3a63068149)
+    ]
+    interface IProductListingWithConsumables : IInspectable
+    {
+        [propget] HRESULT ProductType([out, retval] Windows.ApplicationModel.Store.ProductType *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.ListingInformation),
+        uuid(588b4abf-bc74-4383-b78c-99606323dece)
+    ]
+    interface IListingInformation : IInspectable
+    {
+        [propget] HRESULT CurrentMarket([out, retval] HSTRING *value);
+        [propget] HRESULT Description([out, retval] HSTRING *value);
+        [propget] HRESULT ProductListings([out, retval] Windows.Foundation.Collections.IMapView<HSTRING, Windows.ApplicationModel.Store.ProductListing *> **value);
+        [propget] HRESULT FormattedPrice([out, retval] HSTRING *value);
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+        [propget] HRESULT AgeRating([out, retval] UINT32 *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.ListingInformation),
+        uuid(c0fd2c1d-b30e-4384-84ea-72fefa82223e)
+    ]
+    interface IListingInformation2 : IInspectable
+    {
+        [propget] HRESULT FormattedBasePrice([out, retval] HSTRING *value);
+        [propget] HRESULT SaleEndDate([out, retval] Windows.Foundation.DateTime *value);
+        [propget] HRESULT IsOnSale([out, retval] boolean *value);
+        [propget] HRESULT CurrencyCode([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.ProductPurchaseDisplayProperties),
+        uuid(d70b7420-bc92-401b-a809-c9b2e5dbbdaf)
+    ]
+    interface IProductPurchaseDisplayProperties : IInspectable
+    {
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+        [propput] HRESULT Name([in] HSTRING value);
+        [propget] HRESULT Description([out, retval] HSTRING *value);
+        [propput] HRESULT Description([in] HSTRING value);
+        [propget] HRESULT Image([out, retval] Windows.Foundation.Uri **value);
+        [propput] HRESULT Image([in] Windows.Foundation.Uri *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.ProductPurchaseDisplayProperties),
+        uuid(6f491df4-32d6-4b40-b474-b83038a4d9cf)
+    ]
+    interface IProductPurchaseDisplayPropertiesFactory : IInspectable
+    {
+        HRESULT CreateProductPurchaseDisplayProperties([in] HSTRING name, [out, retval] Windows.ApplicationModel.Store.ProductPurchaseDisplayProperties **display_properties);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.PurchaseResults),
+        uuid(ed50b37e-8656-4f65-b8c8-ac7e0cb1a1c2)
+    ]
+    interface IPurchaseResults : IInspectable
+    {
+        [propget] HRESULT Status([out, retval] Windows.ApplicationModel.Store.ProductPurchaseStatus *value);
+        [propget] HRESULT TransactionId([out, retval] GUID *value);
+        [propget] HRESULT ReceiptXml([out, retval] HSTRING *value);
+        [propget] HRESULT OfferId([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.UnfulfilledConsumable),
+        uuid(2df7fbbb-1cdd-4cb8-a014-7b9cf8986927)
+    ]
+    interface IUnfulfilledConsumable : IInspectable
+    {
+        [propget] HRESULT ProductId([out, retval] HSTRING *value);
+        [propget] HRESULT TransactionId([out, retval] GUID *value);
+        [propget] HRESULT OfferId([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.CurrentApp),
+        uuid(d52dc065-da3f-4685-995e-9b482eb5e603)
+    ]
+    interface ICurrentApp : IInspectable
+    {
+        [propget] HRESULT LicenseInformation([out, retval] Windows.ApplicationModel.Store.LicenseInformation **value);
+        [propget] HRESULT LinkUri([out, retval] Windows.Foundation.Uri **value);
+        [propget] HRESULT AppId([out, retval] GUID *value);
+        HRESULT RequestAppPurchaseAsync([in] boolean include_receipt, [out, retval] Windows.Foundation.IAsyncOperation<HSTRING> **request_app_purchase_operation);
+        [overload("RequestProductPurchaseAsync")]
+        HRESULT RequestProductPurchaseAsync([in] HSTRING product_id, [in] boolean include_receipt, [out, retval] Windows.Foundation.IAsyncOperation<HSTRING> **request_product_purchase_operation);
+        HRESULT LoadListingInformationAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.Store.ListingInformation *> **load_listing_operation);
+        HRESULT GetAppReceiptAsync([out, retval] Windows.Foundation.IAsyncOperation<HSTRING> **app_receipt_operation);
+        HRESULT GetProductReceiptAsync([in] HSTRING product_id, [out, retval] Windows.Foundation.IAsyncOperation<HSTRING> **get_product_receipt_operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 2.0),
+        exclusiveto(Windows.ApplicationModel.Store.CurrentApp),
+        uuid(df4e6e2d-3171-4ad3-8614-2c61244373cb)
+    ]
+    interface ICurrentApp2Statics : IInspectable
+    {
+        HRESULT GetCustomerPurchaseIdAsync([in] HSTRING service_ticket, [in] HSTRING publisher_user_id, [out, retval] Windows.Foundation.IAsyncOperation<HSTRING> **operation);
+        HRESULT GetCustomerCollectionsIdAsync([in] HSTRING service_ticket, [in] HSTRING publisher_user_id, [out, retval] Windows.Foundation.IAsyncOperation<HSTRING> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.CurrentApp),
+        uuid(d36d6542-9085-438e-97ba-a25c976be2fd)
+    ]
+    interface ICurrentAppStaticsWithFiltering : IInspectable
+    {
+        HRESULT LoadListingInformationByProductIdsAsync([in] Windows.Foundation.Collections.IIterable<HSTRING> *product_ids, [out, retval] Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.Store.ListingInformation *> **load_listing_operation);
+        HRESULT LoadListingInformationByKeywordsAsync([in] Windows.Foundation.Collections.IIterable<HSTRING> *keywords, [out, retval] Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.Store.ListingInformation *> **load_listing_operation);
+        HRESULT ReportProductFulfillment([in] HSTRING product_id);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.CurrentApp),
+        uuid(844e0071-9e4f-4f79-995a-5f91172e6cef)
+    ]
+    interface ICurrentAppWithConsumables : IInspectable
+    {
+        HRESULT ReportConsumableFulfillmentAsync([in] HSTRING product_id, [in] GUID transaction_id, [out, retval] Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.Store.FulfillmentResult> **report_consumable_fulfillment_operation);
+        [overload("RequestProductPurchaseAsync")]
+        HRESULT RequestProductPurchaseWithResultsAsync([in] HSTRING product_id, [out, retval] Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.Store.PurchaseResults *> **request_product_purchase_operation);
+        [overload("RequestProductPurchaseAsync")]
+        HRESULT RequestProductPurchaseWithDisplayPropertiesAsync([in] HSTRING product_id, [in] HSTRING offer_id, [in] Windows.ApplicationModel.Store.ProductPurchaseDisplayProperties *display_properties, [out, retval] Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.Store.PurchaseResults *> **request_product_purchase_operation);
+        HRESULT GetUnfulfilledConsumablesAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Store.UnfulfilledConsumable *> *> **get_unfulfilled_consumables_operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.CurrentApp),
+        uuid(312f4cd0-36c1-44a6-b32b-432d608e4dd6)
+    ]
+    interface ICurrentAppWithCampaignId : IInspectable
+    {
+        HRESULT GetAppPurchaseCampaignIdAsync([out, retval] Windows.Foundation.IAsyncOperation<HSTRING> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.ApplicationModel.Store.ICurrentApp, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.ApplicationModel.Store.ICurrentApp2Statics, Windows.Foundation.UniversalApiContract, 2.0),
+        static(Windows.ApplicationModel.Store.ICurrentAppStaticsWithFiltering, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.ApplicationModel.Store.ICurrentAppWithCampaignId, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.ApplicationModel.Store.ICurrentAppWithConsumables, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass CurrentApp
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass LicenseInformation
+    {
+        [default] interface Windows.ApplicationModel.Store.ILicenseInformation;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass ListingInformation
+    {
+        [default] interface Windows.ApplicationModel.Store.IListingInformation;
+        interface Windows.ApplicationModel.Store.IListingInformation2;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass ProductLicense
+    {
+        [default] interface Windows.ApplicationModel.Store.IProductLicense;
+        interface Windows.ApplicationModel.Store.IProductLicenseWithFulfillment;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass ProductListing
+    {
+        [default] interface Windows.ApplicationModel.Store.IProductListing;
+        interface Windows.ApplicationModel.Store.IProductListingWithMetadata;
+        interface Windows.ApplicationModel.Store.IProductListing2;
+        interface Windows.ApplicationModel.Store.IProductListingWithConsumables;
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 1.0),
+        activatable(Windows.ApplicationModel.Store.IProductPurchaseDisplayPropertiesFactory, Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass ProductPurchaseDisplayProperties
+    {
+        [default] interface Windows.ApplicationModel.Store.IProductPurchaseDisplayProperties;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass PurchaseResults
+    {
+        [default] interface Windows.ApplicationModel.Store.IPurchaseResults;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass UnfulfilledConsumable
+    {
+        [default] interface Windows.ApplicationModel.Store.IUnfulfilledConsumable;
+    }
+}
+
+namespace Windows.ApplicationModel.Store.LicenseManagement {
+    typedef enum LicenseRefreshOption LicenseRefreshOption;
+
+    interface ILicenseManagerStatics;
+    interface ILicenseManagerStatics2;
+    interface ILicenseSatisfactionInfo;
+    interface ILicenseSatisfactionResult;
+
+    runtimeclass LicenseManager;
+    runtimeclass LicenseSatisfactionInfo;
+    runtimeclass LicenseSatisfactionResult;
+
+    declare {
+        interface Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.ApplicationModel.Store.LicenseManagement.LicenseSatisfactionInfo *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.ApplicationModel.Store.LicenseManagement.LicenseSatisfactionInfo *> *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.ApplicationModel.Store.LicenseManagement.LicenseSatisfactionInfo *> *>;
+        interface Windows.Foundation.Collections.IMapView<HSTRING, Windows.ApplicationModel.Store.LicenseManagement.LicenseSatisfactionInfo *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.ApplicationModel.Store.LicenseManagement.LicenseSatisfactionResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.Store.LicenseManagement.LicenseSatisfactionResult *>;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0)
+    ]
+    enum LicenseRefreshOption
+    {
+        RunningLicenses = 0,
+        AllLicenses     = 1
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.ApplicationModel.Store.LicenseManagement.LicenseSatisfactionInfo),
+        uuid(3ccbb08f-db31-48d5-8384-fa17c81474e2)
+    ]
+    interface ILicenseSatisfactionInfo : IInspectable
+    {
+        [propget] HRESULT SatisfiedByDevice([out, retval] boolean *value);
+        [propget] HRESULT SatisfiedByOpenLicense([out, retval] boolean *value);
+        [propget] HRESULT SatisfiedByTrial([out, retval] boolean *value);
+        [propget] HRESULT SatisfiedByPass([out, retval] boolean *value);
+        [propget] HRESULT SatisfiedByInstallMedia([out, retval] boolean *value);
+        [propget] HRESULT SatisfiedBySignedInUser([out, retval] boolean *value);
+        [propget] HRESULT IsSatisfied([out, retval] boolean *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.ApplicationModel.Store.LicenseManagement.LicenseSatisfactionResult),
+        uuid(3c674f73-3c87-4ee1-8201-f428359bd3af)
+    ]
+    interface ILicenseSatisfactionResult : IInspectable
+    {
+        [propget] HRESULT LicenseSatisfactionInfos([out, retval] Windows.Foundation.Collections.IMapView<HSTRING, Windows.ApplicationModel.Store.LicenseManagement.LicenseSatisfactionInfo *> **value);
+        [propget] HRESULT ExtendedError([out, retval] HRESULT *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.ApplicationModel.Store.LicenseManagement.LicenseManager),
+        uuid(b5ac3ae0-da47-4f20-9a23-09182c9476ff)
+    ]
+    interface ILicenseManagerStatics : IInspectable
+    {
+        HRESULT AddLicenseAsync([in] Windows.Storage.Streams.IBuffer *license, [out, retval] Windows.Foundation.IAsyncAction **action);
+        HRESULT GetSatisfactionInfosAsync([in] Windows.Foundation.Collections.IIterable<HSTRING> *content_ids, [in] Windows.Foundation.Collections.IIterable<HSTRING> *key_ids, [out, retval] Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.Store.LicenseManagement.LicenseSatisfactionResult *> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0),
+        exclusiveto(Windows.ApplicationModel.Store.LicenseManagement.LicenseManager),
+        uuid(ab2ec47b-1f79-4480-b87e-2c499e601ba3)
+    ]
+    interface ILicenseManagerStatics2 : IInspectable
+    {
+        HRESULT RefreshLicensesAsync([in] Windows.ApplicationModel.Store.LicenseManagement.LicenseRefreshOption refresh_option, [out, retval] Windows.Foundation.IAsyncAction **action);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass LicenseSatisfactionInfo
+    {
+        [default] interface Windows.ApplicationModel.Store.LicenseManagement.ILicenseSatisfactionInfo;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass LicenseSatisfactionResult
+    {
+        [default] interface Windows.ApplicationModel.Store.LicenseManagement.ILicenseSatisfactionResult;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        marshaling_behavior(agile),
+        static(Windows.ApplicationModel.Store.LicenseManagement.ILicenseManagerStatics, Windows.Foundation.UniversalApiContract, 3.0),
+        static(Windows.ApplicationModel.Store.LicenseManagement.ILicenseManagerStatics2, Windows.Foundation.UniversalApiContract, 4.0),
+        threading(both)
+    ]
+    runtimeclass LicenseManager
+    {
+    }
+}
+
+namespace Windows.ApplicationModel.Store.Preview {
+    typedef enum StoreLogOptions StoreLogOptions;
+    typedef enum StorePreviewProductPurchaseStatus StorePreviewProductPurchaseStatus;
+    typedef enum StoreSystemFeature StoreSystemFeature;
+
+    interface IStoreConfigurationStatics;
+    interface IStoreConfigurationStatics2;
+    interface IStoreConfigurationStatics3;
+    interface IStoreConfigurationStatics4;
+    interface IStoreConfigurationStatics5;
+    interface IStoreHardwareManufacturerInfo;
+    interface IStorePreview;
+    interface IStorePreviewProductInfo;
+    interface IStorePreviewPurchaseResults;
+    interface IStorePreviewSkuInfo;
+    interface IWebAuthenticationCoreManagerHelper;
+
+    runtimeclass StoreConfiguration;
+    runtimeclass StoreHardwareManufacturerInfo;
+    runtimeclass StorePreview;
+    runtimeclass StorePreviewProductInfo;
+    runtimeclass StorePreviewPurchaseResults;
+    runtimeclass StorePreviewSkuInfo;
+    runtimeclass WebAuthenticationCoreManagerHelper;
+
+    declare {
+        interface Windows.Foundation.Collections.IIterable<Windows.ApplicationModel.Store.Preview.StoreSystemFeature>;
+        interface Windows.Foundation.Collections.IIterator<Windows.ApplicationModel.Store.Preview.StoreSystemFeature>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Store.Preview.StoreSystemFeature>;
+        interface Windows.Foundation.Collections.IIterable<Windows.ApplicationModel.Store.Preview.StorePreviewProductInfo *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.ApplicationModel.Store.Preview.StorePreviewProductInfo *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Store.Preview.StorePreviewProductInfo *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.ApplicationModel.Store.Preview.StorePreviewSkuInfo *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.ApplicationModel.Store.Preview.StorePreviewSkuInfo *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Store.Preview.StorePreviewSkuInfo *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Store.Preview.StoreSystemFeature> *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Store.Preview.StorePreviewProductInfo *> *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.ApplicationModel.Store.Preview.StorePreviewPurchaseResults *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Store.Preview.StoreSystemFeature> *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Store.Preview.StorePreviewProductInfo *> *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.Store.Preview.StorePreviewPurchaseResults *>;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 2.0),
+        flags
+    ]
+    enum StoreLogOptions
+    {
+        None       = 0x0,
+        TryElevate = 0x1
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum StorePreviewProductPurchaseStatus
+    {
+        Succeeded        = 0,
+        AlreadyPurchased = 1,
+        NotFulfilled     = 2,
+        NotPurchased     = 3
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum StoreSystemFeature
+    {
+        ArchitectureX86        = 0,
+        ArchitectureX64        = 1,
+        ArchitectureArm        = 2,
+        DirectX9               = 3,
+        DirectX10              = 4,
+        DirectX11              = 5,
+        D3D12HardwareFL11      = 6,
+        D3D12HardwareFL12      = 7,
+        Memory300MB            = 8,
+        Memory750MB            = 9,
+        Memory1GB              = 10,
+        Memory2GB              = 11,
+        CameraFront            = 12,
+        CameraRear             = 13,
+        Gyroscope              = 14,
+        Hover                  = 15,
+        Magnetometer           = 16,
+        Nfc                    = 17,
+        Resolution720P         = 18,
+        ResolutionWvga         = 19,
+        ResolutionWvgaOr720P   = 20,
+        ResolutionWxga         = 21,
+        ResolutionWvgaOrWxga   = 22,
+        ResolutionWxgaOr720P   = 23,
+        Memory4GB              = 24,
+        Memory6GB              = 25,
+        Memory8GB              = 26,
+        Memory12GB             = 27,
+        Memory16GB             = 28,
+        Memory20GB             = 29,
+        VideoMemory2GB         = 30,
+        VideoMemory4GB         = 31,
+        VideoMemory6GB         = 32,
+        VideoMemory1GB         = 33,
+        ArchitectureArm64      = 34
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.Preview.StoreHardwareManufacturerInfo),
+        uuid(f292dc08-c654-43ac-a21f-34801c9d3388)
+    ]
+    interface IStoreHardwareManufacturerInfo : IInspectable
+    {
+        [propget] HRESULT HardwareManufacturerId([out, retval] HSTRING *value);
+        [propget] HRESULT StoreContentModifierId([out, retval] HSTRING *value);
+        [propget] HRESULT ModelName([out, retval] HSTRING *value);
+        [propget] HRESULT ManufacturerName([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.Preview.StoreConfiguration),
+        uuid(728f7fc0-8628-42ec-84a2-07780eb44d8b)
+    ]
+    interface IStoreConfigurationStatics : IInspectable
+    {
+        HRESULT SetSystemConfiguration([in] HSTRING catalog_hardware_manufacturer_id, [in] HSTRING catalog_store_content_modifier_id, [in] Windows.Foundation.DateTime system_configuration_expiration, [in] HSTRING catalog_hardware_descriptor);
+        HRESULT SetMobileOperatorConfiguration([in] HSTRING mobile_operator_id, [in] UINT32 app_download_limit_in_megabytes, [in] UINT32 update_download_limit_in_megabytes);
+        HRESULT SetStoreWebAccountId([in] HSTRING web_account_id);
+        HRESULT IsStoreWebAccountId([in] HSTRING web_account_id, [out, retval] boolean *value);
+        [propget] HRESULT HardwareManufacturerInfo([out, retval] Windows.ApplicationModel.Store.Preview.StoreHardwareManufacturerInfo **value);
+        HRESULT FilterUnsupportedSystemFeaturesAsync([in] Windows.Foundation.Collections.IIterable<Windows.ApplicationModel.Store.Preview.StoreSystemFeature> *system_features, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Store.Preview.StoreSystemFeature> *> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.Preview.StoreConfiguration),
+        uuid(657c4595-c8b7-4fe9-9f4c-4d71027d347e)
+    ]
+    interface IStoreConfigurationStatics2 : IInspectable
+    {
+        [propget] HRESULT PurchasePromptingPolicy([out, retval] Windows.Foundation.IReference<UINT32> **value);
+        [propput] HRESULT PurchasePromptingPolicy([in] Windows.Foundation.IReference<UINT32> *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 2.0),
+        exclusiveto(Windows.ApplicationModel.Store.Preview.StoreConfiguration),
+        uuid(6d45f57c-f144-4cb5-9d3f-4eb05e30b6d3)
+    ]
+    interface IStoreConfigurationStatics3 : IInspectable
+    {
+        HRESULT HasStoreWebAccount([out, retval] boolean *value);
+        HRESULT HasStoreWebAccountForUser([in] Windows.System.User *user, [out, retval] boolean *value);
+        HRESULT GetStoreLogDataAsync([in] Windows.ApplicationModel.Store.Preview.StoreLogOptions options, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.Streams.IRandomAccessStreamReference *> **operation);
+        HRESULT SetStoreWebAccountIdForUser([in] Windows.System.User *user, [in] HSTRING web_account_id);
+        HRESULT IsStoreWebAccountIdForUser([in] Windows.System.User *user, [in] HSTRING web_account_id, [out, retval] boolean *value);
+        HRESULT GetPurchasePromptingPolicyForUser([in] Windows.System.User *user, [out, retval] Windows.Foundation.IReference<UINT32> **value);
+        HRESULT SetPurchasePromptingPolicyForUser([in] Windows.System.User *user, [in] Windows.Foundation.IReference<UINT32> *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.ApplicationModel.Store.Preview.StoreConfiguration),
+        uuid(20ff56d2-4ee3-4cf0-9b12-552c03310f75)
+    ]
+    interface IStoreConfigurationStatics4 : IInspectable
+    {
+        HRESULT GetStoreWebAccountId([out, retval] HSTRING *value);
+        HRESULT GetStoreWebAccountIdForUser([in] Windows.System.User *user, [out, retval] HSTRING *value);
+        HRESULT SetEnterpriseStoreWebAccountId([in] HSTRING web_account_id);
+        HRESULT SetEnterpriseStoreWebAccountIdForUser([in] Windows.System.User *user, [in] HSTRING web_account_id);
+        HRESULT GetEnterpriseStoreWebAccountId([out, retval] HSTRING *value);
+        HRESULT GetEnterpriseStoreWebAccountIdForUser([in] Windows.System.User *user, [out, retval] HSTRING *value);
+        HRESULT ShouldRestrictToEnterpriseStoreOnly([out, retval] boolean *value);
+        HRESULT ShouldRestrictToEnterpriseStoreOnlyForUser([in] Windows.System.User *user, [out, retval] boolean *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 7.0),
+        exclusiveto(Windows.ApplicationModel.Store.Preview.StoreConfiguration),
+        uuid(f7613191-8fa9-49db-822b-0160e7e4e5c5)
+    ]
+    interface IStoreConfigurationStatics5 : IInspectable
+    {
+        HRESULT IsPinToDesktopSupported([out, retval] boolean *value);
+        HRESULT IsPinToTaskbarSupported([out, retval] boolean *value);
+        HRESULT IsPinToStartSupported([out, retval] boolean *value);
+        HRESULT PinToDesktop([in] HSTRING app_package_family_name);
+        HRESULT PinToDesktopForUser([in] Windows.System.User *user, [in] HSTRING app_package_family_name);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.Preview.StorePreviewSkuInfo),
+        uuid(81fd76e2-0b26-48d9-98ce-27461c669d6c)
+    ]
+    interface IStorePreviewSkuInfo : IInspectable
+    {
+        [propget] HRESULT ProductId([out, retval] HSTRING *value);
+        [propget] HRESULT SkuId([out, retval] HSTRING *value);
+        [propget] HRESULT SkuType([out, retval] HSTRING *value);
+        [propget] HRESULT Title([out, retval] HSTRING *value);
+        [propget] HRESULT Description([out, retval] HSTRING *value);
+        [propget] HRESULT CustomDeveloperData([out, retval] HSTRING *value);
+        [propget] HRESULT CurrencyCode([out, retval] HSTRING *value);
+        [propget] HRESULT FormattedListPrice([out, retval] HSTRING *value);
+        [propget] HRESULT ExtendedData([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.Preview.StorePreviewProductInfo),
+        uuid(1937dbb3-6c01-4c9d-85cd-5babaac2b351)
+    ]
+    interface IStorePreviewProductInfo : IInspectable
+    {
+        [propget] HRESULT ProductId([out, retval] HSTRING *value);
+        [propget] HRESULT ProductType([out, retval] HSTRING *value);
+        [propget] HRESULT Title([out, retval] HSTRING *value);
+        [propget] HRESULT Description([out, retval] HSTRING *value);
+        [propget] HRESULT SkuInfoList([out, retval] Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Store.Preview.StorePreviewSkuInfo *> **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.Preview.StorePreviewPurchaseResults),
+        uuid(b0daaed1-d6c5-4e53-a043-fba0d8e61231)
+    ]
+    interface IStorePreviewPurchaseResults : IInspectable
+    {
+        [propget] HRESULT ProductPurchaseStatus([out, retval] Windows.ApplicationModel.Store.Preview.StorePreviewProductPurchaseStatus *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.Preview.StorePreview),
+        uuid(8a157241-840e-49a9-bc01-5d5b01fbc8e9)
+    ]
+    interface IStorePreview : IInspectable
+    {
+        HRESULT RequestProductPurchaseByProductIdAndSkuIdAsync([in] HSTRING product_id, [in] HSTRING sku_id, [out, retval] Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.Store.Preview.StorePreviewPurchaseResults *> **request_purchase_by_sku_id_operation);
+        HRESULT LoadAddOnProductInfosAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Store.Preview.StorePreviewProductInfo *> *> **load_add_on_product_infos_operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.Store.Preview.WebAuthenticationCoreManagerHelper),
+        uuid(06a50525-e715-4123-9276-9d6f865ba55f)
+    ]
+    interface IWebAuthenticationCoreManagerHelper : IInspectable
+    {
+        [overload("RequestTokenWithUIElementHostingAsync")]
+        HRESULT RequestTokenWithUIElementHostingAsync([in] IInspectable *request, [in] IInspectable *ui_element, [out, retval] Windows.Foundation.IAsyncOperation<IInspectable *> **async_info);
+        [overload("RequestTokenWithUIElementHostingAsync")]
+        HRESULT RequestTokenWithUIElementHostingAndWebAccountAsync([in] IInspectable *request, [in] IInspectable *web_account, [in] IInspectable *ui_element, [out, retval] Windows.Foundation.IAsyncOperation<IInspectable *> **async_info);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StoreHardwareManufacturerInfo
+    {
+        [default] interface Windows.ApplicationModel.Store.Preview.IStoreHardwareManufacturerInfo;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.ApplicationModel.Store.Preview.IStoreConfigurationStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.ApplicationModel.Store.Preview.IStoreConfigurationStatics2, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.ApplicationModel.Store.Preview.IStoreConfigurationStatics3, Windows.Foundation.UniversalApiContract, 2.0),
+        static(Windows.ApplicationModel.Store.Preview.IStoreConfigurationStatics4, Windows.Foundation.UniversalApiContract, 3.0),
+        static(Windows.ApplicationModel.Store.Preview.IStoreConfigurationStatics5, Windows.Foundation.UniversalApiContract, 7.0),
+        threading(both)
+    ]
+    runtimeclass StoreConfiguration
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StorePreviewSkuInfo
+    {
+        [default] interface Windows.ApplicationModel.Store.Preview.IStorePreviewSkuInfo;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StorePreviewProductInfo
+    {
+        [default] interface Windows.ApplicationModel.Store.Preview.IStorePreviewProductInfo;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StorePreviewPurchaseResults
+    {
+        [default] interface Windows.ApplicationModel.Store.Preview.IStorePreviewPurchaseResults;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.ApplicationModel.Store.Preview.IStorePreview, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass StorePreview
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.ApplicationModel.Store.Preview.IWebAuthenticationCoreManagerHelper, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass WebAuthenticationCoreManagerHelper
+    {
+    }
+}

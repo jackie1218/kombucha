@@ -11,4 +11,7 @@ SOURCES = \
 	client_device_information.c \
 	core_application.c \
 	data_transfer.c \
-	main.c
+	holographic.c \
+	jumplist.c \
+	main.c \
+	user_activities.c

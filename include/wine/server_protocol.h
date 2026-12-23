@@ -6530,6 +6530,160 @@ struct alpc_create_port_reply
 
 
 
+struct alpc_connect_port_request
+{
+    struct request_header __header;
+    obj_handle_t        rootdir;
+    obj_handle_t        reply_event;
+    obj_handle_t        send_handle;
+    unsigned int        attributes;
+    unsigned int        flags;
+    unsigned int        handle_flags;
+    unsigned int        handle_access;
+    unsigned int        name_len;
+    unsigned int        valid_attrs;
+    mem_size_t          max_msg_len;
+    /* VARARG(data,bytes); */
+};
+struct alpc_connect_port_reply
+{
+    struct reply_header __header;
+    obj_handle_t        handle;
+    unsigned int        msg_id;
+};
+
+
+
+struct alpc_accept_connect_port_request
+{
+    struct request_header __header;
+    obj_handle_t        conn_port;
+    obj_handle_t        send_handle;
+    unsigned int        flags;
+    unsigned int        msg_id;
+    unsigned int        accept;
+    unsigned int        handle_flags;
+    unsigned int        handle_access;
+    unsigned int        valid_attrs;
+    char __pad_44[4];
+    client_ptr_t        port_context;
+    mem_size_t          max_msg_len;
+    /* VARARG(data,bytes); */
+};
+struct alpc_accept_connect_port_reply
+{
+    struct reply_header __header;
+    obj_handle_t        handle;
+    char __pad_12[4];
+};
+
+
+
+struct alpc_send_message_request
+{
+    struct request_header __header;
+    obj_handle_t        port;
+    obj_handle_t        reply_event;
+    obj_handle_t        send_handle;
+    unsigned int        flags;
+    unsigned int        type_info;
+    unsigned int        msg_id;
+    unsigned int        callback_id;
+    unsigned int        handle_flags;
+    unsigned int        handle_access;
+    unsigned int        valid_attrs;
+    char __pad_52[4];
+    client_ptr_t        msg_context;
+    /* VARARG(data,bytes); */
+};
+struct alpc_send_message_reply
+{
+    struct reply_header __header;
+    unsigned int        msg_id;
+    unsigned int        sequence;
+};
+
+
+
+struct alpc_recv_message_request
+{
+    struct request_header __header;
+    obj_handle_t        port;
+    unsigned int        sync_msg_id;
+    unsigned int        is_connect;
+    unsigned int        alloc_attrs;
+    char __pad_28[4];
+};
+struct alpc_recv_message_reply
+{
+    struct reply_header __header;
+    unsigned int        type_info;
+    unsigned int        msg_id;
+    unsigned int        callback_id;
+    unsigned int        sequence;
+    process_id_t        client_pid;
+    thread_id_t         client_tid;
+    unsigned int        valid_attrs;
+    obj_handle_t        recv_handle;
+    unsigned int        handle_flags;
+    unsigned int        total_data_len;
+    client_ptr_t        port_context;
+    client_ptr_t        msg_context;
+    /* VARARG(data,bytes); */
+};
+
+
+
+struct alpc_disconnect_port_request
+{
+    struct request_header __header;
+    obj_handle_t        port;
+    unsigned int        flags;
+    char __pad_20[4];
+};
+struct alpc_disconnect_port_reply
+{
+    struct reply_header __header;
+};
+
+
+
+struct alpc_set_port_info_request
+{
+    struct request_header __header;
+    obj_handle_t        port;
+    obj_handle_t        comp_port;
+    unsigned int        info_class;
+    unsigned int        flags;
+    char __pad_28[4];
+    apc_param_t         comp_key;
+    client_ptr_t        port_context;
+};
+struct alpc_set_port_info_reply
+{
+    struct reply_header __header;
+};
+
+
+
+struct alpc_query_port_info_request
+{
+    struct request_header __header;
+    obj_handle_t        port;
+    unsigned int        info_class;
+    char __pad_20[4];
+};
+struct alpc_query_port_info_reply
+{
+    struct reply_header __header;
+    unsigned int        flags;
+    unsigned int        sequence;
+    client_ptr_t        port_context;
+    mem_size_t          max_msg_len;
+};
+
+
+
 struct check_vm_access_request
 {
     struct request_header __header;
@@ -7056,6 +7210,13 @@ enum request
     REQ_d3dkmt_sync_wait,
     REQ_d3dkmt_sync_signal,
     REQ_alpc_create_port,
+    REQ_alpc_connect_port,
+    REQ_alpc_accept_connect_port,
+    REQ_alpc_send_message,
+    REQ_alpc_recv_message,
+    REQ_alpc_disconnect_port,
+    REQ_alpc_set_port_info,
+    REQ_alpc_query_port_info,
     REQ_check_vm_access,
     REQ_extend_mapping,
     REQ_get_token_ext_info,
@@ -7394,6 +7555,13 @@ union generic_request
     struct d3dkmt_sync_wait_request d3dkmt_sync_wait_request;
     struct d3dkmt_sync_signal_request d3dkmt_sync_signal_request;
     struct alpc_create_port_request alpc_create_port_request;
+    struct alpc_connect_port_request alpc_connect_port_request;
+    struct alpc_accept_connect_port_request alpc_accept_connect_port_request;
+    struct alpc_send_message_request alpc_send_message_request;
+    struct alpc_recv_message_request alpc_recv_message_request;
+    struct alpc_disconnect_port_request alpc_disconnect_port_request;
+    struct alpc_set_port_info_request alpc_set_port_info_request;
+    struct alpc_query_port_info_request alpc_query_port_info_request;
     struct check_vm_access_request check_vm_access_request;
     struct extend_mapping_request extend_mapping_request;
     struct get_token_ext_info_request get_token_ext_info_request;
@@ -7730,6 +7898,13 @@ union generic_reply
     struct d3dkmt_sync_wait_reply d3dkmt_sync_wait_reply;
     struct d3dkmt_sync_signal_reply d3dkmt_sync_signal_reply;
     struct alpc_create_port_reply alpc_create_port_reply;
+    struct alpc_connect_port_reply alpc_connect_port_reply;
+    struct alpc_accept_connect_port_reply alpc_accept_connect_port_reply;
+    struct alpc_send_message_reply alpc_send_message_reply;
+    struct alpc_recv_message_reply alpc_recv_message_reply;
+    struct alpc_disconnect_port_reply alpc_disconnect_port_reply;
+    struct alpc_set_port_info_reply alpc_set_port_info_reply;
+    struct alpc_query_port_info_reply alpc_query_port_info_reply;
     struct check_vm_access_reply check_vm_access_reply;
     struct extend_mapping_reply extend_mapping_reply;
     struct get_token_ext_info_reply get_token_ext_info_reply;
@@ -7743,6 +7918,6 @@ union generic_reply
     struct alert_thread_reply alert_thread_reply;
 };
 
-#define SERVER_PROTOCOL_VERSION 1007
+#define SERVER_PROTOCOL_VERSION 1008
 
 #endif /* __WINE_WINE_SERVER_PROTOCOL_H */

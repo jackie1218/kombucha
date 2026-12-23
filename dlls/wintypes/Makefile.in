@@ -10,5 +10,6 @@ SOURCES = \
 	memorybuffer.c \
 	propertyset.c \
 	storage.c \
+	stringmap.c \
 	wintypes.rc \
 	wintypes_private.idl

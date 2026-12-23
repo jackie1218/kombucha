@@ -25,9 +25,12 @@
 #define COBJMACROS
 #include "windef.h"
 #include "winbase.h"
+#include "winerror.h"
+#include "objbase.h"
 #include "winstring.h"
 
 #include "activation.h"
+#include "roerrorapi.h"
 
 #define WIDL_using_Windows_Foundation
 #define WIDL_using_Windows_Foundation_Collections
@@ -37,8 +40,25 @@
 #define WIDL_using_Windows_Security_Authentication_OnlineId
 #include "windows.security.authentication.onlineid.h"
 
+#ifndef ONL_E_SIGN_IN_REQUIRED
+#define ONL_E_SIGN_IN_REQUIRED ((HRESULT)0x80860006)
+#endif
+
 extern IActivationFactory *authenticator_factory;
 extern IActivationFactory *ticket_factory;
+
+static inline HRESULT onlineid_alloc_iids( const IID *list, ULONG count, ULONG *out_count, IID **out_iids )
+{
+    IID *buf;
+    if (!out_count || !out_iids) return E_INVALIDARG;
+    *out_count = 0;
+    *out_iids = NULL;
+    if (!(buf = CoTaskMemAlloc( count * sizeof(IID) ))) return E_OUTOFMEMORY;
+    memcpy( buf, list, count * sizeof(IID) );
+    *out_count = count;
+    *out_iids = buf;
+    return S_OK;
+}
 
 #define DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from, iface_mem, expr )             \
     static inline impl_type *impl_from( iface_type *iface )                                        \

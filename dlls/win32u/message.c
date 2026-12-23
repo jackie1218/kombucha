@@ -2647,8 +2647,12 @@ static BOOL process_mouse_message( MSG *msg, UINT hw_id, ULONG_PTR extra_info, H
     msg->pt = point_phys_to_win_dpi( msg->hwnd, msg->pt );
     set_thread_dpi_awareness_context( get_window_dpi_awareness_context( msg->hwnd ));
 
-    if ((extra_info & 0xffffff00) != 0xff515700 && is_mouse_in_pointer_enabled( msg->hwnd ))
+    if (remove && (extra_info & 0xffffff00) != 0xff515700)
     {
+        HWND sink_hwnd = get_composition_input_sink_hwnd_for_window( msg->hwnd );
+
+        if (is_mouse_in_pointer_enabled( msg->hwnd ) || sink_hwnd)
+        {
         WORD flags = POINTER_MESSAGE_FLAG_INRANGE, pointer_button_flags;
         DWORD message = 0;
 
@@ -2696,18 +2700,27 @@ static BOOL process_mouse_message( MSG *msg, UINT hw_id, ULONG_PTR extra_info, H
 
         if (message)
         {
+            HWND target_hwnd = sink_hwnd ? sink_hwnd : msg->hwnd;
             MSG pointer_msg =
             {
                 .message = message,
                 .lParam = MAKELONG( msg->pt.x, msg->pt.y ),
                 .wParam = MAKELONG( 1, flags ),
-                .hwnd = msg->hwnd,
+                .hwnd = target_hwnd,
                 .time = msg->time,
                 .pt = msg->pt,
             };
 
-            update_pointer_from_msg( PT_MOUSE, &pointer_msg );
-            send_message( msg->hwnd, message, pointer_msg.wParam, pointer_msg.lParam );
+            if (sink_hwnd)
+            {
+                NtUserPostMessage( sink_hwnd, message, pointer_msg.wParam, pointer_msg.lParam );
+            }
+            else
+            {
+                update_pointer_from_msg( PT_MOUSE, &pointer_msg );
+                send_message( msg->hwnd, message, pointer_msg.wParam, pointer_msg.lParam );
+            }
+        }
         }
     }
 
@@ -2873,6 +2886,26 @@ static BOOL process_mouse_message( MSG *msg, UINT hw_id, ULONG_PTR extra_info, H
     return !eat_msg;
 }
 
+static BOOL is_wm_pointer_message( UINT msg )
+{
+    switch (msg)
+    {
+    case WM_NCPOINTERUPDATE:
+    case WM_NCPOINTERDOWN:
+    case WM_NCPOINTERUP:
+    case WM_POINTERUPDATE:
+    case WM_POINTERDOWN:
+    case WM_POINTERUP:
+    case WM_POINTERENTER:
+    case WM_POINTERLEAVE:
+    case WM_POINTERWHEEL:
+    case WM_POINTERHWHEEL:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
 /***********************************************************************
  *           process_hardware_message
  *
@@ -2904,7 +2937,7 @@ static BOOL process_hardware_message( MSG *msg, UINT hw_id, const struct hardwar
         ret = process_keyboard_message( msg, hw_id, hwnd_filter, first, last, remove );
     else if (is_mouse_message( msg->message ))
         ret = process_mouse_message( msg, hw_id, msg_data->info, hwnd_filter, first, last, remove );
-    else if (msg->message >= WM_POINTERUPDATE && msg->message <= WM_POINTERLEAVE)
+    else if (is_wm_pointer_message( msg->message ))
         ret = process_pointer_message( msg, hw_id, msg_data );
     else if (msg->message == WM_WINE_CLIPCURSOR)
         process_wine_clipcursor( msg->hwnd, msg->wParam, msg->lParam );
@@ -3238,6 +3271,9 @@ static int peek_message( MSG *msg, const struct peek_message_filter *filter )
             {
                 if (!(flags & PM_NOYIELD) && idle_event) NtSetEvent( idle_event, NULL );
             }
+            if ((flags & PM_REMOVE) && is_wm_pointer_message( info.msg.message ) &&
+                GET_POINTERID_WPARAM( info.msg.wParam ))
+                update_pointer_from_msg( PT_MOUSE, &info.msg );
             *msg = info.msg;
             msg->pt = point_phys_to_win_dpi( info.msg.hwnd, info.msg.pt );
             thread_info->message_pos   = MAKELONG( msg->pt.x, msg->pt.y );
@@ -3251,6 +3287,9 @@ static int peek_message( MSG *msg, const struct peek_message_filter *filter )
         }
 
         /* if we get here, we have a sent message; call the window procedure */
+        if ((info.type == MSG_ASCII || info.type == MSG_UNICODE) &&
+            is_wm_pointer_message( info.msg.message ) && GET_POINTERID_WPARAM( info.msg.wParam ))
+            update_pointer_from_msg( PT_MOUSE, &info.msg );
         info.prev = thread_info->receive_info;
         thread_info->receive_info = &info;
         result = call_window_proc( info.msg.hwnd, info.msg.message, info.msg.wParam,

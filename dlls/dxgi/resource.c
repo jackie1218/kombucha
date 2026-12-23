@@ -475,13 +475,50 @@ static HRESULT STDMETHODCALLTYPE dxgi_resource_CreateSubresourceSurface(IDXGIRes
     return S_OK;
 }
 
+struct dxgi_shared_handle_data
+{
+    UINT64 magic;
+    DWORD pid;
+    IUnknown *resource;
+};
+
+#define DXGI_SHARED_HANDLE_MAGIC 0x4458474953485244ULL
+
 static HRESULT STDMETHODCALLTYPE dxgi_resource_CreateSharedHandle(IDXGIResource1 *iface,
         const SECURITY_ATTRIBUTES *attributes, DWORD access, const WCHAR *name, HANDLE *handle)
 {
-    FIXME("iface %p, attributes %p, access %#lx, name %s, handle %p stub!\n", iface, attributes,
+    struct dxgi_resource *resource = impl_from_IDXGIResource1(iface);
+    struct dxgi_shared_handle_data *data;
+    HANDLE mapping;
+
+    FIXME("iface %p, attributes %p, access %#lx, name %s, handle %p semi-stub!\n", iface, attributes,
             access, wine_dbgstr_w(name), handle);
 
-    return E_NOTIMPL;
+    if (!handle)
+        return E_INVALIDARG;
+    *handle = NULL;
+
+    mapping = CreateFileMappingW(INVALID_HANDLE_VALUE, (SECURITY_ATTRIBUTES *)attributes,
+            PAGE_READWRITE, 0, sizeof(*data), name);
+    if (!mapping)
+        return HRESULT_FROM_WIN32(GetLastError());
+
+    data = MapViewOfFile(mapping, FILE_MAP_WRITE, 0, 0, sizeof(*data));
+    if (!data)
+    {
+        DWORD err = GetLastError();
+        CloseHandle(mapping);
+        return HRESULT_FROM_WIN32(err);
+    }
+
+    data->magic = DXGI_SHARED_HANDLE_MAGIC;
+    data->pid = GetCurrentProcessId();
+    data->resource = resource->outer_unknown;
+    IUnknown_AddRef(resource->outer_unknown);
+    UnmapViewOfFile(data);
+
+    *handle = mapping;
+    return S_OK;
 }
 
 static const struct IDXGIResource1Vtbl dxgi_resource_vtbl =

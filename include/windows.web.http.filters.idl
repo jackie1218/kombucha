@@ -1,0 +1,256 @@
+/*
+ * Copyright 2026 Kombucha contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifdef __WIDL__
+#pragma makedep header install winmd
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.networking.sockets.idl";
+import "windows.security.credentials.idl";
+import "windows.security.cryptography.certificates.idl";
+import "windows.system.idl";
+import "windows.web.http.idl";
+
+namespace Windows.Web.Http {
+    typedef enum HttpVersion HttpVersion;
+    typedef struct HttpProgress HttpProgress;
+
+    runtimeclass HttpCookieManager;
+    runtimeclass HttpRequestMessage;
+    runtimeclass HttpResponseMessage;
+}
+
+namespace Windows.Web.Http.Filters {
+    typedef enum HttpCacheReadBehavior HttpCacheReadBehavior;
+    typedef enum HttpCacheWriteBehavior HttpCacheWriteBehavior;
+    typedef enum HttpCookieUsageBehavior HttpCookieUsageBehavior;
+
+    interface IHttpBaseProtocolFilter;
+    interface IHttpBaseProtocolFilter2;
+    interface IHttpBaseProtocolFilter3;
+    interface IHttpBaseProtocolFilter4;
+    interface IHttpBaseProtocolFilter5;
+    interface IHttpBaseProtocolFilterStatics;
+    interface IHttpCacheControl;
+    interface IHttpFilter;
+    interface IHttpServerCustomValidationRequestedEventArgs;
+
+    runtimeclass HttpBaseProtocolFilter;
+    runtimeclass HttpCacheControl;
+    runtimeclass HttpServerCustomValidationRequestedEventArgs;
+
+    declare {
+        interface Windows.Foundation.TypedEventHandler<Windows.Web.Http.Filters.HttpBaseProtocolFilter *, Windows.Web.Http.Filters.HttpServerCustomValidationRequestedEventArgs *>;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum HttpCacheReadBehavior
+    {
+        Default       = 0,
+        MostRecent    = 1,
+        OnlyFromCache = 2,
+        NoCache       = 3,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum HttpCacheWriteBehavior
+    {
+        Default = 0,
+        NoCache = 1,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0)
+    ]
+    enum HttpCookieUsageBehavior
+    {
+        Default   = 0,
+        NoCookies = 1,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Web.Http.Filters.HttpBaseProtocolFilter),
+        uuid(71c89b09-e131-4b54-a53c-eb43ff37e9bb)
+    ]
+    interface IHttpBaseProtocolFilter : IInspectable
+    {
+        [propget] HRESULT AllowAutoRedirect([out, retval] boolean *value);
+        [propput] HRESULT AllowAutoRedirect([in] boolean value);
+        [propget] HRESULT AllowUI([out, retval] boolean *value);
+        [propput] HRESULT AllowUI([in] boolean value);
+        [propget] HRESULT AutomaticDecompression([out, retval] boolean *value);
+        [propput] HRESULT AutomaticDecompression([in] boolean value);
+        [propget] HRESULT CacheControl([out, retval] Windows.Web.Http.Filters.HttpCacheControl **value);
+        [propget] HRESULT CookieManager([out, retval] Windows.Web.Http.HttpCookieManager **value);
+        [propget] HRESULT ClientCertificate([out, retval] Windows.Security.Cryptography.Certificates.Certificate **value);
+        [propput] HRESULT ClientCertificate([in] Windows.Security.Cryptography.Certificates.Certificate *value);
+        [propget] HRESULT IgnorableServerCertificateErrors([out, retval] Windows.Foundation.Collections.IVector<Windows.Security.Cryptography.Certificates.ChainValidationResult> **value);
+        [propget] HRESULT MaxConnectionsPerServer([out, retval] UINT32 *value);
+        [propput] HRESULT MaxConnectionsPerServer([in] UINT32 value);
+        [propget] HRESULT ProxyCredential([out, retval] Windows.Security.Credentials.PasswordCredential **value);
+        [propput] HRESULT ProxyCredential([in] Windows.Security.Credentials.PasswordCredential *value);
+        [propget] HRESULT ServerCredential([out, retval] Windows.Security.Credentials.PasswordCredential **value);
+        [propput] HRESULT ServerCredential([in] Windows.Security.Credentials.PasswordCredential *value);
+        [propget] HRESULT UseProxy([out, retval] boolean *value);
+        [propput] HRESULT UseProxy([in] boolean value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Web.Http.Filters.HttpBaseProtocolFilter),
+        uuid(2ec30013-9427-4900-a017-fa7da3b5c9ae)
+    ]
+    interface IHttpBaseProtocolFilter2 : IInspectable
+    {
+        [propget] HRESULT MaxVersion([out, retval] Windows.Web.Http.HttpVersion *value);
+        [propput] HRESULT MaxVersion([in] Windows.Web.Http.HttpVersion value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.Web.Http.Filters.HttpBaseProtocolFilter),
+        uuid(d43f4d4c-bd42-43ae-8717-ad2c8f4b2937)
+    ]
+    interface IHttpBaseProtocolFilter3 : IInspectable
+    {
+        [propget] HRESULT CookieUsageBehavior([out, retval] Windows.Web.Http.Filters.HttpCookieUsageBehavior *value);
+        [propput] HRESULT CookieUsageBehavior([in] Windows.Web.Http.Filters.HttpCookieUsageBehavior value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.Web.Http.Filters.HttpBaseProtocolFilter),
+        uuid(9fe36ccf-2983-4893-941f-eb518ca8cef9)
+    ]
+    interface IHttpBaseProtocolFilter4 : IInspectable
+    {
+        [eventadd] HRESULT ServerCustomValidationRequested(
+            [in] Windows.Foundation.TypedEventHandler<Windows.Web.Http.Filters.HttpBaseProtocolFilter *, Windows.Web.Http.Filters.HttpServerCustomValidationRequestedEventArgs *> *handler,
+            [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT ServerCustomValidationRequested([in] EventRegistrationToken token);
+        HRESULT ClearAuthenticationCache();
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 7.0),
+        exclusiveto(Windows.Web.Http.Filters.HttpBaseProtocolFilter),
+        uuid(416e4993-31e3-4816-bf09-e018ee8dc1f5)
+    ]
+    interface IHttpBaseProtocolFilter5 : IInspectable
+    {
+        [propget] HRESULT User([out, retval] Windows.System.User **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 7.0),
+        exclusiveto(Windows.Web.Http.Filters.HttpBaseProtocolFilter),
+        uuid(6d4dee0c-e908-494e-b5a3-1263c9b8242a)
+    ]
+    interface IHttpBaseProtocolFilterStatics : IInspectable
+    {
+        HRESULT CreateForUser([in] Windows.System.User *user, [out, retval] Windows.Web.Http.Filters.HttpBaseProtocolFilter **result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Web.Http.Filters.HttpCacheControl),
+        uuid(c77e1cb4-3cea-4eb5-ac85-04e186e63ab7)
+    ]
+    interface IHttpCacheControl : IInspectable
+    {
+        [propget] HRESULT ReadBehavior([out, retval] Windows.Web.Http.Filters.HttpCacheReadBehavior *value);
+        [propput] HRESULT ReadBehavior([in] Windows.Web.Http.Filters.HttpCacheReadBehavior value);
+        [propget] HRESULT WriteBehavior([out, retval] Windows.Web.Http.Filters.HttpCacheWriteBehavior *value);
+        [propput] HRESULT WriteBehavior([in] Windows.Web.Http.Filters.HttpCacheWriteBehavior value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(a4cb6dd5-0902-439e-bfd7-e12552b165ce)
+    ]
+    interface IHttpFilter : IInspectable
+        requires Windows.Foundation.IClosable
+    {
+        HRESULT SendRequestAsync(
+            [in] Windows.Web.Http.HttpRequestMessage *request,
+            [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Web.Http.HttpResponseMessage *, Windows.Web.Http.HttpProgress> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.Web.Http.Filters.HttpServerCustomValidationRequestedEventArgs),
+        uuid(3165fe32-e7dd-48b7-a361-939c750e63cc)
+    ]
+    interface IHttpServerCustomValidationRequestedEventArgs : IInspectable
+    {
+        [propget] HRESULT RequestMessage([out, retval] Windows.Web.Http.HttpRequestMessage **value);
+        [propget] HRESULT ServerCertificate([out, retval] Windows.Security.Cryptography.Certificates.Certificate **value);
+        [propget] HRESULT ServerCertificateErrorSeverity([out, retval] Windows.Networking.Sockets.SocketSslErrorSeverity *value);
+        [propget] HRESULT ServerCertificateErrors([out, retval] Windows.Foundation.Collections.IVectorView<Windows.Security.Cryptography.Certificates.ChainValidationResult> **value);
+        [propget] HRESULT ServerIntermediateCertificates([out, retval] Windows.Foundation.Collections.IVectorView<Windows.Security.Cryptography.Certificates.Certificate *> **value);
+        HRESULT Reject();
+        HRESULT GetDeferral([out, retval] Windows.Foundation.Deferral **result);
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.Web.Http.Filters.IHttpBaseProtocolFilterStatics, Windows.Foundation.UniversalApiContract, 7.0),
+        threading(both)
+    ]
+    runtimeclass HttpBaseProtocolFilter
+    {
+        [default] interface Windows.Web.Http.Filters.IHttpBaseProtocolFilter;
+        interface Windows.Web.Http.Filters.IHttpFilter;
+        interface Windows.Foundation.IClosable;
+        [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Web.Http.Filters.IHttpBaseProtocolFilter2;
+        [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.Web.Http.Filters.IHttpBaseProtocolFilter3;
+        [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.Web.Http.Filters.IHttpBaseProtocolFilter4;
+        [contract(Windows.Foundation.UniversalApiContract, 7.0)] interface Windows.Web.Http.Filters.IHttpBaseProtocolFilter5;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass HttpCacheControl
+    {
+        [default] interface Windows.Web.Http.Filters.IHttpCacheControl;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass HttpServerCustomValidationRequestedEventArgs
+    {
+        [default] interface Windows.Web.Http.Filters.IHttpServerCustomValidationRequestedEventArgs;
+    }
+}

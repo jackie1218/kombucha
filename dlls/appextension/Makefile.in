@@ -1,0 +1,6 @@
+MODULE  = appextension.dll
+IMPORTS = combase ole32
+
+SOURCES = \
+	classes.idl \
+	main.c

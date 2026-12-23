@@ -1,6 +1,7 @@
 /* WinRT Windows.Management.Deployment Implementation
  *
  * Copyright (C) 2023 Mohamad Al-Jaf
+ * Copyright (C) 2026 Wine contributors
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -25,6 +26,7 @@
 #define COBJMACROS
 #include "windef.h"
 #include "winbase.h"
+#include "winreg.h"
 #include "winstring.h"
 
 #include "activation.h"
@@ -32,11 +34,35 @@
 #define WIDL_using_Windows_Foundation
 #define WIDL_using_Windows_Foundation_Collections
 #include "windows.foundation.h"
-#define WIDL_using_Windows_Management_Deployment
 #define WIDL_using_Windows_ApplicationModel
+#define WIDL_using_Windows_ApplicationModel_Core
+#define WIDL_using_Windows_Storage
+#define WIDL_using_Windows_Storage_Streams
+#define WIDL_using_Windows_System
+#define WIDL_using_Windows_Management_Deployment
 #include "windows.management.deployment.h"
 
 extern IActivationFactory *package_manager_factory;
+extern IActivationFactory *add_package_options_factory;
+extern IActivationFactory *stage_package_options_factory;
+extern IActivationFactory *register_package_options_factory;
+extern IActivationFactory *remove_package_options_factory;
+
+extern HRESULT find_installed_packages( const WCHAR *sid, const WCHAR *name_filter,
+                                        const WCHAR *publisher_filter, const WCHAR *family_filter,
+                                        const WCHAR *full_name_filter, PackageTypes types,
+                                        IVector_Package **vec_out, IIterable_Package **iter_out );
+extern HRESULT find_installed_package_by_full_name( const WCHAR *full_name, IPackage **pkg_out );
+extern HRESULT find_package_users( const WCHAR *full_name, IIterable_PackageUserInformation **users_out );
+
+extern HRESULT create_default_package_volume( IPackageVolume **out );
+extern HRESULT create_package_volume_for_path( const WCHAR *store_path, IPackageVolume **out );
+extern HRESULT create_package_volumes_collection( IIterable_PackageVolume **iter_out,
+                                                  IVectorView_PackageVolume **view_out );
+extern HRESULT create_completed_uint64_async( UINT64 value, IAsyncOperation_UINT64 **out );
+extern HRESULT create_completed_volume_async( IPackageVolume *vol, IAsyncOperation_PackageVolume **out );
+extern HRESULT create_completed_volumes_async( IVectorView_PackageVolume *view,
+                                               IAsyncOperation_IVectorView_PackageVolume **out );
 
 #define DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from, iface_mem, expr )             \
     static inline impl_type *impl_from( iface_type *iface )                                        \

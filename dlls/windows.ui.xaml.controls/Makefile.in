@@ -1,0 +1,6 @@
+MODULE  = windows.ui.xaml.controls.dll
+IMPORTS = combase ole32
+
+SOURCES = \
+	classes.idl \
+	main.c

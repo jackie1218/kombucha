@@ -1500,6 +1500,18 @@ DWORD WINAPI VTagOutput(void)
     return 0;
 }
 
+BOOL WINAPI user32_ord2557( void *a1, void *a2, void *a3, void *a4 )
+{
+    FIXME( "(%p, %p, %p, %p) stub!\n", a1, a2, a3, a4 );
+    return TRUE;
+}
+
+BOOL WINAPI user32_ord2574( void *a1, void *a2, void *a3, void *a4 )
+{
+    FIXME( "(%p, %p, %p, %p) stub!\n", a1, a2, a3, a4 );
+    return TRUE;
+}
+
 /* Shared info / message dispatch table data exports */
 ULONG_PTR gSharedInfo[32] = { 0 };
 void *gapfnScSendMessage[32] = { 0 };

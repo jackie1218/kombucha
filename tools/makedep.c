@@ -142,6 +142,7 @@ static struct strarray disabled_dirs;
 static struct strarray cmdline_vars;
 static struct strarray subdirs;
 static struct strarray delay_import_libs;
+static struct strarray d3d_submodule_archs;
 static struct strarray top_install[NB_INSTALL_RULES];
 static const char *root_src_dir;
 static const char *tools_dir;
@@ -2988,6 +2989,27 @@ static void output_install_commands( struct array commands )
 }
 
 
+static const char * const d3d_submodule_dlls[] =
+{
+    "ddraw.dll",
+    "d3d8.dll",
+    "d3d9.dll",
+    "d3d10core.dll",
+    "d3d11.dll",
+    "dxgi.dll",
+    "d3d12.dll",
+    "d3d12core.dll",
+};
+
+static bool is_d3d_submodule_dll( const char *module )
+{
+    unsigned int i;
+    if (!module) return false;
+    for (i = 0; i < ARRAY_SIZE(d3d_submodule_dlls); i++)
+        if (!strcmp( module, d3d_submodule_dlls[i] )) return true;
+    return false;
+}
+
 /*******************************************************************
  *         output_install_rules
  */
@@ -3011,6 +3033,50 @@ static void output_install_rules( struct makefile *make )
         output_install_commands( install_commands[i] );
         strarray_add_uniq( &make->phony_targets, "install" );
         strarray_add_uniq( &make->phony_targets, install_targets[i] );
+    }
+
+    if (d3d_submodule_archs.count)
+    {
+        static const struct { const char *dir; const char *lib; } d3d_import_libs[] =
+        {
+            { "libs/c++",          "c++" },
+            { "libs/compiler-rt",  "compiler-rt" },
+            { "libs/dxguid",       "dxguid" },
+            { "libs/uuid",         "uuid" },
+            { "libs/winecrt0",     "winecrt0" },
+            { "dlls/advapi32",     "advapi32" },
+            { "dlls/comdlg32",     "comdlg32" },
+            { "dlls/d3d11",        "d3d11" },
+            { "dlls/d3d12",        "d3d12" },
+            { "dlls/d3d9",         "d3d9" },
+            { "dlls/dxgi",         "dxgi" },
+            { "dlls/gdi32",        "gdi32" },
+            { "dlls/kernel32",     "kernel32" },
+            { "dlls/kernelbase",   "kernelbase" },
+            { "dlls/msvcp140",     "msvcp140" },
+            { "dlls/ntdll",        "ntdll" },
+            { "dlls/ole32",        "ole32" },
+            { "dlls/oleaut32",     "oleaut32" },
+            { "dlls/setupapi",     "setupapi" },
+            { "dlls/shell32",      "shell32" },
+            { "dlls/shlwapi",      "shlwapi" },
+            { "dlls/ucrtbase",     "ucrtbase" },
+            { "dlls/user32",       "user32" },
+            { "dlls/vcruntime140", "vcruntime140" },
+            { "dlls/version",      "version" },
+            { "dlls/winspool.drv", "winspool" },
+        };
+        output( "d3d-submodules:" );
+        STRARRAY_FOR_EACH( arch_name, &d3d_submodule_archs )
+        {
+            for (unsigned int j = 0; j < ARRAY_SIZE(d3d_import_libs); j++)
+                output_filename( strmake( "%s/%s-windows/lib%s.a",
+                                          d3d_import_libs[j].dir, arch_name, d3d_import_libs[j].lib ));
+        }
+        output( "\n" );
+        output( "install install-lib:: install-d3d-submodules\n" );
+        strarray_add_uniq( &make->phony_targets, "install" );
+        strarray_add_uniq( &make->phony_targets, "install-lib" );
     }
 }
 
@@ -3071,6 +3137,14 @@ static void output_uninstall_rules( struct makefile *make )
                 STRARRAY_FOR_EACH( file, &cmd->files )
                     strarray_add( &uninstall_files, strmake( "$(DESTDIR)%s/%s", cmd->dir, get_basename( file )));
         }
+    }
+
+    STRARRAY_FOR_EACH( arch_name, &d3d_submodule_archs )
+    {
+        for (i = 0; i < ARRAY_SIZE(d3d_submodule_dlls); i++)
+            strarray_add( &uninstall_files, strmake( "$(DESTDIR)$(libdir)/wine/%s-windows/%s",
+                                                     arch_name, d3d_submodule_dlls[i] ));
+        strarray_add( &uninstall_files, strmake( "$(DESTDIR)$(libdir)/wine/%s-windows/ddraw_.dll", arch_name ));
     }
 
     output( "uninstall::\n" );
@@ -4915,6 +4989,9 @@ static void output_top_makefile( struct makefile *make )
     }
     else strarray_add( &make->clean_files, "loader-wow64" );
 
+    if (d3d_submodule_archs.count)
+        strarray_add( &make->all_targets[0], "d3d-submodules" );
+
     if (compile_commands_mode) strarray_add( &make->distclean_files, "compile_commands.json" );
     strarray_addall( &make->distclean_files, get_expanded_make_var_array( make, "CONFIGURE_TARGETS" ));
     if (!make->src_dir)
@@ -5030,7 +5107,8 @@ static void load_sources( struct makefile *make )
         if (make->unixlib) strarray_add( &make->install[INSTALL_UNIXLIB], make->unixlib );
         if (make->importlib) strarray_add( &make->install[INSTALL_DEV], make->importlib );
         if (make->staticlib) strarray_add( &make->install[INSTALL_DEV], make->staticlib );
-        else if (make->module) strarray_add( &make->install[INSTALL_LIB], make->module );
+        else if (make->module && !(d3d_submodule_archs.count && is_d3d_submodule_dll( make->module )))
+            strarray_add( &make->install[INSTALL_LIB], make->module );
     }
 
     make->include_paths = empty_strarray;
@@ -5181,6 +5259,7 @@ int main( int argc, char *argv[] )
     enable_tests       = get_expanded_make_var_array( top_makefile, "ENABLE_TESTS" );
     disabled_dirs      = get_expanded_make_var_array( top_makefile, "DISABLED_SUBDIRS" );
     external_dirs      = get_expanded_make_var_array( top_makefile, "EXTERNAL_SUBDIRS" );
+    d3d_submodule_archs = get_expanded_make_var_array( top_makefile, "D3D_SUBMODULES_ARCHS" );
     for (i = 0; i < NB_INSTALL_RULES; i++)
         top_install[i] = get_expanded_make_var_array( top_makefile, strmake( "TOP_%s", install_variables[i] ));
 

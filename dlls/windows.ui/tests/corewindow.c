@@ -248,6 +248,7 @@ struct ui_test_state
     LONG pointer_released_count;
     boolean released_in_contact;
     LONG pointer_wheel_count;
+    LONG pointer_capture_lost_count;
     INT32 last_wheel_delta;
     boolean last_wheel_horiz;
     LONG input_enabled_count;
@@ -418,7 +419,7 @@ static HRESULT WINAPI h_accel_Invoke( ITypedEventHandler_CoreDispatcher_Accelera
 static const struct ITypedEventHandler_CoreDispatcher_AcceleratorKeyEventArgsVtbl h_accel_vtbl =
 { h_accel_QI, h_accel_AddRef, h_accel_Release, h_accel_Invoke };
 
-enum ptr_kind { PTR_ENTER, PTR_MOVE, PTR_PRESS, PTR_RELEASE, PTR_WHEEL };
+enum ptr_kind { PTR_ENTER, PTR_MOVE, PTR_PRESS, PTR_RELEASE, PTR_WHEEL, PTR_CAPTURE_LOST };
 struct cw_ptr_handler { ITypedEventHandler_CoreWindow_PointerEventArgs iface; enum ptr_kind kind; };
 static HRESULT WINAPI h_ptr_QI( ITypedEventHandler_CoreWindow_PointerEventArgs *i, REFIID r, void **o )
 {
@@ -455,11 +456,25 @@ static HRESULT WINAPI h_ptr_Invoke( ITypedEventHandler_CoreWindow_PointerEventAr
             break;
         }
         case PTR_PRESS:
+        {
+            IVector_PointerPoint *pts = NULL;
+            UINT32 npts = 0;
             IPointerPoint_get_IsInContact( pt, &g_ui.pressed_in_contact );
             IPointerPoint_get_pointer_id( pt, &g_ui.pressed_id );
             if (props) IPointerPointProperties_get_IsLeftButtonPressed( props, &g_ui.pressed_left );
+            if (SUCCEEDED( IPointerEventArgs_GetIntermediatePoints( args, &pts ) ) && pts)
+            {
+                IVector_PointerPoint_get_Size( pts, &npts );
+                ok( npts == 1, "GetIntermediatePoints size=%u\n", npts );
+                IVector_PointerPoint_Release( pts );
+            }
+            else
+            {
+                ok( 0, "GetIntermediatePoints failed\n" );
+            }
             InterlockedIncrement( &g_ui.pointer_pressed_count );
             break;
+        }
         case PTR_RELEASE:
             IPointerPoint_get_IsInContact( pt, &g_ui.released_in_contact );
             InterlockedIncrement( &g_ui.pointer_released_count );
@@ -471,6 +486,9 @@ static HRESULT WINAPI h_ptr_Invoke( ITypedEventHandler_CoreWindow_PointerEventAr
                 IPointerPointProperties_get_IsHorizontalMouseWheel( props, &g_ui.last_wheel_horiz );
             }
             InterlockedIncrement( &g_ui.pointer_wheel_count );
+            break;
+        case PTR_CAPTURE_LOST:
+            InterlockedIncrement( &g_ui.pointer_capture_lost_count );
             break;
         }
         if (props) IPointerPointProperties_Release( props );
@@ -740,10 +758,11 @@ static HRESULT WINAPI fv_Run( IFrameworkView *iface )
     static struct cw_ptr_handler h_ppress = { { &h_ptr_vtbl }, PTR_PRESS };
     static struct cw_ptr_handler h_prel = { { &h_ptr_vtbl }, PTR_RELEASE };
     static struct cw_ptr_handler h_pwheel = { { &h_ptr_vtbl }, PTR_WHEEL };
+    static struct cw_ptr_handler h_pcaplost = { { &h_ptr_vtbl }, PTR_CAPTURE_LOST };
     static struct cw_ie_handler h_ie = { { &h_ie_vtbl } };
     static struct cw_closed_handler h_closed = { { &h_closed_vtbl } };
     EventRegistrationToken tok_act, tok_vis, tok_size, tok_kdown, tok_kup, tok_char, tok_accel;
-    EventRegistrationToken tok_penter, tok_pmove, tok_ppress, tok_prel, tok_pwheel, tok_ie, tok_closed;
+    EventRegistrationToken tok_penter, tok_pmove, tok_ppress, tok_prel, tok_pwheel, tok_pcaplost, tok_ie, tok_closed;
     HWND hwnd = NULL;
     UINT dpi;
     boolean vis = TRUE, has_access = FALSE, should_yield = FALSE, try_res = FALSE;
@@ -774,8 +793,29 @@ static HRESULT WINAPI fv_Run( IFrameworkView *iface )
     check_interface( cw_cur, &IID_ICoreWindow3, TRUE );
     check_interface( cw_cur, &IID_ICoreWindow4, TRUE );
     check_interface( cw_cur, &IID_ICoreWindow5, TRUE );
+    check_interface( cw_cur, &IID_ICoreWindowWithContext, TRUE );
+    check_interface( cw_cur, &IID_ICorePointerRedirector, TRUE );
     check_interface( cw_cur, &IID_ICoreWindowInterop, TRUE );
     check_interface( cw_cur, &IID_IAgileObject, FALSE );
+    {
+        static const GUID iid_ref_tracker = { 0x11d3b13a, 0x180e, 0x4789, { 0xa8, 0xbe, 0x77, 0x12, 0x88, 0x28, 0x93, 0xe6 } };
+        ICoreWindowWithContext *cw_ctx = NULL;
+        IUIContext *uictx1 = NULL, *uictx2 = NULL;
+
+        check_interface( cw_cur, &iid_ref_tracker, FALSE );
+        hr = ICoreWindow_QueryInterface( cw_cur, &IID_ICoreWindowWithContext, (void **)&cw_ctx );
+        ok( hr == S_OK && cw_ctx != NULL, "QI ICoreWindowWithContext hr %#lx.\n", hr );
+        if (cw_ctx)
+        {
+            hr = ICoreWindowWithContext_get_UIContext( cw_ctx, &uictx1 );
+            ok( hr == S_OK && uictx1 != NULL, "get_UIContext 1 hr %#lx.\n", hr );
+            hr = ICoreWindowWithContext_get_UIContext( cw_ctx, &uictx2 );
+            ok( hr == S_OK && uictx2 == uictx1, "get_UIContext 2 hr %#lx.\n", hr );
+            if (uictx2) IUIContext_Release( uictx2 );
+            if (uictx1) IUIContext_Release( uictx1 );
+            ICoreWindowWithContext_Release( cw_ctx );
+        }
+    }
 
     hr = ICoreWindow_QueryInterface( cw_cur, &IID_ICoreWindowInterop, (void **)&interop );
     ok( hr == S_OK, "QI ICoreWindowInterop hr %#lx.\n", hr );
@@ -813,6 +853,7 @@ static HRESULT WINAPI fv_Run( IFrameworkView *iface )
     ok( ICoreWindow_add_PointerPressed( cw_cur, &h_ppress.iface, &tok_ppress ) == S_OK, "add_PointerPressed failed.\n" );
     ok( ICoreWindow_add_PointerReleased( cw_cur, &h_prel.iface, &tok_prel ) == S_OK, "add_PointerReleased failed.\n" );
     ok( ICoreWindow_add_PointerWheelChanged( cw_cur, &h_pwheel.iface, &tok_pwheel ) == S_OK, "add_PointerWheelChanged failed.\n" );
+    ok( ICoreWindow_add_PointerCaptureLost( cw_cur, &h_pcaplost.iface, &tok_pcaplost ) == S_OK, "add_PointerCaptureLost failed.\n" );
     ok( ICoreWindow_add_InputEnabled( cw_cur, &h_ie.iface, &tok_ie ) == S_OK, "add_InputEnabled failed.\n" );
     ok( ICoreWindow_add_Closed( cw_cur, &h_closed.iface, &tok_closed ) == S_OK, "add_Closed failed.\n" );
 
@@ -922,6 +963,33 @@ static HRESULT WINAPI fv_Run( IFrameworkView *iface )
         && fabsf( g_ui.last_size.Height - (360.0f * 96.0f / dpi) ) < 0.5f,
         "SizeChanged mismatch: cnt=%ld (%f x %f).\n",
         g_ui.size_changed_count, g_ui.last_size.Width, g_ui.last_size.Height );
+
+    /* PointerCaptureLost must NOT fire for Win32 SetCapture/ReleaseCapture or WM_CAPTURECHANGED
+     * unless CoreWindow::SetPointerCapture() was explicitly acquired and lost externally. */
+    SetCapture( hwnd );
+    ReleaseCapture();
+    SendMessageW( hwnd, WM_CAPTURECHANGED, 0, 0 );
+    ok( g_ui.pointer_capture_lost_count == 0,
+        "Spurious PointerCaptureLost without SetPointerCapture: cnt=%ld.\n", g_ui.pointer_capture_lost_count );
+
+    ok( ICoreWindow_SetPointerCapture( cw_cur ) == S_OK, "SetPointerCapture failed.\n" );
+    ok( ICoreWindow_ReleasePointerCapture( cw_cur ) == S_OK, "ReleasePointerCapture failed.\n" );
+    ok( g_ui.pointer_capture_lost_count == 0,
+        "ReleasePointerCapture should not fire PointerCaptureLost: cnt=%ld.\n", g_ui.pointer_capture_lost_count );
+
+    ok( ICoreWindow_SetPointerCapture( cw_cur ) == S_OK, "SetPointerCapture(2) failed.\n" );
+    SendMessageW( hwnd, WM_CAPTURECHANGED, 0, 0 );
+    ok( g_ui.pointer_capture_lost_count == 1,
+        "Expected PointerCaptureLost=1 on external capture loss, got %ld.\n", g_ui.pointer_capture_lost_count );
+    SendMessageW( hwnd, WM_CAPTURECHANGED, 0, 0 );
+    ok( g_ui.pointer_capture_lost_count == 1,
+        "Duplicate WM_CAPTURECHANGED should not refire PointerCaptureLost, got %ld.\n", g_ui.pointer_capture_lost_count );
+
+    /* Minimize -> Restore visibility round-trip */
+    SendMessageW( hwnd, WM_SIZE, SIZE_MINIMIZED, 0 );
+    ok( !g_ui.last_visible, "Expected VisibilityChanged(FALSE) on SIZE_MINIMIZED.\n" );
+    SendMessageW( hwnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM( 480, 360 ) );
+    ok( g_ui.last_visible, "Expected VisibilityChanged(TRUE) on restore after SIZE_MINIMIZED.\n" );
 
     /* UI-03: CoreDispatcher priorities & all 4 CoreProcessEventsOption modes */
     hr = ICoreDispatcher_get_HasThreadAccess( disp, &has_access );
@@ -1043,6 +1111,7 @@ static HRESULT WINAPI fv_Run( IFrameworkView *iface )
     ok( ICoreWindow_remove_PointerPressed( cw_cur, tok_ppress ) == S_OK, "remove_PointerPressed failed.\n" );
     ok( ICoreWindow_remove_PointerReleased( cw_cur, tok_prel ) == S_OK, "remove_PointerReleased failed.\n" );
     ok( ICoreWindow_remove_PointerWheelChanged( cw_cur, tok_pwheel ) == S_OK, "remove_PointerWheelChanged failed.\n" );
+    ok( ICoreWindow_remove_PointerCaptureLost( cw_cur, tok_pcaplost ) == S_OK, "remove_PointerCaptureLost failed.\n" );
     ok( ICoreWindow_remove_InputEnabled( cw_cur, tok_ie ) == S_OK, "remove_InputEnabled failed.\n" );
     ok( ICoreWindow_remove_Closed( cw_cur, tok_closed ) == S_OK, "remove_Closed failed.\n" );
     ok( ICoreAcceleratorKeys_remove_AcceleratorKeyActivated( accel, tok_accel ) == S_OK,

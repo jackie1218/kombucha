@@ -1,0 +1,13 @@
+MODULE  = windows.web.http.dll
+IMPORTS = combase ole32 winhttp crypt32 uuid
+
+SOURCES = \
+	async.c \
+	classes.idl \
+	content.c \
+	filter.c \
+	headers.c \
+	http_client.c \
+	main.c \
+	message.c \
+	method.c

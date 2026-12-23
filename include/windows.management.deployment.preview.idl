@@ -1,0 +1,79 @@
+/*
+ * Copyright 2026 Wine contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifdef __WIDL__
+#pragma makedep header install winmd
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+
+namespace Windows.Management.Deployment.Preview {
+    [contractversion(1.0)]
+    apicontract DeploymentPreviewContract
+    {};
+
+    interface IClassicAppManagerStatics;
+    interface IInstalledClassicAppInfo;
+
+    runtimeclass ClassicAppManager;
+    runtimeclass InstalledClassicAppInfo;
+
+    [
+        contract(Windows.Management.Deployment.Preview.DeploymentPreviewContract, 1.0),
+        exclusiveto(Windows.Management.Deployment.Preview.InstalledClassicAppInfo),
+        uuid(0a7d3da3-65d0-4086-80d6-0610d760207d)
+    ]
+    interface IInstalledClassicAppInfo : IInspectable
+    {
+        [propget] HRESULT DisplayName([out, retval] HSTRING *value);
+        [propget] HRESULT DisplayVersion([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Management.Deployment.Preview.DeploymentPreviewContract, 1.0),
+        exclusiveto(Windows.Management.Deployment.Preview.ClassicAppManager),
+        uuid(e2fad668-882c-4f33-b035-0df7b90d67e6)
+    ]
+    interface IClassicAppManagerStatics : IInspectable
+    {
+        HRESULT FindInstalledApp([in] HSTRING app_uninstall_key, [out, retval] Windows.Management.Deployment.Preview.InstalledClassicAppInfo **result);
+    }
+
+    [
+        contract(Windows.Management.Deployment.Preview.DeploymentPreviewContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass InstalledClassicAppInfo
+    {
+        [default] interface Windows.Management.Deployment.Preview.IInstalledClassicAppInfo;
+    }
+
+    [
+        contract(Windows.Management.Deployment.Preview.DeploymentPreviewContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.Management.Deployment.Preview.IClassicAppManagerStatics, Windows.Management.Deployment.Preview.DeploymentPreviewContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass ClassicAppManager
+    {
+    }
+}

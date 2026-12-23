@@ -725,20 +725,27 @@ static HRESULT factory_get_system_collection(struct dwritefactory *factory,
         return E_INVALIDARG;
     }
 
+    EnterCriticalSection(&factory->cs);
+
     if (factory->system_collections[family_model])
-        return IDWriteFontCollection_QueryInterface(factory->system_collections[family_model], riid, out);
+    {
+        hr = IDWriteFontCollection_QueryInterface(factory->system_collections[family_model], riid, out);
+        LeaveCriticalSection(&factory->cs);
+        return hr;
+    }
 
     if (FAILED(hr = get_system_fontcollection(&factory->IDWriteFactory7_iface, family_model, &collection)))
     {
+        LeaveCriticalSection(&factory->cs);
         WARN("Failed to create system font collection, hr %#lx.\n", hr);
         return hr;
     }
 
-    if (InterlockedCompareExchangePointer((void **)&factory->system_collections[family_model], collection, NULL))
-        IDWriteFontCollection_Release(collection);
+    factory->system_collections[family_model] = collection;
+    hr = IDWriteFontCollection_QueryInterface(collection, riid, out);
+    IDWriteFontCollection_Release(collection);
 
-    hr = IDWriteFontCollection_QueryInterface(factory->system_collections[family_model], riid, out);
-    IDWriteFontCollection_Release(factory->system_collections[family_model]);
+    LeaveCriticalSection(&factory->cs);
     return hr;
 }
 
@@ -1342,6 +1349,8 @@ static HRESULT WINAPI dwritefactory1_GetEudcFontCollection(IDWriteFactory7 *ifac
     if (check_for_updates)
         FIXME("checking for eudc updates not implemented\n");
 
+    EnterCriticalSection(&factory->cs);
+
     if (factory->eudc_collection)
         IDWriteFontCollection1_AddRef(factory->eudc_collection);
     else {
@@ -1349,16 +1358,17 @@ static HRESULT WINAPI dwritefactory1_GetEudcFontCollection(IDWriteFactory7 *ifac
 
         if (FAILED(hr = get_eudc_fontcollection(iface, &eudc_collection)))
         {
+            LeaveCriticalSection(&factory->cs);
             *collection = NULL;
             WARN("Failed to get EUDC collection, hr %#lx.\n", hr);
             return hr;
         }
 
-        if (InterlockedCompareExchangePointer((void **)&factory->eudc_collection, eudc_collection, NULL))
-            IDWriteFontCollection3_Release(eudc_collection);
+        factory->eudc_collection = (IDWriteFontCollection1 *)eudc_collection;
     }
 
     *collection = (IDWriteFontCollection *)factory->eudc_collection;
+    LeaveCriticalSection(&factory->cs);
 
     return hr;
 }
@@ -2244,10 +2254,36 @@ void factory_detach_fontcollection(IDWriteFactory7 *iface, IDWriteFontCollection
     struct dwritefactory *factory = impl_from_IDWriteFactory7(iface);
     unsigned int i;
 
+    EnterCriticalSection(&factory->cs);
     for (i = 0; i < ARRAY_SIZE(factory->system_collections); ++i)
-        InterlockedCompareExchangePointer((void **)&factory->system_collections[i], NULL, collection);
-    InterlockedCompareExchangePointer((void **)&factory->eudc_collection, NULL, collection);
+        if ((void *)factory->system_collections[i] == (void *)collection)
+            factory->system_collections[i] = NULL;
+    if ((void *)factory->eudc_collection == (void *)collection)
+        factory->eudc_collection = NULL;
+    LeaveCriticalSection(&factory->cs);
     IDWriteFactory7_Release(iface);
+}
+
+ULONG factory_release_fontcollection(IDWriteFactory7 *iface, IDWriteFontCollection3 *collection, LONG *refcount)
+{
+    struct dwritefactory *factory = impl_from_IDWriteFactory7(iface);
+    ULONG ref;
+
+    EnterCriticalSection(&factory->cs);
+    ref = InterlockedDecrement(refcount);
+    if (!ref)
+    {
+        unsigned int i;
+        for (i = 0; i < ARRAY_SIZE(factory->system_collections); ++i)
+            if ((void *)factory->system_collections[i] == (void *)collection)
+                factory->system_collections[i] = NULL;
+        if ((void *)factory->eudc_collection == (void *)collection)
+            factory->eudc_collection = NULL;
+    }
+    LeaveCriticalSection(&factory->cs);
+    if (!ref)
+        IDWriteFactory7_Release(iface);
+    return ref;
 }
 
 void factory_detach_gdiinterop(IDWriteFactory7 *iface, IDWriteGdiInterop1 *interop)

@@ -1849,6 +1849,23 @@ static void usage( int status )
     exit( status );
 }
 
+static void create_xbox_live_directories(void)
+{
+    WCHAR path[MAX_PATH];
+
+    if (SHGetFolderPathW( NULL, CSIDL_COMMON_APPDATA | CSIDL_FLAG_CREATE, NULL,
+                          SHGFP_TYPE_CURRENT, path ) != S_OK)
+        return;
+
+    if (wcslen( path ) + wcslen( L"\\Microsoft\\XboxLive" ) >= ARRAY_SIZE( path ))
+        return;
+
+    wcscat( path, L"\\Microsoft" );
+    CreateDirectoryW( path, NULL );
+    wcscat( path, L"\\XboxLive" );
+    CreateDirectoryW( path, NULL );
+}
+
 int __cdecl main( int argc, char *argv[] )
 {
     /* First, set the current directory to SystemRoot */
@@ -1946,6 +1963,7 @@ int __cdecl main( int argc, char *argv[] )
     create_hardware_registry_keys();
     create_dynamic_registry_keys();
     create_computer_name_keys();
+    create_xbox_live_directories();
     wininit();
     pendingRename();
 

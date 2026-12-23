@@ -1,0 +1,5 @@
+TESTDLL = windows.ui.immersive.dll
+IMPORTS = combase user32
+
+SOURCES = \
+	popups.c

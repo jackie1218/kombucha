@@ -18,6 +18,7 @@
  */
 
 #include "private.h"
+#include "weakref.h"
 #include "initguid.h"
 #include "inputpaneinterop.h"
 
@@ -25,11 +26,22 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(ui);
 
+struct inputpane_handler_entry
+{
+    struct list entry;
+    EventRegistrationToken token;
+    ITypedEventHandler_InputPane_InputPaneVisibilityEventArgs *handler;
+};
+
 struct inputpane
 {
     IInputPane IInputPane_iface;
     IInputPane2 IInputPane2_iface;
-    LONG ref;
+    struct weak_reference_source weak_reference_source;
+    SRWLOCK lock;
+    struct list showing_handlers;
+    struct list hiding_handlers;
+    LONG64 next_token;
 };
 
 static inline struct inputpane *impl_from_IInputPane( IInputPane *iface )
@@ -56,6 +68,10 @@ static HRESULT WINAPI inputpane_QueryInterface( IInputPane *iface, REFIID iid, v
     {
         *out = &impl->IInputPane2_iface;
     }
+    else if (IsEqualGUID( iid, &IID_IWeakReferenceSource ))
+    {
+        *out = &impl->weak_reference_source.IWeakReferenceSource_iface;
+    }
 
     if (!*out)
     {
@@ -70,68 +86,146 @@ static HRESULT WINAPI inputpane_QueryInterface( IInputPane *iface, REFIID iid, v
 static ULONG WINAPI inputpane_AddRef( IInputPane *iface )
 {
     struct inputpane *impl = impl_from_IInputPane( iface );
-    ULONG ref = InterlockedIncrement( &impl->ref );
+    ULONG ref = weak_reference_strong_add_ref( &impl->weak_reference_source );
     TRACE( "iface %p, ref %lu.\n", iface, ref );
     return ref;
+}
+
+static void inputpane_free_handlers( struct list *head )
+{
+    struct inputpane_handler_entry *e, *next;
+    LIST_FOR_EACH_ENTRY_SAFE( e, next, head, struct inputpane_handler_entry, entry )
+    {
+        list_remove( &e->entry );
+        if (e->handler) IUnknown_Release( (IUnknown *)e->handler );
+        free( e );
+    }
 }
 
 static ULONG WINAPI inputpane_Release( IInputPane *iface )
 {
     struct inputpane *impl = impl_from_IInputPane( iface );
-    ULONG ref = InterlockedDecrement( &impl->ref );
+    ULONG ref = weak_reference_strong_release( &impl->weak_reference_source );
 
     TRACE( "iface %p, ref %lu.\n", iface, ref );
 
-    if (!ref) free( impl );
+    if (!ref)
+    {
+        inputpane_free_handlers( &impl->showing_handlers );
+        inputpane_free_handlers( &impl->hiding_handlers );
+        free( impl );
+    }
     return ref;
 }
 
 static HRESULT WINAPI inputpane_GetIids( IInputPane *iface, ULONG *iid_count, IID **iids )
 {
-    FIXME( "iface %p, iid_count %p, iids %p stub!\n", iface, iid_count, iids );
-    return E_NOTIMPL;
+    IID *arr;
+    if (!iid_count || !iids) return E_INVALIDARG;
+    if (!(arr = CoTaskMemAlloc( 2 * sizeof(*arr) ))) return E_OUTOFMEMORY;
+    arr[0] = IID_IInputPane;
+    arr[1] = IID_IInputPane2;
+    *iid_count = 2;
+    *iids = arr;
+    return S_OK;
 }
 
 static HRESULT WINAPI inputpane_GetRuntimeClassName( IInputPane *iface, HSTRING *class_name )
 {
-    FIXME( "iface %p, class_name %p stub!\n", iface, class_name );
-    return E_NOTIMPL;
+    if (!class_name) return E_INVALIDARG;
+    return WindowsCreateString( RuntimeClass_Windows_UI_ViewManagement_InputPane,
+                                wcslen( RuntimeClass_Windows_UI_ViewManagement_InputPane ),
+                                class_name );
 }
 
 static HRESULT WINAPI inputpane_GetTrustLevel( IInputPane *iface, TrustLevel *trust_level )
 {
-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
-    return E_NOTIMPL;
+    if (!trust_level) return E_INVALIDARG;
+    *trust_level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT inputpane_add_handler( struct inputpane *impl, struct list *head,
+                                      ITypedEventHandler_InputPane_InputPaneVisibilityEventArgs *handler,
+                                      EventRegistrationToken *token )
+{
+    struct inputpane_handler_entry *e;
+
+    if (!handler || !token) return E_INVALIDARG;
+    token->value = 0;
+
+    if (!(e = calloc( 1, sizeof(*e) ))) return E_OUTOFMEMORY;
+    e->token.value = InterlockedIncrement64( &impl->next_token );
+    e->handler = handler;
+    IUnknown_AddRef( (IUnknown *)handler );
+
+    AcquireSRWLockExclusive( &impl->lock );
+    list_add_tail( head, &e->entry );
+    ReleaseSRWLockExclusive( &impl->lock );
+
+    *token = e->token;
+    return S_OK;
+}
+
+static HRESULT inputpane_remove_handler( struct inputpane *impl, struct list *head,
+                                         EventRegistrationToken token )
+{
+    struct inputpane_handler_entry *e, *found = NULL;
+
+    AcquireSRWLockExclusive( &impl->lock );
+    LIST_FOR_EACH_ENTRY( e, head, struct inputpane_handler_entry, entry )
+    {
+        if (e->token.value == token.value)
+        {
+            list_remove( &e->entry );
+            found = e;
+            break;
+        }
+    }
+    ReleaseSRWLockExclusive( &impl->lock );
+
+    if (found)
+    {
+        if (found->handler) IUnknown_Release( (IUnknown *)found->handler );
+        free( found );
+    }
+    return S_OK;
 }
 
 static HRESULT WINAPI inputpane_add_Showing( IInputPane *iface, ITypedEventHandler_InputPane_InputPaneVisibilityEventArgs *handler, EventRegistrationToken *token )
 {
-    FIXME( "iface %p, handler %p, token %p stub!\n", iface, handler, token);
-    return E_NOTIMPL;
+    struct inputpane *impl = impl_from_IInputPane( iface );
+    TRACE( "iface %p, handler %p, token %p.\n", iface, handler, token );
+    return inputpane_add_handler( impl, &impl->showing_handlers, handler, token );
 }
 
 static HRESULT WINAPI inputpane_remove_Showing( IInputPane *iface, EventRegistrationToken token )
 {
-    FIXME( "iface %p, token %#I64x stub!\n", iface, token.value );
-    return E_NOTIMPL;
+    struct inputpane *impl = impl_from_IInputPane( iface );
+    TRACE( "iface %p, token %#I64x.\n", iface, token.value );
+    return inputpane_remove_handler( impl, &impl->showing_handlers, token );
 }
 
 static HRESULT WINAPI inputpane_add_Hiding( IInputPane *iface, ITypedEventHandler_InputPane_InputPaneVisibilityEventArgs *handler, EventRegistrationToken *token )
 {
-    FIXME( "iface %p, handler %p, token %p stub!\n", iface, handler, token);
-    return E_NOTIMPL;
+    struct inputpane *impl = impl_from_IInputPane( iface );
+    TRACE( "iface %p, handler %p, token %p.\n", iface, handler, token );
+    return inputpane_add_handler( impl, &impl->hiding_handlers, handler, token );
 }
 
 static HRESULT WINAPI inputpane_remove_Hiding( IInputPane *iface, EventRegistrationToken token )
 {
-    FIXME( "iface %p, token %#I64x stub!\n", iface, token.value );
-    return E_NOTIMPL;
+    struct inputpane *impl = impl_from_IInputPane( iface );
+    TRACE( "iface %p, token %#I64x.\n", iface, token.value );
+    return inputpane_remove_handler( impl, &impl->hiding_handlers, token );
 }
 
 static HRESULT WINAPI inputpane_OccludedRect( IInputPane *iface, Rect *value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    TRACE( "iface %p, value %p.\n", iface, value );
+    if (!value) return E_INVALIDARG;
+    memset( value, 0, sizeof(*value) );
+    return S_OK;
 }
 
 static const struct IInputPaneVtbl inputpane_vtbl =
@@ -157,14 +251,17 @@ DEFINE_IINSPECTABLE( inputpane2, IInputPane2, struct inputpane, IInputPane_iface
 
 static HRESULT WINAPI inputpane2_TryShow( IInputPane2 *iface, boolean *result )
 {
-    FIXME( "iface %p, result %p stub!\n", iface, result );
+    TRACE( "iface %p, result %p.\n", iface, result );
+    if (!result) return E_INVALIDARG;
     *result = FALSE;
     return S_OK;
 }
 
 static HRESULT WINAPI inputpane2_TryHide( IInputPane2 *iface, boolean *result )
 {
-    FIXME( "iface %p, result %p stub!\n", iface, result );
+    TRACE( "iface %p, result %p.\n", iface, result );
+    if (!result) return E_INVALIDARG;
+    *result = FALSE;
     return S_OK;
 }
 
@@ -253,14 +350,24 @@ static ULONG WINAPI factory_Release( IActivationFactory *iface )
 
 static HRESULT WINAPI factory_GetIids( IActivationFactory *iface, ULONG *iid_count, IID **iids )
 {
-    FIXME( "iface %p, iid_count %p, iids %p stub!\n", iface, iid_count, iids );
-    return E_NOTIMPL;
+    IID *arr;
+    if (!iid_count || !iids) return E_INVALIDARG;
+    if (!(arr = CoTaskMemAlloc( 4 * sizeof(*arr) ))) return E_OUTOFMEMORY;
+    arr[0] = IID_IActivationFactory;
+    arr[1] = IID_IInputPaneStatics;
+    arr[2] = IID_IInputPaneStatics2;
+    arr[3] = IID_IInputPaneInterop;
+    *iid_count = 4;
+    *iids = arr;
+    return S_OK;
 }
 
 static HRESULT WINAPI factory_GetRuntimeClassName( IActivationFactory *iface, HSTRING *class_name )
 {
-    FIXME( "iface %p, class_name %p stub!\n", iface, class_name );
-    return E_NOTIMPL;
+    if (!class_name) return E_INVALIDARG;
+    return WindowsCreateString( RuntimeClass_Windows_UI_ViewManagement_InputPane,
+                                wcslen( RuntimeClass_Windows_UI_ViewManagement_InputPane ),
+                                class_name );
 }
 
 static HRESULT WINAPI factory_GetTrustLevel( IActivationFactory *iface, TrustLevel *trust_level )
@@ -273,6 +380,7 @@ static HRESULT WINAPI factory_GetTrustLevel( IActivationFactory *iface, TrustLev
 static HRESULT WINAPI factory_ActivateInstance( IActivationFactory *iface, IInspectable **instance )
 {
     struct inputpane *impl;
+    HRESULT hr;
 
     TRACE( "iface %p, instance %p.\n", iface, instance );
 
@@ -284,7 +392,16 @@ static HRESULT WINAPI factory_ActivateInstance( IActivationFactory *iface, IInsp
 
     impl->IInputPane_iface.lpVtbl = &inputpane_vtbl;
     impl->IInputPane2_iface.lpVtbl = &inputpane2_vtbl;
-    impl->ref = 1;
+    if (FAILED(hr = weak_reference_source_init( &impl->weak_reference_source, (IUnknown *)&impl->IInputPane_iface )))
+    {
+        free( impl );
+        *instance = NULL;
+        return hr;
+    }
+    InitializeSRWLock( &impl->lock );
+    list_init( &impl->showing_handlers );
+    list_init( &impl->hiding_handlers );
+    impl->next_token = 0;
 
     *instance = (IInspectable *)&impl->IInputPane_iface;
     return S_OK;
@@ -308,11 +425,18 @@ DEFINE_IINSPECTABLE( input_pane_interop, IInputPaneInterop, struct inputpane_sta
 static HRESULT WINAPI input_pane_interop_GetForWindow( IInputPaneInterop *iface, HWND window, REFIID riid, void **inputpane )
 {
     struct inputpane_statics *impl = impl_from_IInputPaneInterop( iface );
+    IInspectable *inst = NULL;
+    HRESULT hr;
 
     TRACE( "(window %p, riid %s, inputpane %p)\n", window, debugstr_guid( riid ), inputpane );
+    if (!inputpane) return E_INVALIDARG;
+    *inputpane = NULL;
 
-    factory_ActivateInstance( &impl->IActivationFactory_iface, (IInspectable **)inputpane );
-    return S_OK;
+    hr = factory_ActivateInstance( &impl->IActivationFactory_iface, &inst );
+    if (FAILED(hr)) return hr;
+    hr = IInspectable_QueryInterface( inst, riid, inputpane );
+    IInspectable_Release( inst );
+    return hr;
 }
 
 static const struct IInputPaneInteropVtbl input_pane_interop_vtbl =

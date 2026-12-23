@@ -29,6 +29,7 @@
 #include "appnotify.h"
 #include "activation.h"
 #include "roapi.h"
+#include "weakreference.h"
 #include "shlobj.h"
 #include "corewindow.h"
 
@@ -36,6 +37,8 @@
 
 #define WIDL_using_Windows_Foundation
 #define WIDL_using_Windows_Foundation_Collections
+#define WIDL_using_Windows_Security_Credentials
+#define WIDL_using_Windows_Storage_Streams
 #define WIDL_using_Windows_System
 #define WIDL_using_Windows_Security_ExchangeActiveSyncProvisioning
 #define WIDL_using_Windows_System_Profile
@@ -47,7 +50,11 @@
 #define WIDL_using_Windows_ApplicationModel_Activation
 #define WIDL_using_Windows_ApplicationModel_Core
 #define WIDL_using_Windows_ApplicationModel_DataTransfer
+#define WIDL_using_Windows_ApplicationModel_Preview_Holographic
+#define WIDL_using_Windows_ApplicationModel_UserActivities
 #include "windows.foundation.h"
+#include "windows.security.credentials.h"
+#include "windows.storage.streams.h"
 #include "windows.system.h"
 #include "windows.security.exchangeactivesyncprovisioning.h"
 #include "windows.system.profile.h"
@@ -58,6 +65,8 @@
 #include "windows.applicationmodel.activation.h"
 #include "windows.applicationmodel.core.h"
 #include "windows.applicationmodel.datatransfer.h"
+#include "windows.applicationmodel.preview.holographic.h"
+#include "windows.applicationmodel.useractivities.h"
 
 #include "dispatcherqueue.h"
 #include "wine/debug.h"
@@ -107,6 +116,13 @@ extern IActivationFactory *analytics_info_factory;
 extern IActivationFactory *advertising_manager_factory;
 extern IActivationFactory *core_application_factory;
 extern IActivationFactory *data_transfer_manager_statics_factory;
+extern IActivationFactory *share_ui_options_factory;
+extern IActivationFactory *share_provider_factory;
+extern IActivationFactory *user_activity_channel_factory;
+extern IActivationFactory *user_activity_request_manager_factory;
+extern IActivationFactory *holographic_application_preview_factory;
+extern IActivationFactory *jumplist_factory;
+extern IActivationFactory *jumplist_item_factory;
 
 BOOL core_application_tls_init( void );
 void core_application_tls_free( void );
@@ -151,3 +167,7 @@ HRESULT twinapi_create_completed_async_action( HRESULT hr_result, IAsyncAction *
     }
 #define DEFINE_IINSPECTABLE( pfx, iface_type, impl_type, base_iface )                              \
     DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from_##iface_type, iface_type##_iface, &impl->base_iface )
+
+struct twinapi_weak_ref;
+HRESULT twinapi_weak_ref_get( struct twinapi_weak_ref **slot, IUnknown *target, IWeakReference **out );
+void twinapi_weak_ref_invalidate( struct twinapi_weak_ref **slot );

@@ -33,6 +33,7 @@
 #include "activation.h"
 #include "roapi.h"
 #include "roerrorapi.h"
+#include "weakreference.h"
 
 #include "wine/debug.h"
 #include "wine/list.h"

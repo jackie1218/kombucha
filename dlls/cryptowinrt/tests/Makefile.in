@@ -1,5 +1,5 @@
 TESTDLL = cryptowinrt.dll
-IMPORTS = combase
+IMPORTS = combase ole32
 
 SOURCES = \
 	crypto.c

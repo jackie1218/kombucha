@@ -175,6 +175,7 @@ struct d2d_device_context
     ID2D1DeviceContext6 ID2D1DeviceContext6_iface;
     ID2D1GdiInteropRenderTarget ID2D1GdiInteropRenderTarget_iface;
     IDWriteTextRenderer IDWriteTextRenderer_iface;
+    IUnknown ID2D1DeviceContextInternal_iface;
     IUnknown IUnknown_iface;
     LONG refcount;
 
@@ -219,8 +220,13 @@ struct d2d_device_context
     D2D1_RENDER_TARGET_PROPERTIES desc;
     D2D1_SIZE_U pixel_size;
     struct d2d_clip_stack clip_stack;
+    BOOL has_internal_clip;
+    D2D1_RECT_F internal_clip_rect;
 
     struct d2d_indexed_objects vertex_buffers;
+    IDWriteFactory2 *dwrite_factory;
+    struct d2d_glyph_cache_entry *glyph_cache;
+    UINT64 glyph_cache_clock;
 };
 
 HRESULT d2d_d3d_create_render_target(struct d2d_device *device, IDXGISurface *surface, IUnknown *outer_unknown,
@@ -490,6 +496,7 @@ struct d2d_svg_doc
 
     ID2D1Factory *factory;
     D2D1_SIZE_F viewport_size;
+    ID2D1SvgElement *root;
 };
 
 HRESULT d2d_svg_doc_create(struct d2d_device_context *context, IStream *input_xml_stream,
@@ -688,6 +695,7 @@ struct d2d_geometry_realization *unsafe_impl_from_ID2D1GeometryRealization(ID2D1
 struct d2d_device
 {
     ID2D1Device6 ID2D1Device6_iface;
+    IUnknown ID2D1DeviceInternal_iface;
     LONG refcount;
     ID2D1Factory1 *factory;
     IDXGIDevice *dxgi_device;
@@ -768,6 +776,7 @@ struct d2d_factory
 {
     ID2D1Factory7 ID2D1Factory7_iface;
     ID2D1Multithread ID2D1Multithread_iface;
+    IUnknown ID2D1FactoryInternal_iface;
     LONG refcount;
 
     ID3D10Device1 *device;

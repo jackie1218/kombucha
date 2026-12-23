@@ -1,0 +1,417 @@
+/*
+ * Copyright 2026 Kombucha contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.ui.xaml.interop.idl";
+import "windows.ui.xaml.idl";
+
+/* Shared enums in Windows.UI.Xaml.Automation.Peers used by AutomationProperties */
+namespace Windows.UI.Xaml.Automation.Peers {
+    typedef enum AccessibilityView AccessibilityView;
+    typedef enum AutomationControlType AutomationControlType;
+    typedef enum AutomationHeadingLevel AutomationHeadingLevel;
+    typedef enum AutomationLandmarkType AutomationLandmarkType;
+    typedef enum AutomationLiveSetting AutomationLiveSetting;
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum AccessibilityView { Raw = 0, Control = 1, Content = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum AutomationLiveSetting { Off = 0, Polite = 1, Assertive = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0)]
+    enum AutomationLandmarkType { None = 0, Custom = 1, Form = 2, Main = 3, Navigation = 4, Search = 5 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 6.0)]
+    enum AutomationHeadingLevel { None = 0, Level1 = 1, Level2 = 2, Level3 = 3, Level4 = 4, Level5 = 5, Level6 = 6, Level7 = 7, Level8 = 8, Level9 = 9 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum AutomationControlType
+    {
+        Button       = 0,  Calendar     = 1,  CheckBox     = 2,  ComboBox     = 3,
+        Edit         = 4,  Hyperlink    = 5,  Image        = 6,  ListItem     = 7,
+        List         = 8,  Menu         = 9,  MenuBar      = 10, MenuItem     = 11,
+        ProgressBar  = 12, RadioButton  = 13, ScrollBar    = 14, Slider       = 15,
+        Spinner      = 16, StatusBar    = 17, Tab          = 18, TabItem      = 19,
+        Text         = 20, ToolBar      = 21, ToolTip      = 22, Tree         = 23,
+        TreeItem     = 24, Custom       = 25, Group        = 26, Thumb        = 27,
+        DataGrid     = 28, DataItem     = 29, Document     = 30, SplitButton  = 31,
+        Window       = 32, Pane         = 33, Header       = 34, HeaderItem   = 35,
+        Table        = 36, TitleBar     = 37, Separator    = 38, SemanticZoom = 39,
+        AppBar       = 40
+    };
+}
+
+namespace Windows.UI.Xaml.Automation {
+    typedef enum AnnotationType AnnotationType;
+    typedef enum AutomationTextEditChangeType AutomationTextEditChangeType;
+    typedef enum ExpandCollapseState ExpandCollapseState;
+    typedef enum ScrollAmount ScrollAmount;
+    typedef enum ToggleState ToggleState;
+    typedef enum WindowInteractionState WindowInteractionState;
+    typedef enum WindowVisualState WindowVisualState;
+
+    interface IAutomationAnnotation;
+    interface IAutomationProperties;
+    interface IAutomationPropertiesStatics;
+    interface IAutomationPropertiesStatics2;
+    interface IAutomationPropertiesStatics3;
+    interface IAutomationPropertiesStatics4;
+    interface IAutomationPropertiesStatics5;
+    interface IAutomationPropertiesStatics6;
+    interface IAutomationPropertiesStatics7;
+    interface IAutomationPropertiesStatics8;
+    interface IAutomationPropertiesStatics9;
+    interface IAutomationProperty;
+
+    runtimeclass AutomationAnnotation;
+    runtimeclass AutomationProperties;
+    runtimeclass AutomationProperty;
+
+    declare {
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.Automation.AutomationAnnotation *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Automation.AutomationAnnotation *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.Automation.AutomationAnnotation *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Automation.AutomationAnnotation *>;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum AnnotationType { Unknown = 60000, SpellingError = 60001, GrammarError = 60002, Comment = 60003, FormulaError = 60004, TrackChanges = 60005, Header = 60006, Footer = 60007, Highlighted = 60008, Endnote = 60009, Footnote = 60010 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum AutomationTextEditChangeType { None = 0, AutoCorrect = 1, Composition = 2, CompositionFinalized = 3 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum ExpandCollapseState { Collapsed = 0, Expanded = 1, PartiallyExpanded = 2, LeafNode = 3 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum ScrollAmount { LargeDecrement = 0, SmallDecrement = 1, NoAmount = 2, LargeIncrement = 3, SmallIncrement = 4 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum ToggleState { Off = 0, On = 1, Indeterminate = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum WindowInteractionState { Running = 0, Closing = 1, ReadyForUserInteraction = 2, BlockedByModalWindow = 3, NotResponding = 4 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum WindowVisualState { Normal = 0, Maximized = 1, Minimized = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.AutomationProperty), uuid(b618fd7b-32d0-4970-9c42-7c039ac7be77)]
+    interface IAutomationProperty : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.AutomationAnnotation), uuid(2c78c8b6-9a71-4090-9f46-06173e6a0267)]
+    interface IAutomationAnnotation : IInspectable
+    {
+        [propget] HRESULT Type([out, retval] Windows.UI.Xaml.Automation.AnnotationType *value);
+        [propput] HRESULT Type([in] Windows.UI.Xaml.Automation.AnnotationType value);
+        [propget] HRESULT Element([out, retval] Windows.UI.Xaml.UIElement **value);
+        [propput] HRESULT Element([in] Windows.UI.Xaml.UIElement *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.AutomationProperties), uuid(68d7232c-e622-48e9-af0b-1ffa33cc5cba)]
+    interface IAutomationProperties : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.AutomationProperties), uuid(b618fd7b-32d0-4970-9c42-7c039ac7be78)]
+    interface IAutomationPropertiesStatics : IInspectable
+    {
+        [propget] HRESULT AcceleratorKeyProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetAcceleratorKey([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] HSTRING *result);
+        HRESULT SetAcceleratorKey([in] Windows.UI.Xaml.DependencyObject *element, [in] HSTRING value);
+        [propget] HRESULT AccessKeyProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetAccessKey([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] HSTRING *result);
+        HRESULT SetAccessKey([in] Windows.UI.Xaml.DependencyObject *element, [in] HSTRING value);
+        [propget] HRESULT AutomationIdProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetAutomationId([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] HSTRING *result);
+        HRESULT SetAutomationId([in] Windows.UI.Xaml.DependencyObject *element, [in] HSTRING value);
+        [propget] HRESULT HelpTextProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetHelpText([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] HSTRING *result);
+        HRESULT SetHelpText([in] Windows.UI.Xaml.DependencyObject *element, [in] HSTRING value);
+        [propget] HRESULT IsRequiredForFormProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetIsRequiredForForm([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] boolean *result);
+        HRESULT SetIsRequiredForForm([in] Windows.UI.Xaml.DependencyObject *element, [in] boolean value);
+        [propget] HRESULT ItemStatusProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetItemStatus([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] HSTRING *result);
+        HRESULT SetItemStatus([in] Windows.UI.Xaml.DependencyObject *element, [in] HSTRING value);
+        [propget] HRESULT ItemTypeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetItemType([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] HSTRING *result);
+        HRESULT SetItemType([in] Windows.UI.Xaml.DependencyObject *element, [in] HSTRING value);
+        [propget] HRESULT LabeledByProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetLabeledBy([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] Windows.UI.Xaml.UIElement **result);
+        HRESULT SetLabeledBy([in] Windows.UI.Xaml.DependencyObject *element, [in] Windows.UI.Xaml.UIElement *value);
+        [propget] HRESULT NameProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetName([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] HSTRING *result);
+        HRESULT SetName([in] Windows.UI.Xaml.DependencyObject *element, [in] HSTRING value);
+        [propget] HRESULT LiveSettingProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetLiveSetting([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] Windows.UI.Xaml.Automation.Peers.AutomationLiveSetting *result);
+        HRESULT SetLiveSetting([in] Windows.UI.Xaml.DependencyObject *element, [in] Windows.UI.Xaml.Automation.Peers.AutomationLiveSetting value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.AutomationProperties), uuid(3976547f-7089-4801-8f1d-aab78090d1a0)]
+    interface IAutomationPropertiesStatics2 : IInspectable
+    {
+        [propget] HRESULT AccessibilityViewProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetAccessibilityView([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] Windows.UI.Xaml.Automation.Peers.AccessibilityView *result);
+        HRESULT SetAccessibilityView([in] Windows.UI.Xaml.DependencyObject *element, [in] Windows.UI.Xaml.Automation.Peers.AccessibilityView value);
+        [propget] HRESULT ControlledPeersProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetControlledPeers([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] Windows.Foundation.Collections.IVector<Windows.UI.Xaml.UIElement *> **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.AutomationProperties), uuid(7b75d735-5cb1-42ad-9b57-5faba8c1867f)]
+    interface IAutomationPropertiesStatics3 : IInspectable
+    {
+        [propget] HRESULT PositionInSetProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetPositionInSet([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] INT32 *result);
+        HRESULT SetPositionInSet([in] Windows.UI.Xaml.DependencyObject *element, [in] INT32 value);
+        [propget] HRESULT SizeOfSetProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetSizeOfSet([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] INT32 *result);
+        HRESULT SetSizeOfSet([in] Windows.UI.Xaml.DependencyObject *element, [in] INT32 value);
+        [propget] HRESULT LevelProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetLevel([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] INT32 *result);
+        HRESULT SetLevel([in] Windows.UI.Xaml.DependencyObject *element, [in] INT32 value);
+        [propget] HRESULT AnnotationsProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetAnnotations([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Automation.AutomationAnnotation *> **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.Automation.AutomationProperties), uuid(f7d62655-311a-4b7c-a131-524e89cd3cf9)]
+    interface IAutomationPropertiesStatics4 : IInspectable
+    {
+        [propget] HRESULT LandmarkTypeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetLandmarkType([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] Windows.UI.Xaml.Automation.Peers.AutomationLandmarkType *result);
+        HRESULT SetLandmarkType([in] Windows.UI.Xaml.DependencyObject *element, [in] Windows.UI.Xaml.Automation.Peers.AutomationLandmarkType value);
+        [propget] HRESULT LocalizedLandmarkTypeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetLocalizedLandmarkType([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] HSTRING *result);
+        HRESULT SetLocalizedLandmarkType([in] Windows.UI.Xaml.DependencyObject *element, [in] HSTRING value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Automation.AutomationProperties), uuid(0be35b26-c8f9-41a2-b4db-e6a7a32b0c34)]
+    interface IAutomationPropertiesStatics5 : IInspectable
+    {
+        [propget] HRESULT IsPeripheralProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetIsPeripheral([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] boolean *result);
+        HRESULT SetIsPeripheral([in] Windows.UI.Xaml.DependencyObject *element, [in] boolean value);
+        [propget] HRESULT IsDataValidForFormProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetIsDataValidForForm([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] boolean *result);
+        HRESULT SetIsDataValidForForm([in] Windows.UI.Xaml.DependencyObject *element, [in] boolean value);
+        [propget] HRESULT FullDescriptionProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetFullDescription([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] HSTRING *result);
+        HRESULT SetFullDescription([in] Windows.UI.Xaml.DependencyObject *element, [in] HSTRING value);
+        [propget] HRESULT LocalizedControlTypeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetLocalizedControlType([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] HSTRING *result);
+        HRESULT SetLocalizedControlType([in] Windows.UI.Xaml.DependencyObject *element, [in] HSTRING value);
+        [propget] HRESULT DescribedByProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetDescribedBy([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] Windows.Foundation.Collections.IVector<Windows.UI.Xaml.DependencyObject *> **result);
+        [propget] HRESULT FlowsToProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetFlowsTo([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] Windows.Foundation.Collections.IVector<Windows.UI.Xaml.DependencyObject *> **result);
+        [propget] HRESULT FlowsFromProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetFlowsFrom([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] Windows.Foundation.Collections.IVector<Windows.UI.Xaml.DependencyObject *> **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0), exclusiveto(Windows.UI.Xaml.Automation.AutomationProperties), uuid(c61e030f-eb49-4e5d-b012-4c1c96c3901b)]
+    interface IAutomationPropertiesStatics6 : IInspectable
+    {
+        [propget] HRESULT CultureProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetCulture([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] INT32 *result);
+        HRESULT SetCulture([in] Windows.UI.Xaml.DependencyObject *element, [in] INT32 value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 6.0), exclusiveto(Windows.UI.Xaml.Automation.AutomationProperties), uuid(f7e98bf3-8f91-4068-a4ad-b7b402d10a2c)]
+    interface IAutomationPropertiesStatics7 : IInspectable
+    {
+        [propget] HRESULT HeadingLevelProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetHeadingLevel([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] Windows.UI.Xaml.Automation.Peers.AutomationHeadingLevel *result);
+        HRESULT SetHeadingLevel([in] Windows.UI.Xaml.DependencyObject *element, [in] Windows.UI.Xaml.Automation.Peers.AutomationHeadingLevel value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Automation.AutomationProperties), uuid(432eca20-171a-560d-8524-3e651d3ad6ca)]
+    interface IAutomationPropertiesStatics8 : IInspectable
+    {
+        [propget] HRESULT IsDialogProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetIsDialog([in] Windows.UI.Xaml.DependencyObject *element, [out, retval] boolean *result);
+        HRESULT SetIsDialog([in] Windows.UI.Xaml.DependencyObject *element, [in] boolean value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 8.0), exclusiveto(Windows.UI.Xaml.Automation.AutomationProperties), uuid(2f20b1d1-87b2-5562-8077-da593edafd2d)]
+    interface IAutomationPropertiesStatics9 : IInspectable
+    {
+        [propget] HRESULT AutomationControlTypeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetAutomationControlType([in] Windows.UI.Xaml.UIElement *element, [out, retval] Windows.UI.Xaml.Automation.Peers.AutomationControlType *result);
+        HRESULT SetAutomationControlType([in] Windows.UI.Xaml.UIElement *element, [in] Windows.UI.Xaml.Automation.Peers.AutomationControlType value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass AutomationProperty { [default] interface Windows.UI.Xaml.Automation.IAutomationProperty; }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass AutomationAnnotation { [default] interface Windows.UI.Xaml.Automation.IAutomationAnnotation; }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Automation.IAutomationPropertiesStatics, Windows.Foundation.UniversalApiContract, 1.0), static(Windows.UI.Xaml.Automation.IAutomationPropertiesStatics2, Windows.Foundation.UniversalApiContract, 1.0), static(Windows.UI.Xaml.Automation.IAutomationPropertiesStatics3, Windows.Foundation.UniversalApiContract, 1.0), static(Windows.UI.Xaml.Automation.IAutomationPropertiesStatics4, Windows.Foundation.UniversalApiContract, 3.0), static(Windows.UI.Xaml.Automation.IAutomationPropertiesStatics5, Windows.Foundation.UniversalApiContract, 4.0), static(Windows.UI.Xaml.Automation.IAutomationPropertiesStatics6, Windows.Foundation.UniversalApiContract, 5.0), static(Windows.UI.Xaml.Automation.IAutomationPropertiesStatics7, Windows.Foundation.UniversalApiContract, 6.0), static(Windows.UI.Xaml.Automation.IAutomationPropertiesStatics8, Windows.Foundation.UniversalApiContract, 7.0), static(Windows.UI.Xaml.Automation.IAutomationPropertiesStatics9, Windows.Foundation.UniversalApiContract, 8.0), threading(both)]
+    runtimeclass AutomationProperties { [default] interface Windows.UI.Xaml.Automation.IAutomationProperties; }
+}
+
+namespace Windows.UI.Xaml.Automation.Provider {
+    interface IDropTargetProvider;
+    interface IExpandCollapseProvider;
+    interface IInvokeProvider;
+    interface IItemContainerProvider;
+    interface IRangeValueProvider;
+    interface IIRawElementProviderSimple;
+    interface IScrollItemProvider;
+    interface IScrollProvider;
+    interface ISelectionItemProvider;
+    interface ISelectionProvider;
+    interface IToggleProvider;
+    interface IValueProvider;
+    interface IVirtualizedItemProvider;
+    interface IWindowProvider;
+
+    runtimeclass IRawElementProviderSimple;
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Provider.IRawElementProviderSimple), uuid(ec752224-9b77-4720-bb21-4ac89fdb1afd)]
+    interface IIRawElementProviderSimple : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass IRawElementProviderSimple
+    {
+        [default] interface Windows.UI.Xaml.Automation.Provider.IIRawElementProviderSimple;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(f7d1a187-b13c-4540-b09e-6778e2dc9ba5)]
+    interface IInvokeProvider : IInspectable
+    {
+        HRESULT Invoke();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(93b88290-656f-44f7-aeaf-78b8f944d062)]
+    interface IToggleProvider : IInspectable
+    {
+        [propget] HRESULT ToggleState([out, retval] Windows.UI.Xaml.Automation.ToggleState *value);
+        HRESULT Toggle();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(49ac8399-d626-4543-94b9-a6d9a9593af6)]
+    interface IExpandCollapseProvider : IInspectable
+    {
+        [propget] HRESULT ExpandCollapseState([out, retval] Windows.UI.Xaml.Automation.ExpandCollapseState *value);
+        HRESULT Collapse();
+        HRESULT Expand();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(838a34a8-7d5f-4079-af03-c3d015e93413)]
+    interface IRangeValueProvider : IInspectable
+    {
+        [propget] HRESULT IsReadOnly([out, retval] boolean *value);
+        [propget] HRESULT LargeChange([out, retval] DOUBLE *value);
+        [propget] HRESULT Maximum([out, retval] DOUBLE *value);
+        [propget] HRESULT Minimum([out, retval] DOUBLE *value);
+        [propget] HRESULT SmallChange([out, retval] DOUBLE *value);
+        [propget] HRESULT Value([out, retval] DOUBLE *value);
+        HRESULT SetValue([in] DOUBLE value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(2086b7a7-ac0e-47d1-ab9b-2a64292afdf8)]
+    interface IValueProvider : IInspectable
+    {
+        [propget] HRESULT IsReadOnly([out, retval] boolean *value);
+        [propget] HRESULT Value([out, retval] HSTRING *value);
+        HRESULT SetValue([in] HSTRING value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(374bf581-7716-4bbc-82eb-d997006ea999)]
+    interface IScrollProvider : IInspectable
+    {
+        [propget] HRESULT HorizontallyScrollable([out, retval] boolean *value);
+        [propget] HRESULT HorizontalScrollPercent([out, retval] DOUBLE *value);
+        [propget] HRESULT HorizontalViewSize([out, retval] DOUBLE *value);
+        [propget] HRESULT VerticallyScrollable([out, retval] boolean *value);
+        [propget] HRESULT VerticalScrollPercent([out, retval] DOUBLE *value);
+        [propget] HRESULT VerticalViewSize([out, retval] DOUBLE *value);
+        HRESULT Scroll([in] Windows.UI.Xaml.Automation.ScrollAmount horizontal_amount, [in] Windows.UI.Xaml.Automation.ScrollAmount vertical_amount);
+        HRESULT SetScrollPercent([in] DOUBLE horizontal_percent, [in] DOUBLE vertical_percent);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(9a3ec090-5d2c-4e42-9ee6-9d58db100b55)]
+    interface IScrollItemProvider : IInspectable
+    {
+        HRESULT ScrollIntoView();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(1f018fca-b944-4395-8de1-88f674af51d3)]
+    interface ISelectionProvider : IInspectable
+    {
+        [propget] HRESULT CanSelectMultiple([out, retval] boolean *value);
+        [propget] HRESULT IsSelectionRequired([out, retval] boolean *value);
+        HRESULT GetSelection([out] UINT32 *size, [out, size_is(, *size), retval] Windows.UI.Xaml.Automation.Provider.IRawElementProviderSimple ***result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(6a4977c1-830d-42d2-bf62-042ebddecc19)]
+    interface ISelectionItemProvider : IInspectable
+    {
+        [propget] HRESULT IsSelected([out, retval] boolean *value);
+        [propget] HRESULT SelectionContainer([out, retval] Windows.UI.Xaml.Automation.Provider.IRawElementProviderSimple **value);
+        HRESULT AddToSelection();
+        HRESULT RemoveFromSelection();
+        HRESULT Select();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(ef5cd845-e1d4-40f4-bad5-c7fad44a703e)]
+    interface IItemContainerProvider : IInspectable
+    {
+        HRESULT FindItemByProperty([in] Windows.UI.Xaml.Automation.Provider.IRawElementProviderSimple *start_after, [in] Windows.UI.Xaml.Automation.AutomationProperty *automation_property, [in] IInspectable *value, [out, retval] Windows.UI.Xaml.Automation.Provider.IRawElementProviderSimple **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(7a245bdd-b458-4fe0-98c8-aac89df56d61)]
+    interface IDropTargetProvider : IInspectable
+    {
+        [propget] HRESULT DropEffect([out, retval] HSTRING *value);
+        [propget] HRESULT DropEffects([out] UINT32 *size, [out, size_is(, *size), retval] HSTRING **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(1baa8b3d-38cf-415a-85d3-20e43a0ec1b1)]
+    interface IWindowProvider : IInspectable
+    {
+        [propget] HRESULT IsModal([out, retval] boolean *value);
+        [propget] HRESULT IsTopmost([out, retval] boolean *value);
+        [propget] HRESULT Maximizable([out, retval] boolean *value);
+        [propget] HRESULT Minimizable([out, retval] boolean *value);
+        [propget] HRESULT InteractionState([out, retval] Windows.UI.Xaml.Automation.WindowInteractionState *value);
+        [propget] HRESULT VisualState([out, retval] Windows.UI.Xaml.Automation.WindowVisualState *value);
+        HRESULT Close();
+        HRESULT SetVisualState([in] Windows.UI.Xaml.Automation.WindowVisualState state);
+        HRESULT WaitForInputIdle([in] INT32 milliseconds, [out, retval] boolean *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(17d4a04b-d658-48e0-a275-20a9a80302aa)]
+    interface IVirtualizedItemProvider : IInspectable
+    {
+        HRESULT Realize();
+    }
+}

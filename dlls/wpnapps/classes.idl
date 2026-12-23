@@ -1,5 +1,6 @@
 /*
  * Copyright 2026 Vibhav Pant for CodeWeavers
+ * Copyright 2026 Wine contributors
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -14,15 +15,32 @@
  * You should have received a copy of the GNU Lesser General Public
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
-*/
+ */
 
 #pragma makedep register
 #pragma winrt ns_prefix
 
 import "windows.ui.notifications.idl";
+import "windows.ui.startscreen.idl";
 
 namespace Windows.UI.Notifications
 {
+    runtimeclass BadgeUpdateManager;
+    runtimeclass BadgeUpdateManagerForUser;
+    runtimeclass BadgeNotification;
     runtimeclass ToastNotificationManager;
+    runtimeclass ToastNotificationManagerForUser;
     runtimeclass ToastNotification;
+    runtimeclass ScheduledToastNotification;
+    runtimeclass NotificationData;
+    runtimeclass TileUpdateManager;
+    runtimeclass TileUpdateManagerForUser;
+    runtimeclass TileNotification;
+    runtimeclass ScheduledTileNotification;
+}
+
+namespace Windows.UI.StartScreen
+{
+    runtimeclass StartScreenManager;
+    runtimeclass SecondaryTile;
 }

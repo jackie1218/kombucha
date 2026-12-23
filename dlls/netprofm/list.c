@@ -87,6 +87,7 @@ struct list_manager
     struct connection_point cost_mgr_cp;
     struct connection_point conn_mgr_cp;
     struct connection_point events_cp;
+    IUnknown           *ftm;
 };
 
 struct sink_entry
@@ -1168,6 +1169,7 @@ static ULONG WINAPI list_manager_Release(
         {
             INetwork_Release( &network->INetwork_iface );
         }
+        if (mgr->ftm) IUnknown_Release( mgr->ftm );
         free( mgr );
     }
     return refs;
@@ -1195,6 +1197,10 @@ static HRESULT WINAPI list_manager_QueryInterface(
     else if (IsEqualGUID( riid, &IID_IConnectionPointContainer ))
     {
         *obj = &mgr->IConnectionPointContainer_iface;
+    }
+    else if (IsEqualGUID( riid, &IID_IMarshal ) && mgr->ftm)
+    {
+        return IUnknown_QueryInterface( mgr->ftm, riid, obj );
     }
     else
     {
@@ -1930,6 +1936,7 @@ HRESULT list_manager_create( void **obj )
                            &mgr->IConnectionPointContainer_iface );
     connection_point_init( &mgr->events_cp, &IID_INetworkEvents,
                            &mgr->IConnectionPointContainer_iface );
+    CoCreateFreeThreadedMarshaler( (IUnknown *)&mgr->INetworkListManager_iface, &mgr->ftm );
 
     *obj = &mgr->INetworkListManager_iface;
     TRACE( "returning iface %p\n", *obj );

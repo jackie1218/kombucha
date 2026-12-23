@@ -3921,13 +3921,77 @@ static HRESULT WINAPI rmap_get_Uri(IResourceMap *iface, IUriRuntimeClass **uri)
     return hr;
 }
 
+static BOOL is_ms_appx_uri(const WCHAR *s)
+{
+    return s && (!_wcsnicmp(s, L"ms-appx://", 10) || !_wcsnicmp(s, L"ms-appx-web://", 14));
+}
+
+static HRESULT try_ms_appx_disk_fallback(struct mrm_store *store, const WCHAR *target_map,
+                                         const WCHAR *target_path, IResourceCandidate **value)
+{
+    WCHAR pkg_root[MAX_PATH] = {0};
+    WCHAR rel[MAX_PATH];
+    WCHAR full[MAX_PATH];
+    const WCHAR *sub = target_path;
+    size_t rlen, i;
+    DWORD attr;
+    struct pri_candidate cand;
+    struct mrm_eval_candidate eval;
+    HRESULT hr;
+
+    if (!sub || !sub[0]) return S_FALSE;
+    if (!_wcsnicmp(sub, L"Files/", 6)) sub += 6;
+    if (!sub[0]) return S_FALSE;
+
+    if (!mrm_store_find_package_root(store, target_map, pkg_root, ARRAY_SIZE(pkg_root)))
+    {
+        if (target_map && target_map[0]) return S_FALSE;
+        if (!mrm_get_current_package_info_helper(pkg_root, ARRAY_SIZE(pkg_root), NULL, 0, NULL, 0))
+            return S_FALSE;
+    }
+
+    rlen = wcslen(sub);
+    if (rlen >= ARRAY_SIZE(rel)) return S_FALSE;
+    memcpy(rel, sub, (rlen + 1) * sizeof(WCHAR));
+    for (i = 0; i < rlen; i++)
+        if (rel[i] == L'/') rel[i] = L'\\';
+
+    if (wcslen(pkg_root) + 1 + rlen >= ARRAY_SIZE(full)) return S_FALSE;
+    swprintf(full, ARRAY_SIZE(full), L"%s\\%s", pkg_root, rel);
+    attr = GetFileAttributesW(full);
+    if ((attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_DIRECTORY)) &&
+        rlen > 5 && !_wcsicmp(rel + rlen - 5, L".xaml"))
+    {
+        wcscpy(rel + rlen - 5, L".xbf");
+        swprintf(full, ARRAY_SIZE(full), L"%s\\%s", pkg_root, rel);
+        attr = GetFileAttributesW(full);
+    }
+    if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_DIRECTORY))
+        return S_FALSE;
+
+    memset(&cand, 0, sizeof(cand));
+    cand.kind = ResourceCandidateKind_File;
+    cand.value_str = rel;
+    cand.pri_dir = pkg_root;
+
+    memset(&eval, 0, sizeof(eval));
+    eval.cand = &cand;
+    eval.is_match = TRUE;
+    eval.is_default = TRUE;
+    eval.is_match_as_default = TRUE;
+
+    hr = resource_candidate_create_from_eval(&eval, value);
+    return SUCCEEDED(hr) ? S_OK : hr;
+}
+
 static HRESULT rmap_resolve_path(struct resource_map *impl, const WCHAR *resource,
                                  WCHAR **out_map, WCHAR **out_path)
 {
     *out_map = NULL;
     *out_path = NULL;
 
-    if (!_wcsnicmp(resource, L"ms-resource:", 12) || (resource[0] == L'@' && resource[1] == L'{'))
+    if (!_wcsnicmp(resource, L"ms-resource:", 12) || is_ms_appx_uri(resource) ||
+        (resource[0] == L'@' && resource[1] == L'{'))
     {
         WCHAR *pkg = NULL;
         if (!mrm_parse_resource_uri(resource, &pkg, out_map, out_path))
@@ -3958,19 +4022,37 @@ static HRESULT rmap_get_value_common(struct resource_map *impl, HSTRING resource
     UINT32 num_cands = 0, eval_count = 0, i;
     struct mrm_context_snapshot snap;
     struct mrm_eval_candidate *evals = NULL;
+    BOOL is_appx;
     HRESULT hr;
 
     if (!value) return E_INVALIDARG;
     *value = NULL;
     if (!resource || WindowsIsStringEmpty(resource)) return S_OK;
     res_str = WindowsGetStringRawBuffer(resource, NULL);
+    is_appx = is_ms_appx_uri(res_str);
 
     hr = rmap_resolve_path(impl, res_str, &target_map, &target_path);
     if (FAILED(hr)) return hr;
 
     hr = mrm_store_collect_candidates(impl->store, target_map, target_path, &cands, &num_cands, NULL);
-    /* Dot-to-slash fallback if literal key not found */
-    if (mrm_is_not_found_hr(hr) && wcschr(target_path, L'.'))
+    /* .xaml -> .xbf fallback in PRI for compiled XAML files */
+    if (mrm_is_not_found_hr(hr))
+    {
+        size_t tlen = wcslen(target_path);
+        if (tlen > 5 && !_wcsicmp(target_path + tlen - 5, L".xaml"))
+        {
+            WCHAR *xbf_path = malloc((tlen + 1) * sizeof(WCHAR));
+            if (xbf_path)
+            {
+                memcpy(xbf_path, target_path, (tlen - 5) * sizeof(WCHAR));
+                wcscpy(xbf_path + tlen - 5, L".xbf");
+                hr = mrm_store_collect_candidates(impl->store, target_map, xbf_path, &cands, &num_cands, NULL);
+                free(xbf_path);
+            }
+        }
+    }
+    /* Dot-to-slash fallback if literal key not found (skip for Files/ paths) */
+    if (mrm_is_not_found_hr(hr) && !is_appx && wcschr(target_path, L'.'))
     {
         WCHAR *alt = wcsdup(target_path);
         if (alt)
@@ -3981,6 +4063,14 @@ static HRESULT rmap_get_value_common(struct resource_map *impl, HSTRING resource
             hr = mrm_store_collect_candidates(impl->store, target_map, alt, &cands, &num_cands, NULL);
             free(alt);
         }
+    }
+    /* Disk fallback inside the package root for ms-appx:// URIs */
+    if (mrm_is_not_found_hr(hr) && is_appx)
+    {
+        HRESULT dhr = try_ms_appx_disk_fallback(impl->store, target_map, target_path, value);
+        free(target_map);
+        free(target_path);
+        return (dhr == S_FALSE) ? S_OK : dhr;
     }
     free(target_map);
     free(target_path);
@@ -4031,7 +4121,7 @@ static HRESULT WINAPI rmap_GetSubtree(IResourceMap *iface, HSTRING reference, IR
 {
     struct resource_map *impl = impl_from_IResourceMap(iface);
     const WCHAR *ref_str;
-    WCHAR *new_prefix;
+    WCHAR *target_map = NULL, *new_prefix = NULL;
     HRESULT hr;
 
     if (!map) return E_INVALIDARG;
@@ -4040,18 +4130,35 @@ static HRESULT WINAPI rmap_GetSubtree(IResourceMap *iface, HSTRING reference, IR
         return resource_map_create(impl->store, impl->map_name, impl->prefix, map);
 
     ref_str = WindowsGetStringRawBuffer(reference, NULL);
-    if (ref_str[0] == L'/')
-        new_prefix = join_resource_path(L"", ref_str + 1);
-    else
-        new_prefix = join_resource_path(impl->prefix, ref_str);
-    if (!new_prefix) return E_OUTOFMEMORY;
-
-    if (!mrm_store_has_subtree(impl->store, impl->map_name, new_prefix))
+    if (!_wcsnicmp(ref_str, L"ms-resource:", 12) || is_ms_appx_uri(ref_str) ||
+        (ref_str[0] == L'@' && ref_str[1] == L'{'))
     {
+        hr = rmap_resolve_path(impl, ref_str, &target_map, &new_prefix);
+        if (FAILED(hr)) return hr;
+    }
+    else
+    {
+        if (impl->map_name && impl->map_name[0])
+            target_map = wcsdup(impl->map_name);
+        if (ref_str[0] == L'/')
+            new_prefix = join_resource_path(L"", ref_str + 1);
+        else
+            new_prefix = join_resource_path(impl->prefix, ref_str);
+        if (!new_prefix)
+        {
+            free(target_map);
+            return E_OUTOFMEMORY;
+        }
+    }
+
+    if (!mrm_store_has_subtree(impl->store, target_map, new_prefix))
+    {
+        free(target_map);
         free(new_prefix);
         return S_OK; /* *map == NULL */
     }
-    hr = resource_map_create(impl->store, impl->map_name, new_prefix, map);
+    hr = resource_map_create(impl->store, target_map, new_prefix, map);
+    free(target_map);
     free(new_prefix);
     return hr;
 }
@@ -5000,7 +5107,7 @@ static HRESULT WINAPI rldr_GetString(IResourceLoader *iface, HSTRING resource, H
     if (!resource || WindowsIsStringEmpty(resource)) return S_OK;
 
     res = WindowsGetStringRawBuffer(resource, NULL);
-    if (!_wcsnicmp(res, L"ms-resource:", 12) || (res[0] == L'@' && res[1] == L'{'))
+    if (!_wcsnicmp(res, L"ms-resource:", 12) || is_ms_appx_uri(res) || (res[0] == L'@' && res[1] == L'{'))
     {
         WCHAR *p_pkg = NULL, *p_map = NULL, *p_path = NULL;
         if (!mrm_parse_resource_uri(res, &p_pkg, &p_map, &p_path))

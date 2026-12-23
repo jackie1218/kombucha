@@ -100,7 +100,7 @@ struct service_entry *grab_service(struct service_entry *service);
 void release_service(struct service_entry *service);
 void service_lock(struct service_entry *service);
 void service_unlock(struct service_entry *service);
-DWORD service_start(struct service_entry *service, DWORD service_argc, LPCWSTR *service_argv);
+DWORD service_start(struct service_entry *service, DWORD service_argc, LPCWSTR *service_argv, int lock_timeout);
 void notify_service_state(struct service_entry *service);
 
 /* Process functions */

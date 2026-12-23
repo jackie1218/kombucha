@@ -136,8 +136,8 @@ static HRESULT WINAPI automatic_updates_Invoke(
 static HRESULT WINAPI automatic_updates_DetectNow(
     IAutomaticUpdates *This )
 {
-    FIXME("\n");
-    return E_NOTIMPL;
+    TRACE("(%p)\n", This);
+    return S_OK;
 }
 
 static HRESULT WINAPI automatic_updates_Pause(
@@ -164,16 +164,18 @@ static HRESULT WINAPI automatic_updates_ShowSettingsDialog(
 static HRESULT WINAPI automatic_updates_EnableService(
     IAutomaticUpdates *This )
 {
-    FIXME("\n");
-    return E_NOTIMPL;
+    TRACE("(%p)\n", This);
+    return S_OK;
 }
 
 static HRESULT WINAPI automatic_updates_get_ServiceEnabled(
     IAutomaticUpdates *This,
     VARIANT_BOOL *retval )
 {
-    FIXME("%p\n", retval);
-    return E_NOTIMPL;
+    TRACE("(%p, %p)\n", This, retval);
+    if (!retval) return E_POINTER;
+    *retval = VARIANT_TRUE;
+    return S_OK;
 }
 
 static HRESULT WINAPI automatic_updates_get_Settings(

@@ -4,5 +4,6 @@ IMPORTS = combase
 SOURCES = \
 	captions.c \
 	classes.idl \
+	core.c \
 	main.c \
 	transcoder.c

@@ -1,11 +1,13 @@
 MODULE    = appwiz.cpl
-IMPORTS   = uuid urlmon advpack comctl32 advapi32 shell32 ole32 user32 comdlg32 bcrypt kernelbase
+IMPORTS   = uuid urlmon advpack comctl32 advapi32 shell32 ole32 user32 comdlg32 bcrypt combase kernelbase
 DELAYIMPORTS = msi
 
 SOURCES = \
 	addons.c \
 	appwiz.c \
 	appwiz.rc \
-	appwiz.svg
+	appwiz.svg \
+	classes.idl \
+	classic_app.c
 
 addons_EXTRADEFS = -DINSTALL_DATADIR="\"${datadir}\""

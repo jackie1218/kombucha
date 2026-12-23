@@ -31,28 +31,76 @@ import "windows.ui.composition.idl";
 
 namespace Windows.UI.WindowManagement
 {
+    typedef enum AppWindowClosedReason AppWindowClosedReason;
+    typedef enum AppWindowFrameStyle AppWindowFrameStyle;
+    typedef enum AppWindowPresentationKind AppWindowPresentationKind;
+    typedef enum AppWindowTitleBarVisibility AppWindowTitleBarVisibility;
     typedef enum WindowingEnvironmentKind WindowingEnvironmentKind;
 
+    interface IAppWindow;
+    interface IAppWindowChangedEventArgs;
+    interface IAppWindowClosedEventArgs;
+    interface IAppWindowCloseRequestedEventArgs;
+    interface IAppWindowFrame;
+    interface IAppWindowFrameStyle;
+    interface IAppWindowPlacement;
+    interface IAppWindowPresentationConfiguration;
+    interface IAppWindowPresentationConfigurationFactory;
+    interface IAppWindowPresenter;
+    interface IAppWindowStatics;
+    interface IAppWindowTitleBar;
+    interface IAppWindowTitleBarOcclusion;
+    interface IAppWindowTitleBarVisibility;
+    interface ICompactOverlayPresentationConfiguration;
+    interface IDefaultPresentationConfiguration;
     interface IDisplayRegion;
+    interface IFullScreenPresentationConfiguration;
     interface IWindowingEnvironment;
     interface IWindowingEnvironmentAddedEventArgs;
     interface IWindowingEnvironmentChangedEventArgs;
     interface IWindowingEnvironmentRemovedEventArgs;
     interface IWindowingEnvironmentStatics;
+    interface IWindowServicesStatics;
 
+    runtimeclass AppWindow;
+    runtimeclass AppWindowChangedEventArgs;
+    runtimeclass AppWindowClosedEventArgs;
+    runtimeclass AppWindowCloseRequestedEventArgs;
+    runtimeclass AppWindowFrame;
+    runtimeclass AppWindowPlacement;
+    runtimeclass AppWindowPresentationConfiguration;
+    runtimeclass AppWindowPresenter;
+    runtimeclass AppWindowTitleBar;
+    runtimeclass AppWindowTitleBarOcclusion;
+    runtimeclass CompactOverlayPresentationConfiguration;
+    runtimeclass DefaultPresentationConfiguration;
     runtimeclass DisplayRegion;
+    runtimeclass FullScreenPresentationConfiguration;
     runtimeclass WindowingEnvironment;
     runtimeclass WindowingEnvironmentAddedEventArgs;
     runtimeclass WindowingEnvironmentChangedEventArgs;
     runtimeclass WindowingEnvironmentRemovedEventArgs;
+    runtimeclass WindowServices;
 
     declare {
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.UI.WindowManagement.AppWindow *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.UI.WindowManagement.AppWindow *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Composition.IVisualElement *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.WindowManagement.AppWindowTitleBarOcclusion *>;
         interface Windows.Foundation.Collections.IIterable<Windows.UI.WindowManagement.DisplayRegion *>;
         interface Windows.Foundation.Collections.IIterable<Windows.UI.WindowManagement.WindowingEnvironment *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Composition.IVisualElement *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.WindowManagement.AppWindowTitleBarOcclusion *>;
         interface Windows.Foundation.Collections.IIterator<Windows.UI.WindowManagement.DisplayRegion *>;
         interface Windows.Foundation.Collections.IIterator<Windows.UI.WindowManagement.WindowingEnvironment *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Composition.IVisualElement *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Composition.IVisualElement *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.WindowManagement.AppWindowTitleBarOcclusion *>;
         interface Windows.Foundation.Collections.IVectorView<Windows.UI.WindowManagement.DisplayRegion *>;
         interface Windows.Foundation.Collections.IVectorView<Windows.UI.WindowManagement.WindowingEnvironment *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.WindowManagement.AppWindow *, Windows.UI.WindowManagement.AppWindowChangedEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.WindowManagement.AppWindow *, Windows.UI.WindowManagement.AppWindowClosedEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.WindowManagement.AppWindow *, Windows.UI.WindowManagement.AppWindowCloseRequestedEventArgs *>;
         interface Windows.Foundation.TypedEventHandler<Windows.UI.WindowManagement.DisplayRegion *, IInspectable *>;
         interface Windows.Foundation.TypedEventHandler<Windows.UI.WindowManagement.WindowingEnvironment *, Windows.UI.WindowManagement.WindowingEnvironmentChangedEventArgs *>;
     }
@@ -60,12 +108,291 @@ namespace Windows.UI.WindowManagement
     [
         contract(Windows.Foundation.UniversalApiContract, 8.0)
     ]
+    enum AppWindowClosedReason
+    {
+        Other         = 0,
+        AppInitiated  = 1,
+        UserInitiated = 2,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0)
+    ]
+    enum AppWindowFrameStyle
+    {
+        Default = 0,
+        NoFrame = 1,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0)
+    ]
+    enum AppWindowPresentationKind
+    {
+        Default        = 0,
+        CompactOverlay = 1,
+        FullScreen     = 2,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0)
+    ]
+    enum AppWindowTitleBarVisibility
+    {
+        Default      = 0,
+        AlwaysHidden = 1,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0)
+    ]
     enum WindowingEnvironmentKind
     {
-        Unknown = 0,
+        Unknown    = 0,
         Overlapped = 1,
-        Tiled = 2,
+        Tiled      = 2,
     };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.AppWindow),
+        uuid(663014a6-b75e-5dbd-995c-f0117fa3fb61)
+    ]
+    interface IAppWindow : IInspectable
+    {
+        [propget] HRESULT Content([out, retval] Windows.UI.UIContentRoot **value);
+        [propget] HRESULT DispatcherQueue([out, retval] Windows.System.DispatcherQueue **value);
+        [propget] HRESULT Frame([out, retval] Windows.UI.WindowManagement.AppWindowFrame **value);
+        [propget] HRESULT IsVisible([out, retval] boolean *value);
+        [propget] HRESULT PersistedStateId([out, retval] HSTRING *value);
+        [propput] HRESULT PersistedStateId([in] HSTRING value);
+        [propget] HRESULT Presenter([out, retval] Windows.UI.WindowManagement.AppWindowPresenter **value);
+        [propget] HRESULT Title([out, retval] HSTRING *value);
+        [propput] HRESULT Title([in] HSTRING value);
+        [propget] HRESULT TitleBar([out, retval] Windows.UI.WindowManagement.AppWindowTitleBar **value);
+        [propget] HRESULT UIContext([out, retval] Windows.UI.UIContext **value);
+        [propget] HRESULT WindowingEnvironment([out, retval] Windows.UI.WindowManagement.WindowingEnvironment **value);
+        HRESULT CloseAsync([out, retval] Windows.Foundation.IAsyncAction **operation);
+        HRESULT GetPlacement([out, retval] Windows.UI.WindowManagement.AppWindowPlacement **result);
+        HRESULT GetDisplayRegions([out, retval] Windows.Foundation.Collections.IVectorView<Windows.UI.WindowManagement.DisplayRegion *> **result);
+        HRESULT RequestMoveToDisplayRegion([in] Windows.UI.WindowManagement.DisplayRegion *display_region);
+        HRESULT RequestMoveAdjacentToCurrentView();
+        HRESULT RequestMoveAdjacentToWindow([in] Windows.UI.WindowManagement.AppWindow *anchor_window);
+        HRESULT RequestMoveRelativeToWindowContent([in] Windows.UI.WindowManagement.AppWindow *anchor_window, [in] Windows.Foundation.Point content_offset);
+        HRESULT RequestMoveRelativeToCurrentViewContent([in] Windows.Foundation.Point content_offset);
+        HRESULT RequestMoveRelativeToDisplayRegion([in] Windows.UI.WindowManagement.DisplayRegion *display_region, [in] Windows.Foundation.Point display_region_offset);
+        HRESULT RequestSize([in] Windows.Foundation.Size frame_size);
+        HRESULT TryShowAsync([out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        [eventadd] HRESULT Changed([in] Windows.Foundation.TypedEventHandler<Windows.UI.WindowManagement.AppWindow *, Windows.UI.WindowManagement.AppWindowChangedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Changed([in] EventRegistrationToken token);
+        [eventadd] HRESULT Closed([in] Windows.Foundation.TypedEventHandler<Windows.UI.WindowManagement.AppWindow *, Windows.UI.WindowManagement.AppWindowClosedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Closed([in] EventRegistrationToken token);
+        [eventadd] HRESULT CloseRequested([in] Windows.Foundation.TypedEventHandler<Windows.UI.WindowManagement.AppWindow *, Windows.UI.WindowManagement.AppWindowCloseRequestedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT CloseRequested([in] EventRegistrationToken token);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.AppWindow),
+        uuid(ff1f3ea3-b769-50ef-9873-108cd0e89746)
+    ]
+    interface IAppWindowStatics : IInspectable
+    {
+        HRESULT TryCreateAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.UI.WindowManagement.AppWindow *> **operation);
+        HRESULT ClearAllPersistedState();
+        HRESULT ClearPersistedState([in] HSTRING key);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.AppWindowChangedEventArgs),
+        uuid(1de1f3be-a655-55ad-b2b6-eb240f880356)
+    ]
+    interface IAppWindowChangedEventArgs : IInspectable
+    {
+        [propget] HRESULT DidAvailableWindowPresentationsChange([out, retval] boolean *value);
+        [propget] HRESULT DidDisplayRegionsChange([out, retval] boolean *value);
+        [propget] HRESULT DidFrameChange([out, retval] boolean *value);
+        [propget] HRESULT DidSizeChange([out, retval] boolean *value);
+        [propget] HRESULT DidTitleBarChange([out, retval] boolean *value);
+        [propget] HRESULT DidVisibilityChange([out, retval] boolean *value);
+        [propget] HRESULT DidWindowingEnvironmentChange([out, retval] boolean *value);
+        [propget] HRESULT DidWindowPresentationChange([out, retval] boolean *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.AppWindowClosedEventArgs),
+        uuid(cc7df816-9520-5a06-821e-456ad8b358aa)
+    ]
+    interface IAppWindowClosedEventArgs : IInspectable
+    {
+        [propget] HRESULT Reason([out, retval] Windows.UI.WindowManagement.AppWindowClosedReason *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.AppWindowCloseRequestedEventArgs),
+        uuid(e9ff01da-e7a2-57a8-8b5e-39c4003afdbb)
+    ]
+    interface IAppWindowCloseRequestedEventArgs : IInspectable
+    {
+        [propget] HRESULT Cancel([out, retval] boolean *value);
+        [propput] HRESULT Cancel([in] boolean value);
+        HRESULT GetDeferral([out, retval] Windows.Foundation.Deferral **result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.AppWindowFrame),
+        uuid(9ee22601-7e5d-52af-846b-01dc6c296567)
+    ]
+    interface IAppWindowFrame : IInspectable
+    {
+        [propget] HRESULT DragRegionVisuals([out, retval] Windows.Foundation.Collections.IVector<Windows.UI.Composition.IVisualElement *> **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.AppWindowFrame),
+        uuid(ac412946-e1ac-5230-944a-c60873dcf4a9)
+    ]
+    interface IAppWindowFrameStyle : IInspectable
+    {
+        HRESULT GetFrameStyle([out, retval] Windows.UI.WindowManagement.AppWindowFrameStyle *result);
+        HRESULT SetFrameStyle([in] Windows.UI.WindowManagement.AppWindowFrameStyle frame_style);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.AppWindowPlacement),
+        uuid(03dc815e-e7a9-5857-9c03-7d670594410e)
+    ]
+    interface IAppWindowPlacement : IInspectable
+    {
+        [propget] HRESULT DisplayRegion([out, retval] Windows.UI.WindowManagement.DisplayRegion **value);
+        [propget] HRESULT Offset([out, retval] Windows.Foundation.Point *value);
+        [propget] HRESULT Size([out, retval] Windows.Foundation.Size *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.AppWindowPresentationConfiguration),
+        uuid(b5a43ee3-df33-5e67-bd31-1072457300df)
+    ]
+    interface IAppWindowPresentationConfiguration : IInspectable
+    {
+        [propget] HRESULT Kind([out, retval] Windows.UI.WindowManagement.AppWindowPresentationKind *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.AppWindowPresentationConfiguration),
+        uuid(fd3606a6-7875-5de8-84ff-6351ee13dd0d)
+    ]
+    interface IAppWindowPresentationConfigurationFactory : IInspectable
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.DefaultPresentationConfiguration),
+        uuid(d8c2b53b-2168-5703-a853-d525589fe2b9)
+    ]
+    interface IDefaultPresentationConfiguration : IInspectable
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.CompactOverlayPresentationConfiguration),
+        uuid(a7e5750f-5730-56c6-8e1f-d63ff4d7980d)
+    ]
+    interface ICompactOverlayPresentationConfiguration : IInspectable
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.FullScreenPresentationConfiguration),
+        uuid(43d3dcd8-d2a8-503d-a626-15533d6d5f62)
+    ]
+    interface IFullScreenPresentationConfiguration : IInspectable
+    {
+        [propget] HRESULT IsExclusive([out, retval] boolean *value);
+        [propput] HRESULT IsExclusive([in] boolean value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.AppWindowPresenter),
+        uuid(5ae9ed73-e1fd-5317-ad78-5a3ed271bbde)
+    ]
+    interface IAppWindowPresenter : IInspectable
+    {
+        HRESULT GetConfiguration([out, retval] Windows.UI.WindowManagement.AppWindowPresentationConfiguration **result);
+        HRESULT IsPresentationSupported([in] Windows.UI.WindowManagement.AppWindowPresentationKind presentation_kind, [out, retval] boolean *result);
+        [overload("RequestPresentation")] HRESULT RequestPresentation([in] Windows.UI.WindowManagement.AppWindowPresentationConfiguration *configuration, [out, retval] boolean *result);
+        [overload("RequestPresentation")] HRESULT RequestPresentationByKind([in] Windows.UI.WindowManagement.AppWindowPresentationKind presentation_kind, [out, retval] boolean *result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.AppWindowTitleBar),
+        uuid(6e932c84-f644-541d-a2d7-0c262437842d)
+    ]
+    interface IAppWindowTitleBar : IInspectable
+    {
+        [propget] HRESULT BackgroundColor([out, retval] Windows.Foundation.IReference<Windows.UI.Color> **value);
+        [propput] HRESULT BackgroundColor([in] Windows.Foundation.IReference<Windows.UI.Color> *value);
+        [propget] HRESULT ButtonBackgroundColor([out, retval] Windows.Foundation.IReference<Windows.UI.Color> **value);
+        [propput] HRESULT ButtonBackgroundColor([in] Windows.Foundation.IReference<Windows.UI.Color> *value);
+        [propget] HRESULT ButtonForegroundColor([out, retval] Windows.Foundation.IReference<Windows.UI.Color> **value);
+        [propput] HRESULT ButtonForegroundColor([in] Windows.Foundation.IReference<Windows.UI.Color> *value);
+        [propget] HRESULT ButtonHoverBackgroundColor([out, retval] Windows.Foundation.IReference<Windows.UI.Color> **value);
+        [propput] HRESULT ButtonHoverBackgroundColor([in] Windows.Foundation.IReference<Windows.UI.Color> *value);
+        [propget] HRESULT ButtonHoverForegroundColor([out, retval] Windows.Foundation.IReference<Windows.UI.Color> **value);
+        [propput] HRESULT ButtonHoverForegroundColor([in] Windows.Foundation.IReference<Windows.UI.Color> *value);
+        [propget] HRESULT ButtonInactiveBackgroundColor([out, retval] Windows.Foundation.IReference<Windows.UI.Color> **value);
+        [propput] HRESULT ButtonInactiveBackgroundColor([in] Windows.Foundation.IReference<Windows.UI.Color> *value);
+        [propget] HRESULT ButtonInactiveForegroundColor([out, retval] Windows.Foundation.IReference<Windows.UI.Color> **value);
+        [propput] HRESULT ButtonInactiveForegroundColor([in] Windows.Foundation.IReference<Windows.UI.Color> *value);
+        [propget] HRESULT ButtonPressedBackgroundColor([out, retval] Windows.Foundation.IReference<Windows.UI.Color> **value);
+        [propput] HRESULT ButtonPressedBackgroundColor([in] Windows.Foundation.IReference<Windows.UI.Color> *value);
+        [propget] HRESULT ButtonPressedForegroundColor([out, retval] Windows.Foundation.IReference<Windows.UI.Color> **value);
+        [propput] HRESULT ButtonPressedForegroundColor([in] Windows.Foundation.IReference<Windows.UI.Color> *value);
+        [propget] HRESULT ExtendsContentIntoTitleBar([out, retval] boolean *value);
+        [propput] HRESULT ExtendsContentIntoTitleBar([in] boolean value);
+        [propget] HRESULT ForegroundColor([out, retval] Windows.Foundation.IReference<Windows.UI.Color> **value);
+        [propput] HRESULT ForegroundColor([in] Windows.Foundation.IReference<Windows.UI.Color> *value);
+        [propget] HRESULT InactiveBackgroundColor([out, retval] Windows.Foundation.IReference<Windows.UI.Color> **value);
+        [propput] HRESULT InactiveBackgroundColor([in] Windows.Foundation.IReference<Windows.UI.Color> *value);
+        [propget] HRESULT InactiveForegroundColor([out, retval] Windows.Foundation.IReference<Windows.UI.Color> **value);
+        [propput] HRESULT InactiveForegroundColor([in] Windows.Foundation.IReference<Windows.UI.Color> *value);
+        [propget] HRESULT IsVisible([out, retval] boolean *value);
+        HRESULT GetTitleBarOcclusions([out, retval] Windows.Foundation.Collections.IVectorView<Windows.UI.WindowManagement.AppWindowTitleBarOcclusion *> **result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.AppWindowTitleBar),
+        uuid(a215a4e3-6e7e-5651-8c3b-624819528154)
+    ]
+    interface IAppWindowTitleBarVisibility : IInspectable
+    {
+        HRESULT GetPreferredVisibility([out, retval] Windows.UI.WindowManagement.AppWindowTitleBarVisibility *result);
+        HRESULT SetPreferredVisibility([in] Windows.UI.WindowManagement.AppWindowTitleBarVisibility visibility_mode);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.AppWindowTitleBarOcclusion),
+        uuid(fea3cffd-2ccf-5fc3-aeae-f843876bf37e)
+    ]
+    interface IAppWindowTitleBarOcclusion : IInspectable
+    {
+        [propget] HRESULT OccludingRect([out, retval] Windows.Foundation.Rect *value);
+    }
 
     [
         contract(Windows.Foundation.UniversalApiContract, 8.0),
@@ -139,6 +466,145 @@ namespace Windows.UI.WindowManagement
 
     [
         contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.WindowServices),
+        uuid(cff4d519-50a6-5c64-97f6-c2d96add7f42)
+    ]
+    interface IWindowServicesStatics : IInspectable
+    {
+        HRESULT FindAllTopLevelWindowIds([out, retval] Windows.Foundation.Collections.IVectorView<Windows.UI.WindowId> **result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile),
+        static(Windows.UI.WindowManagement.IAppWindowStatics, Windows.Foundation.UniversalApiContract, 8.0),
+        threading(both)
+    ]
+    runtimeclass AppWindow
+    {
+        [default] interface Windows.UI.WindowManagement.IAppWindow;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass AppWindowChangedEventArgs
+    {
+        [default] interface Windows.UI.WindowManagement.IAppWindowChangedEventArgs;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass AppWindowClosedEventArgs
+    {
+        [default] interface Windows.UI.WindowManagement.IAppWindowClosedEventArgs;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass AppWindowCloseRequestedEventArgs
+    {
+        [default] interface Windows.UI.WindowManagement.IAppWindowCloseRequestedEventArgs;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass AppWindowFrame
+    {
+        [default] interface Windows.UI.WindowManagement.IAppWindowFrame;
+        [contract(Windows.Foundation.UniversalApiContract, 8.0)] interface Windows.UI.WindowManagement.IAppWindowFrameStyle;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass AppWindowPlacement
+    {
+        [default] interface Windows.UI.WindowManagement.IAppWindowPlacement;
+    }
+
+    [
+        composable(Windows.UI.WindowManagement.IAppWindowPresentationConfigurationFactory, public, Windows.Foundation.UniversalApiContract, 8.0),
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass AppWindowPresentationConfiguration
+    {
+        [default] interface Windows.UI.WindowManagement.IAppWindowPresentationConfiguration;
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 8.0),
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass DefaultPresentationConfiguration : Windows.UI.WindowManagement.AppWindowPresentationConfiguration
+    {
+        [default] interface Windows.UI.WindowManagement.IDefaultPresentationConfiguration;
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 8.0),
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass CompactOverlayPresentationConfiguration : Windows.UI.WindowManagement.AppWindowPresentationConfiguration
+    {
+        [default] interface Windows.UI.WindowManagement.ICompactOverlayPresentationConfiguration;
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 8.0),
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass FullScreenPresentationConfiguration : Windows.UI.WindowManagement.AppWindowPresentationConfiguration
+    {
+        [default] interface Windows.UI.WindowManagement.IFullScreenPresentationConfiguration;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass AppWindowPresenter
+    {
+        [default] interface Windows.UI.WindowManagement.IAppWindowPresenter;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass AppWindowTitleBar
+    {
+        [default] interface Windows.UI.WindowManagement.IAppWindowTitleBar;
+        [contract(Windows.Foundation.UniversalApiContract, 8.0)] interface Windows.UI.WindowManagement.IAppWindowTitleBarVisibility;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass AppWindowTitleBarOcclusion
+    {
+        [default] interface Windows.UI.WindowManagement.IAppWindowTitleBarOcclusion;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
         marshaling_behavior(agile)
     ]
     runtimeclass DisplayRegion
@@ -182,5 +648,53 @@ namespace Windows.UI.WindowManagement
     runtimeclass WindowingEnvironmentRemovedEventArgs
     {
         [default] interface Windows.UI.WindowManagement.IWindowingEnvironmentRemovedEventArgs;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile),
+        static(Windows.UI.WindowManagement.IWindowServicesStatics, Windows.Foundation.UniversalApiContract, 8.0),
+        threading(both)
+    ]
+    runtimeclass WindowServices
+    {
+    }
+}
+
+namespace Windows.UI.WindowManagement.Preview
+{
+    interface IWindowManagementPreview;
+    interface IWindowManagementPreviewStatics;
+
+    runtimeclass WindowManagementPreview;
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.Preview.WindowManagementPreview),
+        uuid(4ef55b0d-561d-513c-a67c-2c02b69cef41)
+    ]
+    interface IWindowManagementPreview : IInspectable
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.WindowManagement.Preview.WindowManagementPreview),
+        uuid(0f9725c6-c004-5a23-8fd2-8d092ce2704a)
+    ]
+    interface IWindowManagementPreviewStatics : IInspectable
+    {
+        HRESULT SetPreferredMinSize([in] Windows.UI.WindowManagement.AppWindow *window, [in] Windows.Foundation.Size preferred_frame_min_size);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile),
+        static(Windows.UI.WindowManagement.Preview.IWindowManagementPreviewStatics, Windows.Foundation.UniversalApiContract, 8.0),
+        threading(both)
+    ]
+    runtimeclass WindowManagementPreview
+    {
+        [default] interface Windows.UI.WindowManagement.Preview.IWindowManagementPreview;
     }
 }

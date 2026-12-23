@@ -1399,13 +1399,7 @@ DWORD __cdecl svcctl_StartServiceW(
     if (service->service_entry->config.dwStartType == SERVICE_DISABLED)
         return ERROR_SERVICE_DISABLED;
 
-    if (!scmdatabase_lock_startup(service->service_entry->db, 3000))
-        return ERROR_SERVICE_DATABASE_LOCKED;
-
-    err = service_start(service->service_entry, dwNumServiceArgs, lpServiceArgVectors);
-
-    scmdatabase_unlock_startup(service->service_entry->db);
-    return err;
+    return service_start(service->service_entry, dwNumServiceArgs, lpServiceArgVectors, 3000);
 }
 
 DWORD __cdecl svcctl_ControlService(

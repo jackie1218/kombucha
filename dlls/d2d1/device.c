@@ -164,10 +164,23 @@ static void d2d_device_context_draw(struct d2d_device_context *render_target, en
     }
     else
     {
-        scissor_rect.left = 0.0f;
-        scissor_rect.top = 0.0f;
+        scissor_rect.left = 0;
+        scissor_rect.top = 0;
         scissor_rect.right = render_target->pixel_size.width;
         scissor_rect.bottom = render_target->pixel_size.height;
+    }
+    if (render_target->has_internal_clip)
+    {
+        LONG cl = (LONG)ceilf(render_target->internal_clip_rect.left - 0.5f);
+        LONG ct = (LONG)ceilf(render_target->internal_clip_rect.top - 0.5f);
+        LONG cr = (LONG)ceilf(render_target->internal_clip_rect.right - 0.5f);
+        LONG cb = (LONG)ceilf(render_target->internal_clip_rect.bottom - 0.5f);
+        if (cl > scissor_rect.left) scissor_rect.left = cl;
+        if (ct > scissor_rect.top) scissor_rect.top = ct;
+        if (cr < scissor_rect.right) scissor_rect.right = cr;
+        if (cb < scissor_rect.bottom) scissor_rect.bottom = cb;
+        if (scissor_rect.right < scissor_rect.left) scissor_rect.right = scissor_rect.left;
+        if (scissor_rect.bottom < scissor_rect.top) scissor_rect.bottom = scissor_rect.top;
     }
     ID3D11DeviceContext1_RSSetScissorRects(context, 1, &scissor_rect);
     ID3D11DeviceContext1_RSSetState(context, render_target->rs);
@@ -215,6 +228,211 @@ static inline struct d2d_device_context *impl_from_ID2D1DeviceContext(ID2D1Devic
     return CONTAINING_RECORD(iface, struct d2d_device_context, ID2D1DeviceContext6_iface);
 }
 
+static inline struct d2d_device_context *impl_from_ID2D1DeviceContextInternal(IUnknown *iface)
+{
+    return CONTAINING_RECORD(iface, struct d2d_device_context, ID2D1DeviceContextInternal_iface);
+}
+
+static const GUID IID_ID2D1DeviceContextInternal =
+        {0x2ea67ed7, 0xd42e, 0x4c07, {0x9d, 0xd5, 0xa9, 0x1e, 0xa2, 0x3e, 0x01, 0xd2}};
+
+static HRESULT STDMETHODCALLTYPE d2d_dc_internal_QueryInterface(IUnknown *iface, REFIID iid, void **out)
+{
+    struct d2d_device_context *context = impl_from_ID2D1DeviceContextInternal(iface);
+    return IUnknown_QueryInterface(context->outer_unknown, iid, out);
+}
+
+static ULONG STDMETHODCALLTYPE d2d_dc_internal_AddRef(IUnknown *iface)
+{
+    struct d2d_device_context *context = impl_from_ID2D1DeviceContextInternal(iface);
+    return IUnknown_AddRef(context->outer_unknown);
+}
+
+static ULONG STDMETHODCALLTYPE d2d_dc_internal_Release(IUnknown *iface)
+{
+    struct d2d_device_context *context = impl_from_ID2D1DeviceContextInternal(iface);
+    return IUnknown_Release(context->outer_unknown);
+}
+
+#define DEFINE_D2D_DC_INT_SLOT(n) \
+static HRESULT STDMETHODCALLTYPE d2d_dc_internal_slot##n(IUnknown *iface, void *a1, void *a2, void *a3, void *a4) \
+{ \
+    FIXME("iface %p, slot %u (%p, %p, %p, %p) stub!\n", iface, n, a1, a2, a3, a4); \
+    return S_OK; \
+}
+
+DEFINE_D2D_DC_INT_SLOT(3)  DEFINE_D2D_DC_INT_SLOT(4)  DEFINE_D2D_DC_INT_SLOT(5)  DEFINE_D2D_DC_INT_SLOT(6)
+
+static HRESULT STDMETHODCALLTYPE d2d_dc_internal_slot7(IUnknown *iface, void *a1, void *a2, void *a3, void *a4)
+{
+    struct d2d_device_context *context = impl_from_ID2D1DeviceContextInternal(iface);
+    ID2D1Image *img = NULL;
+    ID2D1Bitmap *bmp = NULL;
+    if (a1 && SUCCEEDED(IUnknown_QueryInterface((IUnknown *)a1, &IID_ID2D1Image, (void **)&img)))
+    {
+        D2D1_SIZE_U sz = {0, 0};
+        if (SUCCEEDED(IUnknown_QueryInterface((IUnknown *)a1, &IID_ID2D1Bitmap, (void **)&bmp)))
+        {
+            sz = ID2D1Bitmap_GetPixelSize(bmp);
+            ID2D1Bitmap_Release(bmp);
+        }
+        TRACE("slot7 SetTarget dc=%p, img=%p (%ux%u), a2=%p, a3=%p, a4=%p.\n",
+                context, img, sz.width, sz.height, a2, a3, a4);
+        ID2D1DeviceContext6_SetTarget(&context->ID2D1DeviceContext6_iface, img);
+        ID2D1Image_Release(img);
+        return S_OK;
+    }
+    FIXME("iface %p, slot 7 (%p, %p, %p, %p) stub!\n", iface, a1, a2, a3, a4);
+    return S_OK;
+}
+
+static HRESULT STDMETHODCALLTYPE d2d_dc_internal_slot9(IUnknown *iface, void *a1, void *a2, void *a3, void *a4)
+{
+    struct d2d_device_context *context = impl_from_ID2D1DeviceContextInternal(iface);
+
+    TRACE("slot9 iface=%p, a1=%p, a2=%p, a3=%p, a4=%p.\n", iface, a1, a2, a3, a4);
+    if (a2)
+    {
+        const D2D1_RECT_U *ru = a2;
+        D2D1_RECT_F rf = { (float)ru->left, (float)ru->top, (float)ru->right, (float)ru->bottom };
+        d2d_clip_stack_push(&context->clip_stack, &rf);
+    }
+    else
+    {
+        d2d_clip_stack_pop(&context->clip_stack);
+    }
+    return S_OK;
+}
+
+DEFINE_D2D_DC_INT_SLOT(8)
+static HRESULT STDMETHODCALLTYPE d2d_dc_internal_slot10(IUnknown *iface, void *a1, void *a2, void *a3, void *a4)
+{
+    struct d2d_device_context *context = impl_from_ID2D1DeviceContextInternal(iface);
+
+    if (a1)
+    {
+        const D2D1_RECT_F *rc = a1;
+        context->internal_clip_rect = *rc;
+        context->has_internal_clip = TRUE;
+        TRACE("slot10 SetInternalClip dc=%p rect=(%.2f,%.2f,%.2f,%.2f) a2=%p a3=%p a4=%p.\n",
+                context, rc->left, rc->top, rc->right, rc->bottom, a2, a3, a4);
+    }
+    else
+    {
+        context->has_internal_clip = FALSE;
+        TRACE("slot10 ClearInternalClip dc=%p a2=%p a3=%p a4=%p.\n", context, a2, a3, a4);
+    }
+    return S_OK;
+}
+DEFINE_D2D_DC_INT_SLOT(11)
+
+static HRESULT STDMETHODCALLTYPE d2d_dc_internal_slot12(IUnknown *iface, void *a1, void *a2, void *a3, void *a4)
+{
+    TRACE("slot12 iface=%p, a1=%p, a2=%p, a3=%p, a4=%p.\n", iface, a1, a2, a3, a4);
+    if (!a1 || !a3)
+        return E_INVALIDARG;
+    return IUnknown_QueryInterface((IUnknown *)a1, &IID_ID2D1Bitmap1, (void **)a3);
+}
+
+DEFINE_D2D_DC_INT_SLOT(13) DEFINE_D2D_DC_INT_SLOT(14)
+
+static HRESULT STDMETHODCALLTYPE d2d_dc_internal_slot15(IUnknown *iface, void *a1, void *a2, void *a3, void *a4)
+{
+    struct d2d_device_context *context = impl_from_ID2D1DeviceContextInternal(iface);
+    HRESULT hr = S_OK;
+
+    TRACE("slot15 dc=%p, a1=%p, a2=%p, target_type=%d.\n", context, a1, a2, context->target.type);
+
+    if (a1 && context->d3d_device)
+    {
+        ID3D11DeviceContext *d3d_ctx = NULL;
+        ID3D11Device1_GetImmediateContext(context->d3d_device, &d3d_ctx);
+
+        if (d3d_ctx && context->target.type == D2D_TARGET_BITMAP && context->target.bitmap && context->target.bitmap->rtv)
+        {
+            D3D11_VIEWPORT vp = {0};
+            D3D11_RECT scissor = {0, 0, (LONG)context->target.bitmap->pixel_size.width,
+                    (LONG)context->target.bitmap->pixel_size.height};
+            ID3D11RenderTargetView *rtv = context->target.bitmap->rtv;
+            if (context->clip_stack.count)
+            {
+                const D2D1_RECT_F *cr = &context->clip_stack.stack[context->clip_stack.count - 1];
+                LONG cl = (LONG)ceilf(cr->left - 0.5f);
+                LONG ct = (LONG)ceilf(cr->top - 0.5f);
+                LONG cr_r = (LONG)ceilf(cr->right - 0.5f);
+                LONG cb = (LONG)ceilf(cr->bottom - 0.5f);
+                if (cl > scissor.left) scissor.left = cl;
+                if (ct > scissor.top) scissor.top = ct;
+                if (cr_r < scissor.right) scissor.right = cr_r;
+                if (cb < scissor.bottom) scissor.bottom = cb;
+            }
+            if (context->has_internal_clip)
+            {
+                LONG cl = (LONG)ceilf(context->internal_clip_rect.left - 0.5f);
+                LONG ct = (LONG)ceilf(context->internal_clip_rect.top - 0.5f);
+                LONG cr_r = (LONG)ceilf(context->internal_clip_rect.right - 0.5f);
+                LONG cb = (LONG)ceilf(context->internal_clip_rect.bottom - 0.5f);
+                if (cl > scissor.left) scissor.left = cl;
+                if (ct > scissor.top) scissor.top = ct;
+                if (cr_r < scissor.right) scissor.right = cr_r;
+                if (cb < scissor.bottom) scissor.bottom = cb;
+            }
+            if (scissor.left < 0) scissor.left = 0;
+            if (scissor.top < 0) scissor.top = 0;
+            if (scissor.right < scissor.left) scissor.right = scissor.left;
+            if (scissor.bottom < scissor.top) scissor.bottom = scissor.top;
+            vp.Width = (float)context->target.bitmap->pixel_size.width;
+            vp.Height = (float)context->target.bitmap->pixel_size.height;
+            vp.MaxDepth = 1.0f;
+            ID3D11DeviceContext_OMSetRenderTargets(d3d_ctx, 1, &rtv, NULL);
+            ID3D11DeviceContext_RSSetViewports(d3d_ctx, 1, &vp);
+            if (context->rs)
+                ID3D11DeviceContext_RSSetState(d3d_ctx, context->rs);
+            ID3D11DeviceContext_RSSetScissorRects(d3d_ctx, 1, &scissor);
+        }
+
+#ifdef _WIN64
+        {
+            typedef HRESULT (STDMETHODCALLTYPE *pfn_cb)(void *, void *, void *, void *);
+            void **vtbl = *(void ***)a1;
+            pfn_cb fn = (pfn_cb)vtbl[3];
+            TRACE("slot15 invoking a1->vtbl[3]=%p (a1=%p, d3d_ctx=%p, a2=%p).\n", fn, a1, d3d_ctx, a2);
+            hr = fn(a1, d3d_ctx, a2, NULL);
+            TRACE("slot15 callback returned hr=%#lx.\n", hr);
+        }
+#endif
+
+        if (d3d_ctx)
+            ID3D11DeviceContext_Release(d3d_ctx);
+    }
+    return hr;
+}
+
+DEFINE_D2D_DC_INT_SLOT(16) DEFINE_D2D_DC_INT_SLOT(17) DEFINE_D2D_DC_INT_SLOT(18)
+DEFINE_D2D_DC_INT_SLOT(19) DEFINE_D2D_DC_INT_SLOT(20) DEFINE_D2D_DC_INT_SLOT(21) DEFINE_D2D_DC_INT_SLOT(22)
+DEFINE_D2D_DC_INT_SLOT(23) DEFINE_D2D_DC_INT_SLOT(24) DEFINE_D2D_DC_INT_SLOT(25) DEFINE_D2D_DC_INT_SLOT(26)
+
+static const struct
+{
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(IUnknown *iface, REFIID iid, void **out);
+    ULONG (STDMETHODCALLTYPE *AddRef)(IUnknown *iface);
+    ULONG (STDMETHODCALLTYPE *Release)(IUnknown *iface);
+    HRESULT (STDMETHODCALLTYPE *slots[24])(IUnknown *iface, void *a1, void *a2, void *a3, void *a4);
+} d2d_device_context_internal_vtbl =
+{
+    d2d_dc_internal_QueryInterface,
+    d2d_dc_internal_AddRef,
+    d2d_dc_internal_Release,
+    {
+        d2d_dc_internal_slot3,  d2d_dc_internal_slot4,  d2d_dc_internal_slot5,  d2d_dc_internal_slot6,
+        d2d_dc_internal_slot7,  d2d_dc_internal_slot8,  d2d_dc_internal_slot9,  d2d_dc_internal_slot10,
+        d2d_dc_internal_slot11, d2d_dc_internal_slot12, d2d_dc_internal_slot13, d2d_dc_internal_slot14,
+        d2d_dc_internal_slot15, d2d_dc_internal_slot16, d2d_dc_internal_slot17, d2d_dc_internal_slot18,
+        d2d_dc_internal_slot19, d2d_dc_internal_slot20, d2d_dc_internal_slot21, d2d_dc_internal_slot22,
+        d2d_dc_internal_slot23, d2d_dc_internal_slot24, d2d_dc_internal_slot25, d2d_dc_internal_slot26,
+    },
+};
+
 static HRESULT STDMETHODCALLTYPE d2d_device_context_inner_QueryInterface(IUnknown *iface, REFIID iid, void **out)
 {
     struct d2d_device_context *context = impl_from_IUnknown(iface);
@@ -242,6 +460,12 @@ static HRESULT STDMETHODCALLTYPE d2d_device_context_inner_QueryInterface(IUnknow
         *out = &context->ID2D1GdiInteropRenderTarget_iface;
         return S_OK;
     }
+    else if (IsEqualGUID(iid, &IID_ID2D1DeviceContextInternal))
+    {
+        IUnknown_AddRef(&context->ID2D1DeviceContextInternal_iface);
+        *out = &context->ID2D1DeviceContextInternal_iface;
+        return S_OK;
+    }
 
     WARN("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(iid));
 
@@ -259,6 +483,8 @@ static ULONG STDMETHODCALLTYPE d2d_device_context_inner_AddRef(IUnknown *iface)
     return refcount;
 }
 
+static void d2d_glyph_cache_cleanup(struct d2d_device_context *context);
+
 static ULONG STDMETHODCALLTYPE d2d_device_context_inner_Release(IUnknown *iface)
 {
     struct d2d_device_context *context = impl_from_IUnknown(iface);
@@ -270,6 +496,9 @@ static ULONG STDMETHODCALLTYPE d2d_device_context_inner_Release(IUnknown *iface)
     {
         unsigned int i, j, k;
 
+        d2d_glyph_cache_cleanup(context);
+        if (context->dwrite_factory)
+            IDWriteFactory2_Release(context->dwrite_factory);
         d2d_clip_stack_cleanup(&context->clip_stack);
         IDWriteRenderingParams_Release(context->default_text_rendering_params);
         if (context->text_rendering_params)
@@ -1438,11 +1667,99 @@ static void d2d_device_context_draw_glyph_run_outline(struct d2d_device_context 
     ID2D1PathGeometry_Release(geometry);
 }
 
+#define D2D_GLYPH_CACHE_SETS 128
+#define D2D_GLYPH_CACHE_WAYS 4
+#define D2D_GLYPH_CACHE_ENTRIES (D2D_GLYPH_CACHE_SETS * D2D_GLYPH_CACHE_WAYS)
+#define D2D_GLYPH_CACHE_MAX_GLYPHS 256
+
+struct d2d_glyph_cache_entry
+{
+    BOOL valid;
+    BOOL empty;
+    UINT32 hash;
+    UINT64 lru_stamp;
+    IDWriteFontFace *font_face;
+    float font_em_size;
+    float m11, m12, m21, m22;
+    DWRITE_RENDERING_MODE rendering_mode;
+    DWRITE_MEASURING_MODE measuring_mode;
+    DWRITE_TEXT_ANTIALIAS_MODE antialias_mode;
+    DWRITE_TEXTURE_TYPE texture_type;
+    UINT8 is_sideways;
+    UINT8 bidi_level;
+    UINT8 has_advances;
+    UINT8 has_offsets;
+    UINT32 glyph_count;
+    UINT16 *glyph_indices;
+    FLOAT *glyph_advances;
+    DWRITE_GLYPH_OFFSET *glyph_offsets;
+    RECT bounds_rel;
+    ID2D1Bitmap *opacity_bitmap;
+    ID2D1BitmapBrush *opacity_brush;
+};
+
+static void d2d_glyph_cache_entry_clear(struct d2d_glyph_cache_entry *e)
+{
+    if (!e->valid)
+        return;
+    if (e->opacity_brush)
+        ID2D1BitmapBrush_Release(e->opacity_brush);
+    if (e->opacity_bitmap)
+        ID2D1Bitmap_Release(e->opacity_bitmap);
+    if (e->font_face)
+        IDWriteFontFace_Release(e->font_face);
+    free(e->glyph_indices);
+    free(e->glyph_advances);
+    free(e->glyph_offsets);
+    memset(e, 0, sizeof(*e));
+}
+
+static void d2d_glyph_cache_cleanup(struct d2d_device_context *context)
+{
+    unsigned int i;
+
+    if (!context->glyph_cache)
+        return;
+    for (i = 0; i < D2D_GLYPH_CACHE_ENTRIES; ++i)
+        d2d_glyph_cache_entry_clear(&context->glyph_cache[i]);
+    free(context->glyph_cache);
+    context->glyph_cache = NULL;
+}
+
+static UINT32 d2d_fnv1a_bytes(UINT32 h, const void *data, size_t len)
+{
+    const BYTE *p = data;
+    size_t i;
+
+    for (i = 0; i < len; ++i)
+    {
+        h ^= p[i];
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static IDWriteFactory2 *d2d_device_context_get_dwrite_factory(struct d2d_device_context *context)
+{
+    HRESULT hr;
+
+    if (!context->dwrite_factory)
+    {
+        if (FAILED(hr = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, &IID_IDWriteFactory2,
+                (IUnknown **)&context->dwrite_factory)))
+        {
+            ERR("Failed to create dwrite factory, hr %#lx.\n", hr);
+            return NULL;
+        }
+    }
+    return context->dwrite_factory;
+}
+
 static HRESULT d2d_device_context_get_glyph_run_analysis(struct d2d_device_context *context,
         D2D1_POINT_2F baseline_origin, const DWRITE_GLYPH_RUN *glyph_run,
         DWRITE_RENDERING_MODE rendering_mode, DWRITE_MEASURING_MODE measuring_mode,
-        DWRITE_TEXT_ANTIALIAS_MODE antialias_mode, DWRITE_TEXTURE_TYPE *texture_type,
-        IDWriteGlyphRunAnalysis **result)
+        DWRITE_TEXT_ANTIALIAS_MODE antialias_mode, const DWRITE_MATRIX *override_matrix,
+        DWRITE_TEXTURE_TYPE *texture_type, IDWriteGlyphRunAnalysis **result)
 {
     IDWriteGlyphRunAnalysis *analysis;
     IDWriteFactory2 *dwrite_factory;
@@ -1453,29 +1770,31 @@ static HRESULT d2d_device_context_get_glyph_run_analysis(struct d2d_device_conte
 
     *result = NULL;
 
-    if (FAILED(hr = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, &IID_IDWriteFactory2,
-            (IUnknown **)&dwrite_factory)))
+    if (!(dwrite_factory = d2d_device_context_get_dwrite_factory(context)))
+        return E_FAIL;
+
+    if (override_matrix)
     {
-        ERR("Failed to create dwrite factory, hr %#lx.\n", hr);
-        return hr;
+        m = *override_matrix;
     }
+    else
+    {
+        transform = &context->drawing_state.transform;
 
-    transform = &context->drawing_state.transform;
+        scale_x = context->desc.dpiX / 96.0f;
+        m.m11 = transform->_11 * scale_x;
+        m.m21 = transform->_21 * scale_x;
+        m.dx  = transform->_31 * scale_x;
 
-    scale_x = context->desc.dpiX / 96.0f;
-    m.m11 = transform->_11 * scale_x;
-    m.m21 = transform->_21 * scale_x;
-    m.dx  = transform->_31 * scale_x;
-
-    scale_y = context->desc.dpiY / 96.0f;
-    m.m12 = transform->_12 * scale_y;
-    m.m22 = transform->_22 * scale_y;
-    m.dy  = transform->_32 * scale_y;
+        scale_y = context->desc.dpiY / 96.0f;
+        m.m12 = transform->_12 * scale_y;
+        m.m22 = transform->_22 * scale_y;
+        m.dy  = transform->_32 * scale_y;
+    }
 
     hr = IDWriteFactory2_CreateGlyphRunAnalysis(dwrite_factory, glyph_run, &m, rendering_mode,
             measuring_mode, DWRITE_GRID_FIT_MODE_DEFAULT, antialias_mode, baseline_origin.x,
             baseline_origin.y, &analysis);
-    IDWriteFactory2_Release(dwrite_factory);
     if (FAILED(hr))
     {
         ERR("Failed to create glyph run analysis, hr %#lx.\n", hr);
@@ -1501,7 +1820,7 @@ static void d2d_device_context_draw_glyph_run_bitmap(struct d2d_device_context *
     ID2D1BitmapBrush *opacity_brush = NULL;
     D2D1_BITMAP_PROPERTIES bitmap_desc;
     ID2D1Bitmap *opacity_bitmap = NULL;
-    IDWriteGlyphRunAnalysis *analysis;
+    IDWriteGlyphRunAnalysis *analysis = NULL;
     DWRITE_TEXTURE_TYPE texture_type;
     D2D1_BRUSH_PROPERTIES brush_desc;
     D2D1_MATRIX_3X2_F *transform, m;
@@ -1513,8 +1832,228 @@ static void d2d_device_context_draw_glyph_run_bitmap(struct d2d_device_context *
     RECT bounds;
     HRESULT hr;
 
+    scale_x = context->desc.dpiX / 96.0f;
+    scale_y = context->desc.dpiY / 96.0f;
+    transform = &context->drawing_state.transform;
+
+    /* Fast path: translation-invariant glyph-run alpha bitmap cache */
+    if (glyph_run->glyphCount > 0 && glyph_run->glyphCount <= D2D_GLYPH_CACHE_MAX_GLYPHS && glyph_run->fontFace)
+    {
+        float m11 = transform->_11 * scale_x;
+        float m12 = transform->_12 * scale_y;
+        float m21 = transform->_21 * scale_x;
+        float m22 = transform->_22 * scale_y;
+        float tx = baseline_origin.x * m11 + baseline_origin.y * m21 + transform->_31 * scale_x;
+        float ty = baseline_origin.x * m12 + baseline_origin.y * m22 + transform->_32 * scale_y;
+        LONG ix = (LONG)floorf(tx + 0.5f);
+        LONG iy = (LONG)floorf(ty + 0.5f);
+        UINT8 is_sw = glyph_run->isSideways ? 1 : 0;
+        UINT8 bidi = (UINT8)(glyph_run->bidiLevel & 0xff);
+        UINT8 has_adv = glyph_run->glyphAdvances ? 1 : 0;
+        UINT8 has_off = glyph_run->glyphOffsets ? 1 : 0;
+        UINT32 h = 2166136261u;
+        unsigned int set_base, way, victim;
+        UINT64 oldest = ~(UINT64)0;
+        struct d2d_glyph_cache_entry *hit = NULL;
+
+        if (!context->glyph_cache)
+            context->glyph_cache = calloc(D2D_GLYPH_CACHE_ENTRIES, sizeof(*context->glyph_cache));
+
+        if (context->glyph_cache)
+        {
+            h = d2d_fnv1a_bytes(h, &glyph_run->fontFace, sizeof(glyph_run->fontFace));
+            h = d2d_fnv1a_bytes(h, &glyph_run->fontEmSize, sizeof(glyph_run->fontEmSize));
+            h = d2d_fnv1a_bytes(h, &m11, sizeof(m11));
+            h = d2d_fnv1a_bytes(h, &m12, sizeof(m12));
+            h = d2d_fnv1a_bytes(h, &m21, sizeof(m21));
+            h = d2d_fnv1a_bytes(h, &m22, sizeof(m22));
+            h = d2d_fnv1a_bytes(h, &rendering_mode, sizeof(rendering_mode));
+            h = d2d_fnv1a_bytes(h, &measuring_mode, sizeof(measuring_mode));
+            h = d2d_fnv1a_bytes(h, &antialias_mode, sizeof(antialias_mode));
+            h = d2d_fnv1a_bytes(h, &is_sw, sizeof(is_sw));
+            h = d2d_fnv1a_bytes(h, &bidi, sizeof(bidi));
+            h = d2d_fnv1a_bytes(h, &glyph_run->glyphCount, sizeof(glyph_run->glyphCount));
+            h = d2d_fnv1a_bytes(h, glyph_run->glyphIndices, glyph_run->glyphCount * sizeof(UINT16));
+            if (has_adv)
+                h = d2d_fnv1a_bytes(h, glyph_run->glyphAdvances, glyph_run->glyphCount * sizeof(FLOAT));
+            if (has_off)
+                h = d2d_fnv1a_bytes(h, glyph_run->glyphOffsets, glyph_run->glyphCount * sizeof(DWRITE_GLYPH_OFFSET));
+
+            set_base = (h & (D2D_GLYPH_CACHE_SETS - 1)) * D2D_GLYPH_CACHE_WAYS;
+            victim = set_base;
+            for (way = 0; way < D2D_GLYPH_CACHE_WAYS; ++way)
+            {
+                struct d2d_glyph_cache_entry *e = &context->glyph_cache[set_base + way];
+                if (!e->valid)
+                {
+                    victim = set_base + way;
+                    oldest = 0;
+                    continue;
+                }
+                if (e->lru_stamp < oldest)
+                {
+                    oldest = e->lru_stamp;
+                    victim = set_base + way;
+                }
+                if (e->hash == h && e->font_face == glyph_run->fontFace &&
+                    e->font_em_size == glyph_run->fontEmSize &&
+                    e->m11 == m11 && e->m12 == m12 && e->m21 == m21 && e->m22 == m22 &&
+                    e->rendering_mode == rendering_mode && e->measuring_mode == measuring_mode &&
+                    e->antialias_mode == antialias_mode && e->is_sideways == is_sw &&
+                    e->bidi_level == bidi && e->glyph_count == glyph_run->glyphCount &&
+                    e->has_advances == has_adv && e->has_offsets == has_off &&
+                    !memcmp(e->glyph_indices, glyph_run->glyphIndices, glyph_run->glyphCount * sizeof(UINT16)) &&
+                    (!has_adv || !memcmp(e->glyph_advances, glyph_run->glyphAdvances, glyph_run->glyphCount * sizeof(FLOAT))) &&
+                    (!has_off || !memcmp(e->glyph_offsets, glyph_run->glyphOffsets, glyph_run->glyphCount * sizeof(DWRITE_GLYPH_OFFSET))))
+                {
+                    hit = e;
+                    break;
+                }
+            }
+
+            if (!hit)
+            {
+                DWRITE_MATRIX m_rel = { m11, m12, m21, m22, 0.0f, 0.0f };
+                D2D1_POINT_2F zero_origin = { 0.0f, 0.0f };
+                struct d2d_glyph_cache_entry *e = &context->glyph_cache[victim];
+
+                hr = d2d_device_context_get_glyph_run_analysis(context, zero_origin, glyph_run,
+                        rendering_mode, measuring_mode, antialias_mode, &m_rel, &texture_type, &analysis);
+                if (SUCCEEDED(hr))
+                {
+                    hr = IDWriteGlyphRunAnalysis_GetAlphaTextureBounds(analysis, texture_type, &bounds);
+                    if (SUCCEEDED(hr))
+                    {
+                        d2d_size_set(&bitmap_size, bounds.right - bounds.left, bounds.bottom - bounds.top);
+                        d2d_glyph_cache_entry_clear(e);
+                        e->glyph_indices = malloc(glyph_run->glyphCount * sizeof(UINT16));
+                        if (has_adv)
+                            e->glyph_advances = malloc(glyph_run->glyphCount * sizeof(FLOAT));
+                        if (has_off)
+                            e->glyph_offsets = malloc(glyph_run->glyphCount * sizeof(DWRITE_GLYPH_OFFSET));
+
+                        if (e->glyph_indices && (!has_adv || e->glyph_advances) && (!has_off || e->glyph_offsets))
+                        {
+                            BOOL ok = TRUE;
+
+                            memcpy(e->glyph_indices, glyph_run->glyphIndices, glyph_run->glyphCount * sizeof(UINT16));
+                            if (has_adv)
+                                memcpy(e->glyph_advances, glyph_run->glyphAdvances, glyph_run->glyphCount * sizeof(FLOAT));
+                            if (has_off)
+                                memcpy(e->glyph_offsets, glyph_run->glyphOffsets, glyph_run->glyphCount * sizeof(DWRITE_GLYPH_OFFSET));
+
+                            if (!bitmap_size.width || !bitmap_size.height)
+                            {
+                                e->empty = TRUE;
+                            }
+                            else
+                            {
+                                if (texture_type == DWRITE_TEXTURE_CLEARTYPE_3x1)
+                                    bitmap_size.width *= 3;
+                                opacity_values_size = bitmap_size.height * bitmap_size.width;
+                                opacity_values = calloc(bitmap_size.height, bitmap_size.width);
+                                if (!opacity_values ||
+                                    FAILED(IDWriteGlyphRunAnalysis_CreateAlphaTexture(analysis, texture_type,
+                                            &bounds, opacity_values, opacity_values_size)))
+                                {
+                                    ok = FALSE;
+                                }
+                                else
+                                {
+                                    bitmap_desc.pixelFormat.format = DXGI_FORMAT_A8_UNORM;
+                                    bitmap_desc.pixelFormat.alphaMode = D2D1_ALPHA_MODE_PREMULTIPLIED;
+                                    bitmap_desc.dpiX = context->desc.dpiX;
+                                    if (texture_type == DWRITE_TEXTURE_CLEARTYPE_3x1)
+                                        bitmap_desc.dpiX *= 3.0f;
+                                    bitmap_desc.dpiY = context->desc.dpiY;
+                                    brush_desc.opacity = 1.0f;
+                                    brush_desc.transform = identity;
+                                    if (FAILED(d2d_device_context_CreateBitmap(&context->ID2D1DeviceContext6_iface,
+                                            bitmap_size, opacity_values, bitmap_size.width, &bitmap_desc, &e->opacity_bitmap)) ||
+                                        FAILED(d2d_device_context_CreateBitmapBrush(&context->ID2D1DeviceContext6_iface,
+                                            e->opacity_bitmap, NULL, &brush_desc, &e->opacity_brush)))
+                                    {
+                                        ok = FALSE;
+                                    }
+                                }
+                                free(opacity_values);
+                                opacity_values = NULL;
+                            }
+
+                            if (ok)
+                            {
+                                e->valid = TRUE;
+                                e->hash = h;
+                                e->font_face = glyph_run->fontFace;
+                                IDWriteFontFace_AddRef(e->font_face);
+                                e->font_em_size = glyph_run->fontEmSize;
+                                e->m11 = m11; e->m12 = m12; e->m21 = m21; e->m22 = m22;
+                                e->rendering_mode = rendering_mode;
+                                e->measuring_mode = measuring_mode;
+                                e->antialias_mode = antialias_mode;
+                                e->texture_type = texture_type;
+                                e->is_sideways = is_sw;
+                                e->bidi_level = bidi;
+                                e->has_advances = has_adv;
+                                e->has_offsets = has_off;
+                                e->glyph_count = glyph_run->glyphCount;
+                                e->bounds_rel = bounds;
+                                hit = e;
+                            }
+                            else
+                            {
+                                e->valid = TRUE;
+                                d2d_glyph_cache_entry_clear(e);
+                            }
+                        }
+                        else
+                        {
+                            free(e->glyph_indices);
+                            free(e->glyph_advances);
+                            free(e->glyph_offsets);
+                            memset(e, 0, sizeof(*e));
+                        }
+                    }
+                    IDWriteGlyphRunAnalysis_Release(analysis);
+                    analysis = NULL;
+                }
+            }
+
+            if (hit)
+            {
+                hit->lru_stamp = ++context->glyph_cache_clock;
+                if (hit->empty || !hit->opacity_brush)
+                    return;
+
+                d2d_rect_set(&run_rect,
+                        (hit->bounds_rel.left + ix) / scale_x,
+                        (hit->bounds_rel.top + iy) / scale_y,
+                        (hit->bounds_rel.right + ix) / scale_x,
+                        (hit->bounds_rel.bottom + iy) / scale_y);
+
+                m = identity;
+                m._31 = run_rect.left;
+                m._32 = run_rect.top;
+                ID2D1BitmapBrush_SetTransform(hit->opacity_brush, &m);
+
+                if (SUCCEEDED(ID2D1Factory_CreateRectangleGeometry(context->factory, &run_rect, &geometry)))
+                {
+                    m = *transform;
+                    *transform = identity;
+                    d2d_device_context_fill_geometry(context,
+                            unsafe_impl_from_ID2D1Geometry((ID2D1Geometry *)geometry),
+                            unsafe_impl_from_ID2D1Brush(brush),
+                            unsafe_impl_from_ID2D1Brush((ID2D1Brush *)hit->opacity_brush));
+                    *transform = m;
+                    ID2D1RectangleGeometry_Release(geometry);
+                }
+                return;
+            }
+        }
+    }
+
     hr = d2d_device_context_get_glyph_run_analysis(context, baseline_origin, glyph_run,
-            rendering_mode, measuring_mode, antialias_mode, &texture_type, &analysis);
+            rendering_mode, measuring_mode, antialias_mode, NULL, &texture_type, &analysis);
     if (FAILED(hr))
     {
         ERR("Failed to create glyph run analysis, hr %#lx.\n", hr);
@@ -1563,8 +2102,6 @@ static void d2d_device_context_draw_glyph_run_bitmap(struct d2d_device_context *
         goto done;
     }
 
-    scale_x = context->desc.dpiX / 96.0f;
-    scale_y = context->desc.dpiY / 96.0f;
     d2d_rect_set(&run_rect, bounds.left / scale_x, bounds.top / scale_y,
             bounds.right / scale_x, bounds.bottom / scale_y);
 
@@ -1588,7 +2125,6 @@ static void d2d_device_context_draw_glyph_run_bitmap(struct d2d_device_context *
         goto done;
     }
 
-    transform = &context->drawing_state.transform;
     m = *transform;
     *transform = identity;
     d2d_device_context_fill_geometry(context, unsafe_impl_from_ID2D1Geometry((ID2D1Geometry *)geometry),
@@ -1603,7 +2139,8 @@ done:
     if (opacity_bitmap)
         ID2D1Bitmap_Release(opacity_bitmap);
     free(opacity_values);
-    IDWriteGlyphRunAnalysis_Release(analysis);
+    if (analysis)
+        IDWriteGlyphRunAnalysis_Release(analysis);
 }
 
 static HRESULT d2d_device_context_get_text_rendering_mode(struct d2d_device_context *context,
@@ -1880,8 +2417,19 @@ static void STDMETHODCALLTYPE d2d_device_context_PopLayer(ID2D1DeviceContext6 *i
 static HRESULT STDMETHODCALLTYPE d2d_device_context_Flush(ID2D1DeviceContext6 *iface, D2D1_TAG *tag1, D2D1_TAG *tag2)
 {
     struct d2d_device_context *context = impl_from_ID2D1DeviceContext(iface);
+    ID3D11DeviceContext *d3d_context = NULL;
 
-    FIXME("iface %p, tag1 %p, tag2 %p stub!\n", iface, tag1, tag2);
+    TRACE("iface %p, tag1 %p, tag2 %p.\n", iface, tag1, tag2);
+
+    if (context->d3d_device)
+    {
+        ID3D11Device1_GetImmediateContext(context->d3d_device, &d3d_context);
+        if (d3d_context)
+        {
+            ID3D11DeviceContext_Flush(d3d_context);
+            ID3D11DeviceContext_Release(d3d_context);
+        }
+    }
 
     if (context->ops && context->ops->device_context_present)
         context->ops->device_context_present(context->outer_unknown);
@@ -2089,6 +2637,8 @@ static HRESULT STDMETHODCALLTYPE d2d_device_context_EndDraw(ID2D1DeviceContext6 
     HRESULT hr;
 
     TRACE("iface %p, tag1 %p, tag2 %p.\n", iface, tag1, tag2);
+
+    context->has_internal_clip = FALSE;
 
     if (context->target.type == D2D_TARGET_COMMAND_LIST)
     {
@@ -2530,7 +3080,7 @@ static HRESULT STDMETHODCALLTYPE d2d_device_context_GetGlyphRunWorldBounds(ID2D1
     else
     {
         if (FAILED(hr = d2d_device_context_get_glyph_run_analysis(context, baseline_origin,
-                glyph_run, rendering_mode, measuring_mode, antialias_mode, &texture_type, &analysis)))
+                glyph_run, rendering_mode, measuring_mode, antialias_mode, NULL, &texture_type, &analysis)))
         {
             return hr;
         }
@@ -2587,6 +3137,8 @@ static void STDMETHODCALLTYPE d2d_device_context_SetTarget(ID2D1DeviceContext6 *
     HRESULT hr;
 
     TRACE("iface %p, target %p.\n", iface, target);
+
+    context->has_internal_clip = FALSE;
 
     if (!target)
     {
@@ -4295,6 +4847,7 @@ static HRESULT d2d_device_context_init(struct d2d_device_context *render_target,
     render_target->ID2D1DeviceContext6_iface.lpVtbl = &d2d_device_context_vtbl;
     render_target->ID2D1GdiInteropRenderTarget_iface.lpVtbl = &d2d_gdi_interop_render_target_vtbl;
     render_target->IDWriteTextRenderer_iface.lpVtbl = &d2d_text_renderer_vtbl;
+    render_target->ID2D1DeviceContextInternal_iface.lpVtbl = (const IUnknownVtbl *)&d2d_device_context_internal_vtbl;
     render_target->IUnknown_iface.lpVtbl = &d2d_device_context_inner_unknown_vtbl;
     render_target->refcount = 1;
     ID2D1Device1_GetFactory((ID2D1Device1 *)&device->ID2D1Device6_iface, &render_target->factory);
@@ -4553,8 +5106,17 @@ HRESULT d2d_d3d_create_render_target(struct d2d_device *device, IDXGISurface *su
     return S_OK;
 }
 
+static const GUID IID_ID2D1DeviceInternal = {0x46fdbfea, 0x53f8, 0x440c, {0xb9, 0xe2, 0x81, 0xdf, 0xec, 0x61, 0x2a, 0x72}};
+
+static inline struct d2d_device *impl_from_ID2D1DeviceInternal(IUnknown *iface)
+{
+    return CONTAINING_RECORD(iface, struct d2d_device, ID2D1DeviceInternal_iface);
+}
+
 static HRESULT WINAPI d2d_device_QueryInterface(ID2D1Device6 *iface, REFIID iid, void **out)
 {
+    struct d2d_device *device = impl_from_ID2D1Device(iface);
+
     TRACE("iface %p, iid %s, out %p.\n", iface, debugstr_guid(iid), out);
 
     if (IsEqualGUID(iid, &IID_ID2D1Device6)
@@ -4569,6 +5131,13 @@ static HRESULT WINAPI d2d_device_QueryInterface(ID2D1Device6 *iface, REFIID iid,
     {
         ID2D1Device6_AddRef(iface);
         *out = iface;
+        return S_OK;
+    }
+
+    if (IsEqualGUID(iid, &IID_ID2D1DeviceInternal))
+    {
+        ID2D1Device6_AddRef(iface);
+        *out = &device->ID2D1DeviceInternal_iface;
         return S_OK;
     }
 
@@ -4839,6 +5408,55 @@ struct d2d_device *unsafe_impl_from_ID2D1Device(ID2D1Device1 *iface)
     return CONTAINING_RECORD(iface, struct d2d_device, ID2D1Device6_iface);
 }
 
+static HRESULT WINAPI d2d_device_internal_QueryInterface(IUnknown *iface, REFIID iid, void **out)
+{
+    struct d2d_device *device = impl_from_ID2D1DeviceInternal(iface);
+    return d2d_device_QueryInterface(&device->ID2D1Device6_iface, iid, out);
+}
+
+static ULONG WINAPI d2d_device_internal_AddRef(IUnknown *iface)
+{
+    struct d2d_device *device = impl_from_ID2D1DeviceInternal(iface);
+    return d2d_device_AddRef(&device->ID2D1Device6_iface);
+}
+
+static ULONG WINAPI d2d_device_internal_Release(IUnknown *iface)
+{
+    struct d2d_device *device = impl_from_ID2D1DeviceInternal(iface);
+    return d2d_device_Release(&device->ID2D1Device6_iface);
+}
+
+#define DEFINE_D2D_DEV_INT_STUB(n) \
+static HRESULT WINAPI d2d_device_internal_slot##n(IUnknown *iface, void *a1, void *a2, void *a3, void *a4) \
+{ \
+    FIXME("iface %p, slot %u (%p, %p, %p, %p) stub!\n", iface, n, a1, a2, a3, a4); \
+    return S_OK; \
+}
+
+DEFINE_D2D_DEV_INT_STUB(3)  DEFINE_D2D_DEV_INT_STUB(4)  DEFINE_D2D_DEV_INT_STUB(5)  DEFINE_D2D_DEV_INT_STUB(6)
+DEFINE_D2D_DEV_INT_STUB(7)  DEFINE_D2D_DEV_INT_STUB(8)  DEFINE_D2D_DEV_INT_STUB(9)  DEFINE_D2D_DEV_INT_STUB(10)
+DEFINE_D2D_DEV_INT_STUB(11) DEFINE_D2D_DEV_INT_STUB(12) DEFINE_D2D_DEV_INT_STUB(13) DEFINE_D2D_DEV_INT_STUB(14)
+DEFINE_D2D_DEV_INT_STUB(15) DEFINE_D2D_DEV_INT_STUB(16) DEFINE_D2D_DEV_INT_STUB(17) DEFINE_D2D_DEV_INT_STUB(18)
+DEFINE_D2D_DEV_INT_STUB(19) DEFINE_D2D_DEV_INT_STUB(20) DEFINE_D2D_DEV_INT_STUB(21) DEFINE_D2D_DEV_INT_STUB(22)
+DEFINE_D2D_DEV_INT_STUB(23) DEFINE_D2D_DEV_INT_STUB(24) DEFINE_D2D_DEV_INT_STUB(25) DEFINE_D2D_DEV_INT_STUB(26)
+DEFINE_D2D_DEV_INT_STUB(27) DEFINE_D2D_DEV_INT_STUB(28) DEFINE_D2D_DEV_INT_STUB(29) DEFINE_D2D_DEV_INT_STUB(30)
+DEFINE_D2D_DEV_INT_STUB(31)
+
+static const void * const d2d_device_internal_vtbl[] =
+{
+    d2d_device_internal_QueryInterface,
+    d2d_device_internal_AddRef,
+    d2d_device_internal_Release,
+    d2d_device_internal_slot3,  d2d_device_internal_slot4,  d2d_device_internal_slot5,  d2d_device_internal_slot6,
+    d2d_device_internal_slot7,  d2d_device_internal_slot8,  d2d_device_internal_slot9,  d2d_device_internal_slot10,
+    d2d_device_internal_slot11, d2d_device_internal_slot12, d2d_device_internal_slot13, d2d_device_internal_slot14,
+    d2d_device_internal_slot15, d2d_device_internal_slot16, d2d_device_internal_slot17, d2d_device_internal_slot18,
+    d2d_device_internal_slot19, d2d_device_internal_slot20, d2d_device_internal_slot21, d2d_device_internal_slot22,
+    d2d_device_internal_slot23, d2d_device_internal_slot24, d2d_device_internal_slot25, d2d_device_internal_slot26,
+    d2d_device_internal_slot27, d2d_device_internal_slot28, d2d_device_internal_slot29, d2d_device_internal_slot30,
+    d2d_device_internal_slot31,
+};
+
 HRESULT d2d_device_init(struct d2d_device *device, ID2D1Factory1 *factory, IDXGIDevice *dxgi_device,
     bool allow_get_dxgi_device)
 {
@@ -4846,6 +5464,7 @@ HRESULT d2d_device_init(struct d2d_device *device, ID2D1Factory1 *factory, IDXGI
     ID3D10Blob *compiled;
 
     device->ID2D1Device6_iface.lpVtbl = &d2d_device_vtbl;
+    device->ID2D1DeviceInternal_iface.lpVtbl = (const IUnknownVtbl *)d2d_device_internal_vtbl;
     device->refcount = 1;
     device->factory = factory;
     ID2D1Factory1_AddRef(device->factory);

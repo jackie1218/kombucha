@@ -18627,6 +18627,200 @@ static void test_svg_document(BOOL d3d11)
     release_test_context(&ctx);
 }
 
+static void test_geometry_combine_outline(BOOL d3d11)
+{
+    ID2D1Factory *factory;
+    ID2D1RectangleGeometry *rect1, *rect2, *inner;
+    ID2D1RoundedRectangleGeometry *rrect;
+    ID2D1EllipseGeometry *ellipse;
+    ID2D1PathGeometry *out, *outlined, *overlap;
+    ID2D1GeometrySink *sink;
+    D2D1_ROUNDED_RECT rr;
+    D2D1_ELLIPSE el;
+    D2D1_RECT_F r;
+    UINT32 fig_count = 0;
+    float area = 0.0f;
+    BOOL contains = FALSE;
+    HRESULT hr;
+
+    hr = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &IID_ID2D1Factory, NULL, (void **)&factory);
+    ok(hr == S_OK, "Failed to create factory, hr %#lx.\n", hr);
+
+    /* 1. RoundedRect INTERSECT Rect with coincident edges (WinUI 3 clip pattern) */
+    rr.rect.left = 0.0f; rr.rect.top = 0.0f; rr.rect.right = 100.0f; rr.rect.bottom = 100.0f;
+    rr.radiusX = 12.0f;
+    rr.radiusY = 12.0f;
+    hr = ID2D1Factory_CreateRoundedRectangleGeometry(factory, &rr, &rrect);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+    r.left = 0.0f; r.top = 0.0f; r.right = 100.0f; r.bottom = 100.0f;
+    hr = ID2D1Factory_CreateRectangleGeometry(factory, &r, &rect1);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+
+    hr = ID2D1Factory_CreatePathGeometry(factory, &out);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+    hr = ID2D1PathGeometry_Open(out, &sink);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+    hr = ID2D1RoundedRectangleGeometry_CombineWithGeometry(rrect, (ID2D1Geometry *)rect1,
+            D2D1_COMBINE_MODE_INTERSECT, NULL, D2D1_DEFAULT_FLATTENING_TOLERANCE,
+            (ID2D1SimplifiedGeometrySink *)sink);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+    hr = ID2D1GeometrySink_Close(sink);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+    ID2D1GeometrySink_Release(sink);
+
+    hr = ID2D1PathGeometry_GetFigureCount(out, &fig_count);
+    ok(hr == S_OK && fig_count == 1, "Expected 1 figure, got %u (hr %#lx).\n", fig_count, hr);
+    hr = ID2D1PathGeometry_ComputeArea(out, NULL, D2D1_DEFAULT_FLATTENING_TOLERANCE, &area);
+    ok(hr == S_OK && fabsf(area - (10000.0f - (4.0f - 3.14159265f) * 144.0f)) < 15.0f,
+            "Unexpected rounded-rect intersect area %f (hr %#lx).\n", area, hr);
+    hr = ID2D1PathGeometry_FillContainsPoint(out, (D2D1_POINT_2F){50.0f, 50.0f}, NULL, 0.25f, &contains);
+    ok(hr == S_OK && contains, "Expected center inside.\n");
+    hr = ID2D1PathGeometry_FillContainsPoint(out, (D2D1_POINT_2F){1.0f, 1.0f}, NULL, 0.25f, &contains);
+    ok(hr == S_OK && !contains, "Expected corner outside.\n");
+
+    /* Outline of combined geometry must preserve clean 1-figure contour */
+    hr = ID2D1Factory_CreatePathGeometry(factory, &outlined);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+    hr = ID2D1PathGeometry_Open(outlined, &sink);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+    hr = ID2D1PathGeometry_Outline(out, NULL, D2D1_DEFAULT_FLATTENING_TOLERANCE,
+            (ID2D1SimplifiedGeometrySink *)sink);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+    hr = ID2D1GeometrySink_Close(sink);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+    ID2D1GeometrySink_Release(sink);
+    hr = ID2D1PathGeometry_GetFigureCount(outlined, &fig_count);
+    ok(hr == S_OK && fig_count == 1, "Expected 1 outlined figure, got %u (hr %#lx).\n", fig_count, hr);
+    ID2D1PathGeometry_Release(outlined);
+    ID2D1PathGeometry_Release(out);
+
+    /* 2. Overlapping rectangles: INTERSECT, UNION, XOR */
+    r.left = 50.0f; r.top = 0.0f; r.right = 150.0f; r.bottom = 100.0f;
+    hr = ID2D1Factory_CreateRectangleGeometry(factory, &r, &rect2);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+
+    hr = ID2D1Factory_CreatePathGeometry(factory, &out);
+    hr = ID2D1PathGeometry_Open(out, &sink);
+    hr = ID2D1RectangleGeometry_CombineWithGeometry(rect1, (ID2D1Geometry *)rect2,
+            D2D1_COMBINE_MODE_INTERSECT, NULL, 0.25f, (ID2D1SimplifiedGeometrySink *)sink);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+    ID2D1GeometrySink_Close(sink);
+    ID2D1GeometrySink_Release(sink);
+    ID2D1PathGeometry_GetFigureCount(out, &fig_count);
+    ok(fig_count == 1, "Expected 1 figure for rect INTERSECT, got %u.\n", fig_count);
+    ID2D1PathGeometry_ComputeArea(out, NULL, 0.25f, &area);
+    ok(fabsf(area - 5000.0f) < 1.0f, "Expected area 5000, got %f.\n", area);
+    ID2D1PathGeometry_Release(out);
+
+    hr = ID2D1Factory_CreatePathGeometry(factory, &out);
+    hr = ID2D1PathGeometry_Open(out, &sink);
+    hr = ID2D1RectangleGeometry_CombineWithGeometry(rect1, (ID2D1Geometry *)rect2,
+            D2D1_COMBINE_MODE_UNION, NULL, 0.25f, (ID2D1SimplifiedGeometrySink *)sink);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+    ID2D1GeometrySink_Close(sink);
+    ID2D1GeometrySink_Release(sink);
+    ID2D1PathGeometry_GetFigureCount(out, &fig_count);
+    ok(fig_count == 1, "Expected 1 figure for rect UNION, got %u.\n", fig_count);
+    ID2D1PathGeometry_ComputeArea(out, NULL, 0.25f, &area);
+    ok(fabsf(area - 15000.0f) < 1.0f, "Expected area 15000, got %f.\n", area);
+    ID2D1PathGeometry_Release(out);
+
+    hr = ID2D1Factory_CreatePathGeometry(factory, &out);
+    hr = ID2D1PathGeometry_Open(out, &sink);
+    hr = ID2D1RectangleGeometry_CombineWithGeometry(rect1, (ID2D1Geometry *)rect2,
+            D2D1_COMBINE_MODE_XOR, NULL, 0.25f, (ID2D1SimplifiedGeometrySink *)sink);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+    ID2D1GeometrySink_Close(sink);
+    ID2D1GeometrySink_Release(sink);
+    ID2D1PathGeometry_GetFigureCount(out, &fig_count);
+    ok(fig_count == 2, "Expected 2 figures for rect XOR, got %u.\n", fig_count);
+    ID2D1PathGeometry_ComputeArea(out, NULL, 0.25f, &area);
+    ok(fabsf(area - 10000.0f) < 1.0f, "Expected area 10000, got %f.\n", area);
+    ID2D1PathGeometry_FillContainsPoint(out, (D2D1_POINT_2F){75.0f, 50.0f}, NULL, 0.25f, &contains);
+    ok(!contains, "Expected overlap excluded in XOR.\n");
+    ID2D1PathGeometry_Release(out);
+
+    /* 3. EXCLUDE concentric inner rect (ring / hole) */
+    r.left = 20.0f; r.top = 20.0f; r.right = 80.0f; r.bottom = 80.0f;
+    hr = ID2D1Factory_CreateRectangleGeometry(factory, &r, &inner);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+    hr = ID2D1Factory_CreatePathGeometry(factory, &out);
+    hr = ID2D1PathGeometry_Open(out, &sink);
+    hr = ID2D1RectangleGeometry_CombineWithGeometry(rect1, (ID2D1Geometry *)inner,
+            D2D1_COMBINE_MODE_EXCLUDE, NULL, 0.25f, (ID2D1SimplifiedGeometrySink *)sink);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+    ID2D1GeometrySink_Close(sink);
+    ID2D1GeometrySink_Release(sink);
+    ID2D1PathGeometry_GetFigureCount(out, &fig_count);
+    ok(fig_count == 2, "Expected 2 figures for concentric EXCLUDE, got %u.\n", fig_count);
+    ID2D1PathGeometry_ComputeArea(out, NULL, 0.25f, &area);
+    ok(fabsf(area - 6400.0f) < 1.0f, "Expected area 6400, got %f.\n", area);
+    ID2D1PathGeometry_FillContainsPoint(out, (D2D1_POINT_2F){10.0f, 10.0f}, NULL, 0.25f, &contains);
+    ok(contains, "Expected ring border inside.\n");
+    ID2D1PathGeometry_FillContainsPoint(out, (D2D1_POINT_2F){50.0f, 50.0f}, NULL, 0.25f, &contains);
+    ok(!contains, "Expected hole center outside.\n");
+    ID2D1PathGeometry_Release(out);
+
+    /* 4. Outline on self-overlapping 2-rect path with WINDING fill mode */
+    hr = ID2D1Factory_CreatePathGeometry(factory, &overlap);
+    hr = ID2D1PathGeometry_Open(overlap, &sink);
+    ID2D1GeometrySink_SetFillMode(sink, D2D1_FILL_MODE_WINDING);
+    ID2D1GeometrySink_BeginFigure(sink, (D2D1_POINT_2F){0.0f, 0.0f}, D2D1_FIGURE_BEGIN_FILLED);
+    ID2D1GeometrySink_AddLine(sink, (D2D1_POINT_2F){100.0f, 0.0f});
+    ID2D1GeometrySink_AddLine(sink, (D2D1_POINT_2F){100.0f, 100.0f});
+    ID2D1GeometrySink_AddLine(sink, (D2D1_POINT_2F){0.0f, 100.0f});
+    ID2D1GeometrySink_EndFigure(sink, D2D1_FIGURE_END_CLOSED);
+    ID2D1GeometrySink_BeginFigure(sink, (D2D1_POINT_2F){50.0f, 0.0f}, D2D1_FIGURE_BEGIN_FILLED);
+    ID2D1GeometrySink_AddLine(sink, (D2D1_POINT_2F){150.0f, 0.0f});
+    ID2D1GeometrySink_AddLine(sink, (D2D1_POINT_2F){150.0f, 100.0f});
+    ID2D1GeometrySink_AddLine(sink, (D2D1_POINT_2F){50.0f, 100.0f});
+    ID2D1GeometrySink_EndFigure(sink, D2D1_FIGURE_END_CLOSED);
+    ID2D1GeometrySink_Close(sink);
+    ID2D1GeometrySink_Release(sink);
+
+    hr = ID2D1Factory_CreatePathGeometry(factory, &outlined);
+    hr = ID2D1PathGeometry_Open(outlined, &sink);
+    hr = ID2D1PathGeometry_Outline(overlap, NULL, 0.25f, (ID2D1SimplifiedGeometrySink *)sink);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+    ID2D1GeometrySink_Close(sink);
+    ID2D1GeometrySink_Release(sink);
+    ID2D1PathGeometry_GetFigureCount(outlined, &fig_count);
+    ok(fig_count == 1, "Expected 1 merged outline figure, got %u.\n", fig_count);
+    ID2D1PathGeometry_ComputeArea(outlined, NULL, 0.25f, &area);
+    ok(fabsf(area - 15000.0f) < 1.0f, "Expected outlined area 15000, got %f.\n", area);
+    ID2D1PathGeometry_Release(outlined);
+    ID2D1PathGeometry_Release(overlap);
+
+    /* 5. Ellipse INTERSECT Rect (avatar circle clip pattern) */
+    el.point.x = 50.0f; el.point.y = 50.0f;
+    el.radiusX = 40.0f; el.radiusY = 40.0f;
+    hr = ID2D1Factory_CreateEllipseGeometry(factory, &el, &ellipse);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+    hr = ID2D1Factory_CreatePathGeometry(factory, &out);
+    hr = ID2D1PathGeometry_Open(out, &sink);
+    hr = ID2D1EllipseGeometry_CombineWithGeometry(ellipse, (ID2D1Geometry *)rect1,
+            D2D1_COMBINE_MODE_INTERSECT, NULL, 0.25f, (ID2D1SimplifiedGeometrySink *)sink);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+    ID2D1GeometrySink_Close(sink);
+    ID2D1GeometrySink_Release(sink);
+    ID2D1PathGeometry_GetFigureCount(out, &fig_count);
+    ok(fig_count == 1, "Expected 1 figure for ellipse INTERSECT, got %u.\n", fig_count);
+    ID2D1PathGeometry_ComputeArea(out, NULL, 0.25f, &area);
+    ok(fabsf(area - (3.14159265f * 1600.0f)) < 60.0f, "Unexpected ellipse area %f.\n", area);
+    ID2D1PathGeometry_FillContainsPoint(out, (D2D1_POINT_2F){50.0f, 50.0f}, NULL, 0.25f, &contains);
+    ok(contains, "Expected ellipse center inside.\n");
+    ID2D1PathGeometry_FillContainsPoint(out, (D2D1_POINT_2F){5.0f, 5.0f}, NULL, 0.25f, &contains);
+    ok(!contains, "Expected outside ellipse corner to be outside.\n");
+    ID2D1PathGeometry_Release(out);
+
+    ID2D1EllipseGeometry_Release(ellipse);
+    ID2D1RectangleGeometry_Release(inner);
+    ID2D1RectangleGeometry_Release(rect2);
+    ID2D1RectangleGeometry_Release(rect1);
+    ID2D1RoundedRectangleGeometry_Release(rrect);
+    ID2D1Factory_Release(factory);
+}
+
 START_TEST(d2d1)
 {
     HMODULE d2d1_dll = GetModuleHandleA("d2d1.dll");
@@ -18758,6 +18952,7 @@ START_TEST(d2d1)
     queue_d3d10_test(test_glyph_run_world_bounds);
     queue_test(test_sprite_batch);
     queue_d3d10_test(test_svg_document);
+    queue_d3d10_test(test_geometry_combine_outline);
 
     run_queued_tests();
 }

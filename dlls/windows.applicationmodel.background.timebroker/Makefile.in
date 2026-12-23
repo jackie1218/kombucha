@@ -1,0 +1,6 @@
+MODULE  = windows.applicationmodel.background.timebroker.dll
+IMPORTS = combase ole32
+
+SOURCES = \
+	classes.idl \
+	main.c

@@ -153,6 +153,10 @@ extern IActivationFactory *decimal_formatter_factory;
 extern IActivationFactory *percent_formatter_factory;
 extern IActivationFactory *permille_formatter_factory;
 extern IActivationFactory *currency_formatter_factory;
+extern IActivationFactory *significant_digits_rounder_factory;
+extern IActivationFactory *increment_rounder_factory;
+extern IActivationFactory *numeral_system_translator_factory;
+extern IActivationFactory *language_font_group_factory;
 
 #define DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from, iface_mem, expr )             \
     static inline impl_type *impl_from( iface_type *iface )                                        \

@@ -57,15 +57,41 @@ BOOL fill_stubless_table( IUnknownVtbl *vtbl, DWORD num )
 {
     size_t entry_size = (char *)ObjectStublessClient4 - (char *)ObjectStublessClient3;
     const void **entry = (const void **)(vtbl + 1);
-    DWORD i;
+    DWORD i, old_prot = 0;
+    SIZE_T size;
+    BOOL needs_write = FALSE, changed_prot = FALSE;
 
     if (num >= NB_THUNK_ENTRIES)
     {
         FIXME( "%lu methods not supported\n", num );
         return FALSE;
     }
+    for (i = 0; num > 3 && i < num - 3; i++)
+    {
+        if (entry[i] == (void *)-1)
+        {
+            needs_write = TRUE;
+            break;
+        }
+    }
+    if (!needs_write) return TRUE;
+
+    size = num * sizeof(void *);
+    {
+        MEMORY_BASIC_INFORMATION mbi;
+        if (VirtualQuery(vtbl, &mbi, sizeof(mbi)) &&
+            ((BYTE *)vtbl + size > (BYTE *)mbi.BaseAddress + mbi.RegionSize ||
+             !(mbi.Protect & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))))
+        {
+            DWORD new_prot = (mbi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))
+                             ? PAGE_EXECUTE_READWRITE : PAGE_READWRITE;
+            changed_prot = VirtualProtect(vtbl, size, new_prot, &old_prot);
+        }
+    }
     for (i = 0; i < num - 3; i++, entry++)
         if (*entry == (void *)-1) *entry = (char *)ObjectStublessClient3 + i * entry_size;
+    if (changed_prot)
+        VirtualProtect(vtbl, size, old_prot, &old_prot);
 
     return TRUE;
 }

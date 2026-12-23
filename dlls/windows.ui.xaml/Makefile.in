@@ -1,7 +1,25 @@
 MODULE  = windows.ui.xaml.dll
-IMPORTS = combase
+IMPORTS = combase user32 gdi32 ole32
 
 SOURCES = \
+	animation.c \
+	application.c \
+	automation.c \
+	brushes.c \
+	buttons.c \
 	classes.idl \
 	color_helper.c \
-	main.c
+	controls.c \
+	element.c \
+	flyout.c \
+	input_docs.c \
+	items.c \
+	layout_input.c \
+	main.c \
+	object.c \
+	panels.c \
+	render.c \
+	resources.c \
+	shapes.c \
+	text.c \
+	xbf.c

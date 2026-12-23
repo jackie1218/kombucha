@@ -314,9 +314,23 @@ static int __cdecl compare_service(const void *a, const void *b)
 {
     struct service_entry *service_a = *(struct service_entry **)a;
     struct service_entry *service_b = *(struct service_entry **)b;
+    int driver_a, driver_b;
+
     if (service_a->config.dwStartType != service_b->config.dwStartType)
         return service_a->config.dwStartType - service_b->config.dwStartType;
-    return service_a->config.dwTagId - service_b->config.dwTagId;
+
+    driver_a = (service_a->config.dwServiceType & SERVICE_DRIVER) != 0;
+    driver_b = (service_b->config.dwServiceType & SERVICE_DRIVER) != 0;
+    if (driver_a != driver_b)
+        return driver_b - driver_a;
+
+    if (service_a->config.dwTagId != service_b->config.dwTagId)
+    {
+        if (!service_a->config.dwTagId) return 1;
+        if (!service_b->config.dwTagId) return -1;
+        return service_a->config.dwTagId < service_b->config.dwTagId ? -1 : 1;
+    }
+    return 0;
 }
 
 static PTP_CLEANUP_GROUP delayed_autostart_cleanup;
@@ -344,23 +358,19 @@ static void CALLBACK delayed_autostart_callback(TP_CALLBACK_INSTANCE *instance, 
     unsigned int i;
     DWORD err;
 
-    scmdatabase_lock_startup(active_database, INFINITE);
-
     for (i = 0; i < params->count; i++)
     {
         service = params->services[i];
         if (service->status.dwCurrentState == SERVICE_STOPPED)
         {
             TRACE("Starting delayed auto-start service %s\n", debugstr_w(service->name));
-            err = service_start(service, 0, NULL);
+            err = service_start(service, 0, NULL, INFINITE);
             if (err != ERROR_SUCCESS)
                 FIXME("Delayed auto-start service %s failed to start: %ld\n",
                       wine_dbgstr_w(service->name), err);
         }
         release_service(service);
     }
-
-    scmdatabase_unlock_startup(active_database);
 
     free(params->services);
     free(params);
@@ -465,7 +475,6 @@ static void scmdatabase_autostart_services(struct scmdatabase *db)
 
     scmdatabase_unlock(db);
     qsort(services_list, size, sizeof(services_list[0]), compare_service);
-    scmdatabase_lock_startup(db, INFINITE);
 
     for (i = 0; i < size; i++)
     {
@@ -477,14 +486,12 @@ static void scmdatabase_autostart_services(struct scmdatabase *db)
             services_list[delayed_cnt++] = service;
             continue;
         }
-        err = service_start(service, 0, NULL);
+        err = service_start(service, 0, NULL, INFINITE);
         if (err != ERROR_SUCCESS)
             WINE_FIXME("Auto-start service %s failed to start: %ld\n",
                        wine_dbgstr_w(service->name), err);
         release_service(service);
     }
-
-    scmdatabase_unlock_startup(db);
 
     if (!delayed_cnt || !schedule_delayed_autostart(services_list, delayed_cnt))
         free(services_list);
@@ -976,6 +983,9 @@ error:
     return ERROR_NOT_ENOUGH_SERVER_MEMORY;
 }
 
+static DWORD service_start_internal(struct service_entry *service, DWORD service_argc,
+                                    LPCWSTR *service_argv, BOOL acquire_lock, int lock_timeout);
+
 static DWORD service_start_process(struct service_entry *service_entry, struct process_entry **new_process,
                                    BOOL *shared_process)
 {
@@ -1040,7 +1050,7 @@ static DWORD service_start_process(struct service_entry *service_entry, struct p
         group = wcsdup(winedevice_entry->config.lpLoadOrderGroup);
         service_unlock(service_entry);
 
-        err = service_start(winedevice_entry, group != NULL, (const WCHAR **)&group);
+        err = service_start_internal(winedevice_entry, group != NULL, (const WCHAR **)&group, FALSE, 0);
         free(group);
         if (err != ERROR_SUCCESS)
         {
@@ -1218,16 +1228,27 @@ static DWORD process_send_start_message(struct process_entry *process, BOOL shar
     return result;
 }
 
-DWORD service_start(struct service_entry *service, DWORD service_argc, LPCWSTR *service_argv)
+static DWORD service_start_internal(struct service_entry *service, DWORD service_argc,
+                                    LPCWSTR *service_argv, BOOL acquire_lock, int lock_timeout)
 {
     struct process_entry *process = NULL;
     BOOL shared_process;
     DWORD err;
 
+    if (acquire_lock && !scmdatabase_lock_startup(service->db, lock_timeout))
+        return ERROR_SERVICE_DATABASE_LOCKED;
+
     err = service_start_process(service, &process, &shared_process);
     if (err == ERROR_SUCCESS)
     {
         err = process_send_start_message(process, shared_process, service->name, service_argv, service_argc);
+        ReleaseMutex(process->control_mutex);
+
+        /* Release the global startup lock once the service has connected to its
+         * control pipe and received SERVICE_CONTROL_START, so ServiceMain can
+         * start dependent services without hitting ERROR_SERVICE_DATABASE_LOCKED. */
+        if (acquire_lock)
+            scmdatabase_unlock_startup(service->db);
 
         if (err == ERROR_SUCCESS)
             err = service_wait_for_startup(service, process);
@@ -1245,12 +1266,20 @@ DWORD service_start(struct service_entry *service, DWORD service_argc, LPCWSTR *
             service_unlock(service);
         }
 
-        ReleaseMutex(process->control_mutex);
         release_process(process);
+    }
+    else if (acquire_lock)
+    {
+        scmdatabase_unlock_startup(service->db);
     }
 
     WINE_TRACE("returning %ld\n", err);
     return err;
+}
+
+DWORD service_start(struct service_entry *service, DWORD service_argc, LPCWSTR *service_argv, int lock_timeout)
+{
+    return service_start_internal(service, service_argc, service_argv, TRUE, lock_timeout);
 }
 
 void process_terminate(struct process_entry *process)

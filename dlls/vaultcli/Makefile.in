@@ -6,5 +6,7 @@ VER_FILEDESCRIPTION_STR = "Credential Vault Client Library"
 VER_PRODUCTVERSION      = 10,0,26100,1
 
 SOURCES = \
+	classes.idl \
 	store.c \
-	vaultcli.c
+	vaultcli.c \
+	webaccount.c

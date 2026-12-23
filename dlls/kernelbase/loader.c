@@ -55,6 +55,25 @@ static CRITICAL_SECTION_DEBUG critsect_debug =
 };
 static CRITICAL_SECTION exclusive_datafile_list_section = { &critsect_debug, -1, 0, 0, 0, 0 };
 
+struct mui_cache_entry
+{
+    struct list entry;
+    HMODULE module;
+    HMODULE mui_module;
+    const char *rsrc_start;
+    const char *rsrc_end;
+};
+static struct list mui_cache_list = LIST_INIT( mui_cache_list );
+
+static CRITICAL_SECTION mui_cache_section;
+static CRITICAL_SECTION_DEBUG mui_cache_debug =
+{
+    0, 0, &mui_cache_section,
+    { &mui_cache_debug.ProcessLocksList, &mui_cache_debug.ProcessLocksList },
+      0, 0, { (DWORD_PTR)(__FILE__ ": mui_cache_section") }
+};
+static CRITICAL_SECTION mui_cache_section = { &mui_cache_debug, -1, 0, 0, 0, 0 };
+
 /***********************************************************************
  * Modules
  ***********************************************************************/
@@ -264,7 +283,33 @@ BOOL WINAPI DECLSPEC_HOTPATCH FreeLibrary( HINSTANCE module )
         return UnmapViewOfFile( ptr );
     }
 
-    return set_ntstatus( LdrUnloadDll( module ));
+    if (!set_ntstatus( LdrUnloadDll( module )))
+        return FALSE;
+
+    {
+        HMODULE still_loaded = NULL;
+        if (!GetModuleHandleExW( GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                 (LPCWSTR)module, &still_loaded ))
+        {
+            struct mui_cache_entry *item;
+            HMODULE mui_to_free = NULL;
+
+            RtlEnterCriticalSection( &mui_cache_section );
+            LIST_FOR_EACH_ENTRY( item, &mui_cache_list, struct mui_cache_entry, entry )
+            {
+                if (item->module == module)
+                {
+                    mui_to_free = item->mui_module;
+                    list_remove( &item->entry );
+                    HeapFree( GetProcessHeap(), 0, item );
+                    break;
+                }
+            }
+            RtlLeaveCriticalSection( &mui_cache_section );
+            if (mui_to_free) FreeLibrary( mui_to_free );
+        }
+    }
+    return TRUE;
 }
 
 
@@ -1081,6 +1126,86 @@ BOOL WINAPI DECLSPEC_HOTPATCH EnumResourceTypesExW( HMODULE module, ENUMRESTYPEP
 }
 
 
+static HMODULE get_mui_module( HMODULE module, BOOL create )
+{
+    struct mui_cache_entry *item;
+    HMODULE mui_mod = NULL;
+    WCHAR mod_path[MAX_PATH], mui_path[MAX_PATH + 64], locale[LOCALE_NAME_MAX_LENGTH];
+    WCHAR *slash;
+    DWORD len;
+
+    if (!module || ((ULONG_PTR)module & 3)) return NULL;
+
+    RtlEnterCriticalSection( &mui_cache_section );
+    LIST_FOR_EACH_ENTRY( item, &mui_cache_list, struct mui_cache_entry, entry )
+    {
+        if (item->module == module)
+        {
+            mui_mod = item->mui_module;
+            RtlLeaveCriticalSection( &mui_cache_section );
+            return mui_mod;
+        }
+    }
+    RtlLeaveCriticalSection( &mui_cache_section );
+
+    if (!create) return NULL;
+
+    len = GetModuleFileNameW( module, mod_path, ARRAY_SIZE(mod_path) );
+    if (len > 0 && len < ARRAY_SIZE(mod_path) && (slash = wcsrchr( mod_path, '\\' )))
+    {
+        size_t dir_len = (size_t)(slash - mod_path);
+        const WCHAR *fname = slash + 1;
+        if (GetUserDefaultLocaleName( locale, ARRAY_SIZE(locale) ) > 0)
+        {
+            swprintf( mui_path, ARRAY_SIZE(mui_path), L"%.*s\\%s\\%s.mui", (int)dir_len, mod_path, locale, fname );
+            mui_mod = LoadLibraryExW( mui_path, NULL, LOAD_LIBRARY_AS_IMAGE_RESOURCE | LOAD_LIBRARY_AS_DATAFILE );
+        }
+        if (!mui_mod && _wcsicmp( locale, L"en-US" ))
+        {
+            swprintf( mui_path, ARRAY_SIZE(mui_path), L"%.*s\\en-US\\%s.mui", (int)dir_len, mod_path, fname );
+            mui_mod = LoadLibraryExW( mui_path, NULL, LOAD_LIBRARY_AS_IMAGE_RESOURCE | LOAD_LIBRARY_AS_DATAFILE );
+        }
+    }
+
+    item = HeapAlloc( GetProcessHeap(), 0, sizeof(*item) );
+    if (item)
+    {
+        ULONG dirsize = 0;
+        const char *rsrc_base = NULL;
+        if (mui_mod)
+            rsrc_base = RtlImageDirectoryEntryToData( mui_mod, TRUE, IMAGE_DIRECTORY_ENTRY_RESOURCE, &dirsize );
+        item->module = module;
+        item->mui_module = mui_mod;
+        item->rsrc_start = rsrc_base;
+        item->rsrc_end = rsrc_base ? rsrc_base + dirsize : NULL;
+
+        RtlEnterCriticalSection( &mui_cache_section );
+        list_add_head( &mui_cache_list, &item->entry );
+        RtlLeaveCriticalSection( &mui_cache_section );
+    }
+    return mui_mod;
+}
+
+static HMODULE resolve_mui_module_for_rsrc( HMODULE module, HRSRC rsrc )
+{
+    struct mui_cache_entry *item;
+    HMODULE ret = module;
+
+    RtlEnterCriticalSection( &mui_cache_section );
+    LIST_FOR_EACH_ENTRY( item, &mui_cache_list, struct mui_cache_entry, entry )
+    {
+        if (item->module == module && item->mui_module &&
+            (const char *)rsrc >= item->rsrc_start && (const char *)rsrc < item->rsrc_end)
+        {
+            ret = item->mui_module;
+            break;
+        }
+    }
+    RtlLeaveCriticalSection( &mui_cache_section );
+    return ret;
+}
+
+
 /**********************************************************************
  *	    FindResourceExW  (kernelbase.@)
  */
@@ -1104,6 +1229,12 @@ HRSRC WINAPI DECLSPEC_HOTPATCH FindResourceExW( HMODULE module, LPCWSTR type, LP
         info.Name = (ULONG_PTR)nameW.Buffer;
         info.Language = lang;
         status = LdrFindResource_U( module, &info, 3, &entry );
+        if (status != STATUS_SUCCESS)
+        {
+            HMODULE mui_mod = get_mui_module( module, TRUE );
+            if (mui_mod)
+                status = LdrFindResource_U( mui_mod, &info, 3, &entry );
+        }
     done:
         if (status != STATUS_SUCCESS) SetLastError( RtlNtStatusToDosError(status) );
     }
@@ -1142,13 +1273,15 @@ BOOL WINAPI DECLSPEC_HOTPATCH FreeResource( HGLOBAL handle )
  */
 HGLOBAL WINAPI DECLSPEC_HOTPATCH LoadResource( HINSTANCE module, HRSRC rsrc )
 {
+    HMODULE target;
     void *ret;
 
     TRACE( "%p %p\n", module, rsrc );
 
     if (!rsrc) return 0;
     if (!module) module = GetModuleHandleW( 0 );
-    if (!set_ntstatus( LdrAccessResource( module, (IMAGE_RESOURCE_DATA_ENTRY *)rsrc, &ret, NULL )))
+    target = resolve_mui_module_for_rsrc( module, rsrc );
+    if (!set_ntstatus( LdrAccessResource( target, (IMAGE_RESOURCE_DATA_ENTRY *)rsrc, &ret, NULL )))
         return 0;
     return ret;
 }

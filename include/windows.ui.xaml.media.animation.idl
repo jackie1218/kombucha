@@ -1,0 +1,649 @@
+/*
+ * Copyright 2026 Kombucha contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.ui.idl";
+import "windows.ui.composition.idl";
+import "windows.ui.xaml.interop.idl";
+import "windows.ui.xaml.idl";
+
+cpp_quote("#undef GetCurrentTime")
+
+namespace Windows.UI.Xaml.Media.Animation {
+    typedef enum ClockState ClockState;
+    typedef enum ConnectedAnimationComponent ConnectedAnimationComponent;
+    typedef enum EasingMode EasingMode;
+    typedef enum FillBehavior FillBehavior;
+    typedef enum RepeatBehaviorType RepeatBehaviorType;
+    typedef enum SlideNavigationTransitionEffect SlideNavigationTransitionEffect;
+    typedef struct KeyTime KeyTime;
+    typedef struct RepeatBehavior RepeatBehavior;
+
+    interface IColorAnimation;
+    interface IColorAnimationStatics;
+    interface IColorAnimationUsingKeyFrames;
+    interface IColorAnimationUsingKeyFramesStatics;
+    interface IColorKeyFrame;
+    interface IConnectedAnimation;
+    interface IConnectedAnimation2;
+    interface IConnectedAnimation3;
+    interface IConnectedAnimationConfiguration;
+    interface IConnectedAnimationService;
+    interface IConnectedAnimationServiceStatics;
+    interface IDirectConnectedAnimationConfiguration;
+    interface IDirectConnectedAnimationConfigurationFactory;
+    interface IDiscreteObjectKeyFrame;
+    interface IDoubleAnimation;
+    interface IDoubleAnimationStatics;
+    interface IDoubleAnimationUsingKeyFrames;
+    interface IDoubleAnimationUsingKeyFramesStatics;
+    interface IDoubleKeyFrame;
+    interface IDrillInNavigationTransitionInfo;
+    interface IEasingFunctionBase;
+    interface IEasingFunctionBaseFactory;
+    interface IEasingFunctionBaseStatics;
+    interface IEntranceNavigationTransitionInfo;
+    interface IEntranceNavigationTransitionInfoStatics;
+    interface IGravityConnectedAnimationConfiguration;
+    interface IGravityConnectedAnimationConfigurationFactory;
+    interface INavigationTransitionInfo;
+    interface INavigationTransitionInfoFactory;
+    interface INavigationTransitionInfoOverrides;
+    interface IObjectAnimationUsingKeyFrames;
+    interface IObjectAnimationUsingKeyFramesStatics;
+    interface IObjectKeyFrame;
+    interface IObjectKeyFrameFactory;
+    interface IObjectKeyFrameStatics;
+    interface ISlideNavigationTransitionInfo;
+    interface ISlideNavigationTransitionInfo2;
+    interface ISlideNavigationTransitionInfoStatics2;
+    interface IStoryboard;
+    interface IStoryboardStatics;
+    interface ISuppressNavigationTransitionInfo;
+    interface ITimeline;
+    interface ITimelineFactory;
+    interface ITimelineStatics;
+    interface ITransition;
+
+    runtimeclass ColorAnimation;
+    runtimeclass ColorAnimationUsingKeyFrames;
+    runtimeclass ColorKeyFrame;
+    runtimeclass ColorKeyFrameCollection;
+    runtimeclass ConnectedAnimation;
+    runtimeclass ConnectedAnimationConfiguration;
+    runtimeclass ConnectedAnimationService;
+    runtimeclass DirectConnectedAnimationConfiguration;
+    runtimeclass DiscreteObjectKeyFrame;
+    runtimeclass DoubleAnimation;
+    runtimeclass DoubleAnimationUsingKeyFrames;
+    runtimeclass DoubleKeyFrame;
+    runtimeclass DoubleKeyFrameCollection;
+    runtimeclass DrillInNavigationTransitionInfo;
+    runtimeclass EasingFunctionBase;
+    runtimeclass EntranceNavigationTransitionInfo;
+    runtimeclass GravityConnectedAnimationConfiguration;
+    runtimeclass NavigationTransitionInfo;
+    runtimeclass ObjectAnimationUsingKeyFrames;
+    runtimeclass ObjectKeyFrame;
+    runtimeclass ObjectKeyFrameCollection;
+    runtimeclass SlideNavigationTransitionInfo;
+    runtimeclass Storyboard;
+    runtimeclass SuppressNavigationTransitionInfo;
+    runtimeclass Timeline;
+    runtimeclass TimelineCollection;
+    runtimeclass Transition;
+    runtimeclass TransitionCollection;
+
+    declare {
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.Media.Animation.Timeline *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Media.Animation.Timeline *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.Media.Animation.Timeline *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Media.Animation.Timeline *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.Media.Animation.Transition *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Media.Animation.Transition *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.Media.Animation.Transition *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Media.Animation.Transition *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.Media.Animation.ObjectKeyFrame *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Media.Animation.ObjectKeyFrame *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.Media.Animation.ObjectKeyFrame *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Media.Animation.ObjectKeyFrame *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.Media.Animation.DoubleKeyFrame *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Media.Animation.DoubleKeyFrame *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.Media.Animation.DoubleKeyFrame *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Media.Animation.DoubleKeyFrame *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.Media.Animation.ColorKeyFrame *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Media.Animation.ColorKeyFrame *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.Media.Animation.ColorKeyFrame *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Media.Animation.ColorKeyFrame *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.Media.Animation.ConnectedAnimation *, IInspectable *>;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum ClockState { Active = 0, Filling = 1, Stopped = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum FillBehavior { HoldEnd = 0, Stop = 1 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum RepeatBehaviorType { Count = 0, Duration = 1, Forever = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum EasingMode { EaseOut = 0, EaseIn = 1, EaseInOut = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0)]
+    enum SlideNavigationTransitionEffect { FromBottom = 0, FromLeft = 1, FromRight = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0)]
+    enum ConnectedAnimationComponent { OffsetX = 0, OffsetY = 1, CrossFade = 2, Scale = 3 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    struct KeyTime
+    {
+        Windows.Foundation.TimeSpan TimeSpan;
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    struct RepeatBehavior
+    {
+        DOUBLE Count;
+        Windows.Foundation.TimeSpan Duration;
+        Windows.UI.Xaml.Media.Animation.RepeatBehaviorType Type;
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.Transition), uuid(13222749-56b1-4a76-a06c-d720a76b70ce)]
+    interface ITransition : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.EasingFunctionBase), uuid(c108383f-2c02-4151-8ecd-68ddaa3f0d9b)]
+    interface IEasingFunctionBase : IInspectable
+    {
+        [propget] HRESULT EasingMode([out, retval] Windows.UI.Xaml.Media.Animation.EasingMode *value);
+        [propput] HRESULT EasingMode([in] Windows.UI.Xaml.Media.Animation.EasingMode value);
+        HRESULT Ease([in] DOUBLE normalized_time, [out, retval] DOUBLE *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.EasingFunctionBase), uuid(1830fe6a-f01b-43e0-b61f-b452a1c66fd2)]
+    interface IEasingFunctionBaseFactory : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.EasingFunctionBase), uuid(2a5031aa-2c50-4a1d-bb04-d75e07b71548)]
+    interface IEasingFunctionBaseStatics : IInspectable
+    {
+        [propget] HRESULT EasingModeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.Timeline), uuid(0bc465dc-be4d-4d0d-9549-2208b715f40d)]
+    interface ITimeline : IInspectable
+    {
+        [propget] HRESULT AutoReverse([out, retval] boolean *value);
+        [propput] HRESULT AutoReverse([in] boolean value);
+        [propget] HRESULT BeginTime([out, retval] Windows.Foundation.IReference<Windows.Foundation.TimeSpan> **value);
+        [propput] HRESULT BeginTime([in] Windows.Foundation.IReference<Windows.Foundation.TimeSpan> *value);
+        [propget] HRESULT Duration([out, retval] Windows.UI.Xaml.Duration *value);
+        [propput] HRESULT Duration([in] Windows.UI.Xaml.Duration value);
+        [propget] HRESULT SpeedRatio([out, retval] DOUBLE *value);
+        [propput] HRESULT SpeedRatio([in] DOUBLE value);
+        [propget] HRESULT FillBehavior([out, retval] Windows.UI.Xaml.Media.Animation.FillBehavior *value);
+        [propput] HRESULT FillBehavior([in] Windows.UI.Xaml.Media.Animation.FillBehavior value);
+        [propget] HRESULT RepeatBehavior([out, retval] Windows.UI.Xaml.Media.Animation.RepeatBehavior *value);
+        [propput] HRESULT RepeatBehavior([in] Windows.UI.Xaml.Media.Animation.RepeatBehavior value);
+        [eventadd] HRESULT Completed([in] Windows.Foundation.EventHandler<IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Completed([in] EventRegistrationToken token);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.Timeline), uuid(1d56bb07-bda4-478b-8ada-eb04d580cd5e)]
+    interface ITimelineFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Media.Animation.Timeline **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.Timeline), uuid(a902ed4e-ef10-4d6f-9a40-93cb8895f4e5)]
+    interface ITimelineStatics : IInspectable
+    {
+        [propget] HRESULT AllowDependentAnimations([out, retval] boolean *value);
+        [propput] HRESULT AllowDependentAnimations([in] boolean value);
+        [propget] HRESULT AutoReverseProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT BeginTimeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT DurationProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT SpeedRatioProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT FillBehaviorProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT RepeatBehaviorProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.Storyboard), uuid(d45c1e6e-3594-460e-981a-32271bd3aa06)]
+    interface IStoryboard : IInspectable
+    {
+        [propget] HRESULT Children([out, retval] Windows.UI.Xaml.Media.Animation.TimelineCollection **value);
+        HRESULT Seek([in] Windows.Foundation.TimeSpan offset);
+        HRESULT Stop();
+        HRESULT Begin();
+        HRESULT Pause();
+        HRESULT Resume();
+        HRESULT GetCurrentState([out, retval] Windows.UI.Xaml.Media.Animation.ClockState *result);
+        HRESULT GetCurrentTime([out, retval] Windows.Foundation.TimeSpan *result);
+        HRESULT SeekAlignedToLastTick([in] Windows.Foundation.TimeSpan offset);
+        HRESULT SkipToFill();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.Storyboard), uuid(d82f07d8-73d5-4379-bd48-7e05184a8bad)]
+    interface IStoryboardStatics : IInspectable
+    {
+        [propget] HRESULT TargetPropertyProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetTargetProperty([in] Windows.UI.Xaml.Media.Animation.Timeline *element, [out, retval] HSTRING *result);
+        HRESULT SetTargetProperty([in] Windows.UI.Xaml.Media.Animation.Timeline *element, [in] HSTRING path);
+        [propget] HRESULT TargetNameProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetTargetName([in] Windows.UI.Xaml.Media.Animation.Timeline *element, [out, retval] HSTRING *result);
+        HRESULT SetTargetName([in] Windows.UI.Xaml.Media.Animation.Timeline *element, [in] HSTRING name);
+        HRESULT SetTarget([in] Windows.UI.Xaml.Media.Animation.Timeline *timeline, [in] Windows.UI.Xaml.DependencyObject *target);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.DoubleAnimation), uuid(7e9f3d59-0f07-4bc9-977d-03763ff8154f)]
+    interface IDoubleAnimation : IInspectable
+    {
+        [propget] HRESULT From([out, retval] Windows.Foundation.IReference<DOUBLE> **value);
+        [propput] HRESULT From([in] Windows.Foundation.IReference<DOUBLE> *value);
+        [propget] HRESULT To([out, retval] Windows.Foundation.IReference<DOUBLE> **value);
+        [propput] HRESULT To([in] Windows.Foundation.IReference<DOUBLE> *value);
+        [propget] HRESULT By([out, retval] Windows.Foundation.IReference<DOUBLE> **value);
+        [propput] HRESULT By([in] Windows.Foundation.IReference<DOUBLE> *value);
+        [propget] HRESULT EasingFunction([out, retval] Windows.UI.Xaml.Media.Animation.EasingFunctionBase **value);
+        [propput] HRESULT EasingFunction([in] Windows.UI.Xaml.Media.Animation.EasingFunctionBase *value);
+        [propget] HRESULT EnableDependentAnimation([out, retval] boolean *value);
+        [propput] HRESULT EnableDependentAnimation([in] boolean value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.DoubleAnimation), uuid(e27a935d-f111-43b7-b824-832b58d7786b)]
+    interface IDoubleAnimationStatics : IInspectable
+    {
+        [propget] HRESULT FromProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ToProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ByProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT EasingFunctionProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT EnableDependentAnimationProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.ColorAnimation), uuid(b8ae8a15-0f63-4694-9467-bdafac1253ea)]
+    interface IColorAnimation : IInspectable
+    {
+        [propget] HRESULT From([out, retval] Windows.Foundation.IReference<Windows.UI.Color> **value);
+        [propput] HRESULT From([in] Windows.Foundation.IReference<Windows.UI.Color> *value);
+        [propget] HRESULT To([out, retval] Windows.Foundation.IReference<Windows.UI.Color> **value);
+        [propput] HRESULT To([in] Windows.Foundation.IReference<Windows.UI.Color> *value);
+        [propget] HRESULT By([out, retval] Windows.Foundation.IReference<Windows.UI.Color> **value);
+        [propput] HRESULT By([in] Windows.Foundation.IReference<Windows.UI.Color> *value);
+        [propget] HRESULT EasingFunction([out, retval] Windows.UI.Xaml.Media.Animation.EasingFunctionBase **value);
+        [propput] HRESULT EasingFunction([in] Windows.UI.Xaml.Media.Animation.EasingFunctionBase *value);
+        [propget] HRESULT EnableDependentAnimation([out, retval] boolean *value);
+        [propput] HRESULT EnableDependentAnimation([in] boolean value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.ColorAnimation), uuid(55eaf6e2-87e3-4f48-958f-855b2f9ea9ec)]
+    interface IColorAnimationStatics : IInspectable
+    {
+        [propget] HRESULT FromProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ToProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ByProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT EasingFunctionProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT EnableDependentAnimationProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.ObjectKeyFrame), uuid(13222749-56b1-4a76-a06c-d720a76b70cf)]
+    interface IObjectKeyFrame : IInspectable
+    {
+        [propget] HRESULT Value([out, retval] IInspectable **value);
+        [propput] HRESULT Value([in] IInspectable *value);
+        [propget] HRESULT KeyTime([out, retval] Windows.UI.Xaml.Media.Animation.KeyTime *value);
+        [propput] HRESULT KeyTime([in] Windows.UI.Xaml.Media.Animation.KeyTime value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.ObjectKeyFrame), uuid(41c00894-f24a-4b40-9843-92f47b8c3d72)]
+    interface IObjectKeyFrameFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Media.Animation.ObjectKeyFrame **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.ObjectKeyFrame), uuid(334a2d92-b74a-4c64-b9a6-58bcfa314f23)]
+    interface IObjectKeyFrameStatics : IInspectable
+    {
+        [propget] HRESULT ValueProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT KeyTimeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.DiscreteObjectKeyFrame), uuid(c7dcde89-f12d-4a9c-8199-e7a9ece3a473)]
+    interface IDiscreteObjectKeyFrame : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.ObjectAnimationUsingKeyFrames), uuid(334a2d92-b74a-4c64-b9a6-58bcfa314f22)]
+    interface IObjectAnimationUsingKeyFrames : IInspectable
+    {
+        [propget] HRESULT KeyFrames([out, retval] Windows.UI.Xaml.Media.Animation.ObjectKeyFrameCollection **value);
+        [propget] HRESULT EnableDependentAnimation([out, retval] boolean *value);
+        [propput] HRESULT EnableDependentAnimation([in] boolean value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.ObjectAnimationUsingKeyFrames), uuid(eb736182-6af1-49a3-97b6-783ed97400fe)]
+    interface IObjectAnimationUsingKeyFramesStatics : IInspectable
+    {
+        [propget] HRESULT EnableDependentAnimationProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.DoubleKeyFrame), uuid(c42a377e-0190-5588-88a2-6388007e3d4a)]
+    interface IDoubleKeyFrame : IInspectable
+    {
+        [propget] HRESULT Value([out, retval] DOUBLE *value);
+        [propput] HRESULT Value([in] DOUBLE value);
+        [propget] HRESULT KeyTime([out, retval] Windows.UI.Xaml.Media.Animation.KeyTime *value);
+        [propput] HRESULT KeyTime([in] Windows.UI.Xaml.Media.Animation.KeyTime value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.DoubleAnimationUsingKeyFrames), uuid(4fee628f-bfee-4f75-83c2-a93b39488473)]
+    interface IDoubleAnimationUsingKeyFrames : IInspectable
+    {
+        [propget] HRESULT KeyFrames([out, retval] Windows.UI.Xaml.Media.Animation.DoubleKeyFrameCollection **value);
+        [propget] HRESULT EnableDependentAnimation([out, retval] boolean *value);
+        [propput] HRESULT EnableDependentAnimation([in] boolean value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.DoubleAnimationUsingKeyFrames), uuid(109bf2f6-c60f-49aa-abf6-f696d492116b)]
+    interface IDoubleAnimationUsingKeyFramesStatics : IInspectable
+    {
+        [propget] HRESULT EnableDependentAnimationProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.ColorKeyFrame), uuid(c42a377e-0190-5588-88a2-6388007e3d4b)]
+    interface IColorKeyFrame : IInspectable
+    {
+        [propget] HRESULT Value([out, retval] Windows.UI.Color *value);
+        [propput] HRESULT Value([in] Windows.UI.Color value);
+        [propget] HRESULT KeyTime([out, retval] Windows.UI.Xaml.Media.Animation.KeyTime *value);
+        [propput] HRESULT KeyTime([in] Windows.UI.Xaml.Media.Animation.KeyTime value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.ColorAnimationUsingKeyFrames), uuid(f5c82640-13c3-42aa-9ae2-7e6b51c92f95)]
+    interface IColorAnimationUsingKeyFrames : IInspectable
+    {
+        [propget] HRESULT KeyFrames([out, retval] Windows.UI.Xaml.Media.Animation.ColorKeyFrameCollection **value);
+        [propget] HRESULT EnableDependentAnimation([out, retval] boolean *value);
+        [propput] HRESULT EnableDependentAnimation([in] boolean value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.ColorAnimationUsingKeyFrames), uuid(b4723cdc-96e9-48f9-8d92-9b648b2f1cc6)]
+    interface IColorAnimationUsingKeyFramesStatics : IInspectable
+    {
+        [propget] HRESULT EnableDependentAnimationProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    /* NavigationTransitionInfo & Subclasses */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.NavigationTransitionInfo), uuid(a9b05091-ae4a-4372-8625-21b7a8b98ca4)]
+    interface INavigationTransitionInfo : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.NavigationTransitionInfo), uuid(edf4f8d5-af63-4fab-9d4a-87927f82dd6b)]
+    interface INavigationTransitionInfoFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Media.Animation.NavigationTransitionInfo **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.NavigationTransitionInfo), uuid(d9517e6a-a9d0-4bf7-9db0-4633a69daff2)]
+    interface INavigationTransitionInfoOverrides : IInspectable
+    {
+        HRESULT GetNavigationStateCore([out, retval] HSTRING *result);
+        HRESULT SetNavigationStateCore([in] HSTRING navigation_state);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.DrillInNavigationTransitionInfo), uuid(3b86201a-45d3-463b-939e-c8595f439bcc)]
+    interface IDrillInNavigationTransitionInfo : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.EntranceNavigationTransitionInfo), uuid(720a256b-1c8a-41ee-82ec-8a87c0cf47da)]
+    interface IEntranceNavigationTransitionInfo : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.EntranceNavigationTransitionInfo), uuid(f948c27a-40c9-469f-8f33-bf45c8811f21)]
+    interface IEntranceNavigationTransitionInfoStatics : IInspectable
+    {
+        [propget] HRESULT IsTargetElementProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetIsTargetElement([in] Windows.UI.Xaml.UIElement *element, [out, retval] boolean *result);
+        HRESULT SetIsTargetElement([in] Windows.UI.Xaml.UIElement *element, [in] boolean value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.SlideNavigationTransitionInfo), uuid(d6ac9d77-2e03-405f-80ed-e62beef3668f)]
+    interface ISlideNavigationTransitionInfo : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Media.Animation.SlideNavigationTransitionInfo), uuid(90e2d9c0-5c81-5001-8013-4fbfea4bf139)]
+    interface ISlideNavigationTransitionInfo2 : IInspectable
+    {
+        [propget] HRESULT Effect([out, retval] Windows.UI.Xaml.Media.Animation.SlideNavigationTransitionEffect *value);
+        [propput] HRESULT Effect([in] Windows.UI.Xaml.Media.Animation.SlideNavigationTransitionEffect value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Media.Animation.SlideNavigationTransitionInfo), uuid(8a861baa-981a-5ace-9f85-cb7fde648a67)]
+    interface ISlideNavigationTransitionInfoStatics2 : IInspectable
+    {
+        [propget] HRESULT EffectProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Media.Animation.SuppressNavigationTransitionInfo), uuid(244d7b0c-b1b7-4871-9d3e-d56203a3a5b4)]
+    interface ISuppressNavigationTransitionInfo : IInspectable
+    {
+    }
+
+    /* ConnectedAnimation */
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Media.Animation.ConnectedAnimationConfiguration), uuid(e4e5c452-6626-50e6-a1d4-2246a7d84bc7)]
+    interface IConnectedAnimationConfiguration : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Media.Animation.DirectConnectedAnimationConfiguration), uuid(059263e9-d2b3-5a77-9cf4-e26d8b542607)]
+    interface IDirectConnectedAnimationConfiguration : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Media.Animation.DirectConnectedAnimationConfiguration), uuid(059263e9-d2b3-5a77-9cf4-e26d8b542608)]
+    interface IDirectConnectedAnimationConfigurationFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Media.Animation.DirectConnectedAnimationConfiguration **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Media.Animation.GravityConnectedAnimationConfiguration), uuid(e822c41f-3656-5090-92f5-c217eaacb681)]
+    interface IGravityConnectedAnimationConfiguration : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Media.Animation.GravityConnectedAnimationConfiguration), uuid(e822c41f-3656-5090-92f5-c217eaacb682)]
+    interface IGravityConnectedAnimationConfigurationFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Media.Animation.GravityConnectedAnimationConfiguration **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.Media.Animation.ConnectedAnimation), uuid(3518628c-f387-4c25-ac98-44e86c3cadf0)]
+    interface IConnectedAnimation : IInspectable
+    {
+        [eventadd] HRESULT Completed([in] Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.Media.Animation.ConnectedAnimation *, IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Completed([in] EventRegistrationToken token);
+        HRESULT TryStart([in] Windows.UI.Xaml.UIElement *destination, [out, retval] boolean *result);
+        HRESULT Cancel();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Media.Animation.ConnectedAnimation), uuid(5d2f8e5c-584b-4ddd-b668-973891431459)]
+    interface IConnectedAnimation2 : IInspectable
+    {
+        [propget] HRESULT IsScaleAnimationEnabled([out, retval] boolean *value);
+        [propput] HRESULT IsScaleAnimationEnabled([in] boolean value);
+        HRESULT TryStartWithCoordinatedElements([in] Windows.UI.Xaml.UIElement *destination, [in] Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.UIElement *> *coordinated_elements, [out, retval] boolean *result);
+        HRESULT SetAnimationComponent([in] Windows.UI.Xaml.Media.Animation.ConnectedAnimationComponent component, [in] Windows.UI.Composition.ICompositionAnimationBase *animation);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Media.Animation.ConnectedAnimation), uuid(6e3040c6-0430-59c0-a80c-cceed2e778dd)]
+    interface IConnectedAnimation3 : IInspectable
+    {
+        [propget] HRESULT Configuration([out, retval] Windows.UI.Xaml.Media.Animation.ConnectedAnimationConfiguration **value);
+        [propput] HRESULT Configuration([in] Windows.UI.Xaml.Media.Animation.ConnectedAnimationConfiguration *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.Media.Animation.ConnectedAnimationService), uuid(1c6875c9-19bb-4d47-b9aa-66c802dcb9ff)]
+    interface IConnectedAnimationService : IInspectable
+    {
+        [propget] HRESULT DefaultDuration([out, retval] Windows.Foundation.TimeSpan *value);
+        [propput] HRESULT DefaultDuration([in] Windows.Foundation.TimeSpan value);
+        [propget] HRESULT DefaultEasingFunction([out, retval] Windows.UI.Composition.CompositionEasingFunction **value);
+        [propput] HRESULT DefaultEasingFunction([in] Windows.UI.Composition.CompositionEasingFunction *value);
+        HRESULT PrepareToAnimate([in] HSTRING key, [in] Windows.UI.Xaml.UIElement *source, [out, retval] Windows.UI.Xaml.Media.Animation.ConnectedAnimation **result);
+        HRESULT GetAnimation([in] HSTRING key, [out, retval] Windows.UI.Xaml.Media.Animation.ConnectedAnimation **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.Media.Animation.ConnectedAnimationService), uuid(c7078ea5-d688-40e8-8f90-96a6279273d2)]
+    interface IConnectedAnimationServiceStatics : IInspectable
+    {
+        HRESULT GetForCurrentView([out, retval] Windows.UI.Xaml.Media.Animation.ConnectedAnimationService **result);
+    }
+
+    /* Runtime Classes */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass Transition { [default] interface Windows.UI.Xaml.Media.Animation.ITransition; }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass TransitionCollection
+    {
+        [default] interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Media.Animation.Transition *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Media.Animation.Transition *>;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass TimelineCollection
+    {
+        [default] interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Media.Animation.Timeline *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Media.Animation.Timeline *>;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass ObjectKeyFrameCollection
+    {
+        [default] interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Media.Animation.ObjectKeyFrame *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Media.Animation.ObjectKeyFrame *>;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass DoubleKeyFrameCollection
+    {
+        [default] interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Media.Animation.DoubleKeyFrame *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Media.Animation.DoubleKeyFrame *>;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass ColorKeyFrameCollection
+    {
+        [default] interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Media.Animation.ColorKeyFrame *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Media.Animation.ColorKeyFrame *>;
+    }
+
+    [composable(Windows.UI.Xaml.Media.Animation.IEasingFunctionBaseFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.Animation.IEasingFunctionBaseStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass EasingFunctionBase { [default] interface Windows.UI.Xaml.Media.Animation.IEasingFunctionBase; }
+
+    [composable(Windows.UI.Xaml.Media.Animation.ITimelineFactory, protected, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.Animation.ITimelineStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass Timeline { [default] interface Windows.UI.Xaml.Media.Animation.ITimeline; }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.Animation.IStoryboardStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass Storyboard { [default] interface Windows.UI.Xaml.Media.Animation.IStoryboard; }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.Animation.IDoubleAnimationStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass DoubleAnimation { [default] interface Windows.UI.Xaml.Media.Animation.IDoubleAnimation; }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.Animation.IColorAnimationStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass ColorAnimation { [default] interface Windows.UI.Xaml.Media.Animation.IColorAnimation; }
+
+    [composable(Windows.UI.Xaml.Media.Animation.IObjectKeyFrameFactory, protected, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.Animation.IObjectKeyFrameStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass ObjectKeyFrame { [default] interface Windows.UI.Xaml.Media.Animation.IObjectKeyFrame; }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass DiscreteObjectKeyFrame { [default] interface Windows.UI.Xaml.Media.Animation.IDiscreteObjectKeyFrame; }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.Animation.IObjectAnimationUsingKeyFramesStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass ObjectAnimationUsingKeyFrames { [default] interface Windows.UI.Xaml.Media.Animation.IObjectAnimationUsingKeyFrames; }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass DoubleKeyFrame { [default] interface Windows.UI.Xaml.Media.Animation.IDoubleKeyFrame; }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.Animation.IDoubleAnimationUsingKeyFramesStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass DoubleAnimationUsingKeyFrames { [default] interface Windows.UI.Xaml.Media.Animation.IDoubleAnimationUsingKeyFrames; }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass ColorKeyFrame { [default] interface Windows.UI.Xaml.Media.Animation.IColorKeyFrame; }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.Animation.IColorAnimationUsingKeyFramesStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass ColorAnimationUsingKeyFrames { [default] interface Windows.UI.Xaml.Media.Animation.IColorAnimationUsingKeyFrames; }
+
+    [composable(Windows.UI.Xaml.Media.Animation.INavigationTransitionInfoFactory, protected, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass NavigationTransitionInfo
+    {
+        [default] interface Windows.UI.Xaml.Media.Animation.INavigationTransitionInfo;
+        interface Windows.UI.Xaml.Media.Animation.INavigationTransitionInfoOverrides;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass DrillInNavigationTransitionInfo { [default] interface Windows.UI.Xaml.Media.Animation.IDrillInNavigationTransitionInfo; }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.Animation.IEntranceNavigationTransitionInfoStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass EntranceNavigationTransitionInfo { [default] interface Windows.UI.Xaml.Media.Animation.IEntranceNavigationTransitionInfo; }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.Animation.ISlideNavigationTransitionInfoStatics2, Windows.Foundation.UniversalApiContract, 7.0), threading(both)]
+    runtimeclass SlideNavigationTransitionInfo
+    {
+        [default] interface Windows.UI.Xaml.Media.Animation.ISlideNavigationTransitionInfo;
+        [contract(Windows.Foundation.UniversalApiContract, 7.0)] interface Windows.UI.Xaml.Media.Animation.ISlideNavigationTransitionInfo2;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass SuppressNavigationTransitionInfo { [default] interface Windows.UI.Xaml.Media.Animation.ISuppressNavigationTransitionInfo; }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), marshaling_behavior(agile)]
+    runtimeclass ConnectedAnimationConfiguration { [default] interface Windows.UI.Xaml.Media.Animation.IConnectedAnimationConfiguration; }
+
+    [composable(Windows.UI.Xaml.Media.Animation.IDirectConnectedAnimationConfigurationFactory, public, Windows.Foundation.UniversalApiContract, 7.0), contract(Windows.Foundation.UniversalApiContract, 7.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass DirectConnectedAnimationConfiguration { [default] interface Windows.UI.Xaml.Media.Animation.IDirectConnectedAnimationConfiguration; }
+
+    [composable(Windows.UI.Xaml.Media.Animation.IGravityConnectedAnimationConfigurationFactory, public, Windows.Foundation.UniversalApiContract, 7.0), contract(Windows.Foundation.UniversalApiContract, 7.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass GravityConnectedAnimationConfiguration { [default] interface Windows.UI.Xaml.Media.Animation.IGravityConnectedAnimationConfiguration; }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), marshaling_behavior(agile)]
+    runtimeclass ConnectedAnimation
+    {
+        [default] interface Windows.UI.Xaml.Media.Animation.IConnectedAnimation;
+        [contract(Windows.Foundation.UniversalApiContract, 4.0)] interface Windows.UI.Xaml.Media.Animation.IConnectedAnimation2;
+        [contract(Windows.Foundation.UniversalApiContract, 7.0)] interface Windows.UI.Xaml.Media.Animation.IConnectedAnimation3;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Media.Animation.IConnectedAnimationServiceStatics, Windows.Foundation.UniversalApiContract, 3.0), threading(both)]
+    runtimeclass ConnectedAnimationService { [default] interface Windows.UI.Xaml.Media.Animation.IConnectedAnimationService; }
+}

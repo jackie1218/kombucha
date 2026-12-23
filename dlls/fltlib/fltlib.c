@@ -67,7 +67,33 @@ static CRITICAL_SECTION_DEBUG flt_cs_debug =
 };
 static CRITICAL_SECTION flt_cs = { &flt_cs_debug, -1, 0, 0, 0, 0 };
 
+struct flt_comm_port
+{
+    struct list entry;
+    HANDLE      handle;
+    WCHAR       name[MAX_PATH];
+};
+
 static struct list flt_handle_list = LIST_INIT(flt_handle_list);
+static struct list flt_port_list = LIST_INIT(flt_port_list);
+
+static BOOL flt_is_comm_port(HANDLE h)
+{
+    struct flt_comm_port *p;
+    BOOL found = FALSE;
+
+    EnterCriticalSection(&flt_cs);
+    LIST_FOR_EACH_ENTRY(p, &flt_port_list, struct flt_comm_port, entry)
+    {
+        if (p->handle == h)
+        {
+            found = TRUE;
+            break;
+        }
+    }
+    LeaveCriticalSection(&flt_cs);
+    return found;
+}
 
 static void flt_free_handle_obj(struct flt_handle_obj *obj)
 {
@@ -235,11 +261,18 @@ BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID reserved)
 
     if (reason == DLL_PROCESS_DETACH && !reserved)
     {
+        struct flt_comm_port *port, *next_port;
+
         EnterCriticalSection(&flt_cs);
         LIST_FOR_EACH_ENTRY_SAFE(obj, next, &flt_handle_list, struct flt_handle_obj, entry)
         {
             list_remove(&obj->entry);
             flt_free_handle_obj(obj);
+        }
+        LIST_FOR_EACH_ENTRY_SAFE(port, next_port, &flt_port_list, struct flt_comm_port, entry)
+        {
+            list_remove(&port->entry);
+            HeapFree(GetProcessHeap(), 0, port);
         }
         LeaveCriticalSection(&flt_cs);
     }
@@ -270,6 +303,29 @@ HRESULT WINAPI FilterConnectCommunicationPort(LPCWSTR port_name, DWORD options,
     if (context_size > 0 && !context)
         return HRESULT_FROM_WIN32(ERROR_INVALID_PARAMETER);
 
+    if (!wcsicmp(port_name, L"\\GameFltCommunicationPort"))
+    {
+        struct flt_comm_port *cp;
+        HANDLE h = CreateEventW(sa, TRUE, FALSE, NULL);
+        if (!h)
+            return HRESULT_FROM_WIN32(GetLastError());
+
+        cp = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*cp));
+        if (!cp)
+        {
+            CloseHandle(h);
+            return E_OUTOFMEMORY;
+        }
+        cp->handle = h;
+        lstrcpynW(cp->name, port_name, ARRAY_SIZE(cp->name));
+        EnterCriticalSection(&flt_cs);
+        list_add_tail(&flt_port_list, &cp->entry);
+        LeaveCriticalSection(&flt_cs);
+
+        *port = h;
+        return S_OK;
+    }
+
     return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
 }
 
@@ -292,6 +348,16 @@ HRESULT WINAPI FilterSendMessage(HANDLE port, LPVOID in_buf, DWORD in_size,
     if ((in_size > 0 && !in_buf) || (out_size > 0 && !out_buf))
         return HRESULT_FROM_WIN32(ERROR_INVALID_PARAMETER);
 
+    if (flt_is_comm_port(port))
+    {
+        if (out_buf && out_size > 0)
+        {
+            memset(out_buf, 0, out_size);
+            *bytes_returned = out_size;
+        }
+        return S_OK;
+    }
+
     return HRESULT_FROM_WIN32(ERROR_INVALID_HANDLE);
 }
 
@@ -308,6 +374,20 @@ HRESULT WINAPI FilterGetMessage(HANDLE port, PFILTER_MESSAGE_HEADER msg_buf,
 
     if (!msg_buf || msg_size < sizeof(FILTER_MESSAGE_HEADER))
         return HRESULT_FROM_WIN32(ERROR_INVALID_PARAMETER);
+
+    if (flt_is_comm_port(port))
+    {
+        if (overlapped)
+        {
+            overlapped->Internal = STATUS_PENDING;
+            overlapped->InternalHigh = 0;
+            if (overlapped->hEvent)
+                ResetEvent(overlapped->hEvent);
+            return HRESULT_FROM_WIN32(ERROR_IO_PENDING);
+        }
+        WaitForSingleObject(port, INFINITE);
+        return HRESULT_FROM_WIN32(ERROR_OPERATION_ABORTED);
+    }
 
     return HRESULT_FROM_WIN32(ERROR_INVALID_HANDLE);
 }

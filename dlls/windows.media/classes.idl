@@ -22,10 +22,21 @@
 #pragma winrt ns_prefix
 
 import "windows.media.closedcaptioning.idl";
+import "windows.media.core.idl";
 import "windows.media.transcoding.idl";
 
 namespace Windows.Media.ClosedCaptioning {
     runtimeclass ClosedCaptionProperties;
+}
+namespace Windows.Media.Core {
+    runtimeclass MediaSource;
+    runtimeclass TimedMetadataTrack;
+    runtimeclass TimedTextCue;
+    runtimeclass TimedTextLine;
+    runtimeclass TimedTextRegion;
+    runtimeclass TimedTextSource;
+    runtimeclass TimedTextStyle;
+    runtimeclass TimedTextSubformat;
 }
 namespace Windows.Media.Transcoding {
     runtimeclass MediaTranscoder;

@@ -310,6 +310,8 @@ static BOOL LoadGroup(PWCHAR group_name)
 int __cdecl wmain(int argc, WCHAR *argv[])
 {
     int option_index;
+    PWCHAR group_name = NULL;
+    PWCHAR single_service = NULL;
 
     WINE_TRACE("\n");
 
@@ -323,17 +325,49 @@ int __cdecl wmain(int argc, WCHAR *argv[])
                 WINE_ERR("Must specify group to initialize\n");
                 return 0;
             }
-            if (!LoadGroup(argv[option_index]))
+            group_name = argv[option_index];
+        }
+        else if (lstrcmpiW(argv[option_index], L"/p") == 0 || lstrcmpiW(argv[option_index], L"-p") == 0)
+        {
+            /* Process mitigation policy flag (Win10/11); accepted as a no-op. */
+        }
+        else if (lstrcmpiW(argv[option_index], L"/s") == 0 || lstrcmpiW(argv[option_index], L"-s") == 0)
+        {
+            ++option_index;
+            if (option_index >= argc)
             {
-                WINE_ERR("Failed to load requested group: %s\n",
-                        wine_dbgstr_w(argv[option_index]));
+                WINE_ERR("Must specify service name for -s\n");
                 return 0;
             }
+            single_service = argv[option_index];
         }
         else
         {
             WINE_FIXME("Unrecognized option: %s\n",
                     wine_dbgstr_w(argv[option_index]));
+            return 0;
+        }
+    }
+
+    if (single_service)
+    {
+        DWORD len = lstrlenW(single_service);
+        LPWSTR multi = HeapAlloc(GetProcessHeap(), 0, (len + 2) * sizeof(WCHAR));
+        if (multi)
+        {
+            lstrcpyW(multi, single_service);
+            multi[len + 1] = '\0';
+            if (!StartGroupServices(multi))
+                WINE_ERR("Failed to load requested service: %s\n", wine_dbgstr_w(single_service));
+            HeapFree(GetProcessHeap(), 0, multi);
+        }
+    }
+    else if (group_name)
+    {
+        if (!LoadGroup(group_name))
+        {
+            WINE_ERR("Failed to load requested group: %s\n",
+                    wine_dbgstr_w(group_name));
             return 0;
         }
     }

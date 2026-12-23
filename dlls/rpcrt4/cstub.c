@@ -106,18 +106,42 @@ HRESULT CStdStubBuffer_Construct(REFIID riid,
 BOOL fill_delegated_proxy_table(IUnknownVtbl *vtbl, DWORD num)
 {
     const void **entry = (const void **)(vtbl + 1);
-    DWORD i;
+    DWORD i, old_prot = 0;
+    SIZE_T size;
+    BOOL needs_write = FALSE, changed_prot = FALSE;
 
     if (num > NB_THUNK_ENTRIES)
     {
         FIXME( "%lu methods not supported\n", num );
         return FALSE;
     }
+    if (vtbl->QueryInterface != IUnknown_QueryInterface_Proxy ||
+        vtbl->AddRef != IUnknown_AddRef_Proxy ||
+        vtbl->Release != IUnknown_Release_Proxy)
+        needs_write = TRUE;
+    for (i = 0; !needs_write && num > 3 && i < num - 3; i++)
+        if (!entry[i]) needs_write = TRUE;
+    if (!needs_write) return TRUE;
+
+    size = (num > 3 ? num : 3) * sizeof(void *);
+    {
+        MEMORY_BASIC_INFORMATION mbi;
+        if (VirtualQuery(vtbl, &mbi, sizeof(mbi)) &&
+            ((BYTE *)vtbl + size > (BYTE *)mbi.BaseAddress + mbi.RegionSize ||
+             !(mbi.Protect & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))))
+        {
+            DWORD new_prot = (mbi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))
+                             ? PAGE_EXECUTE_READWRITE : PAGE_READWRITE;
+            changed_prot = VirtualProtect(vtbl, size, new_prot, &old_prot);
+        }
+    }
     vtbl->QueryInterface = IUnknown_QueryInterface_Proxy;
     vtbl->AddRef = IUnknown_AddRef_Proxy;
     vtbl->Release = IUnknown_Release_Proxy;
-    for (i = 0; i < num - 3; i++)
+    for (i = 0; num > 3 && i < num - 3; i++)
         if (!entry[i]) entry[i] = delegating_vtbl.methods[i];
+    if (changed_prot)
+        VirtualProtect(vtbl, size, old_prot, &old_prot);
     return TRUE;
 }
 

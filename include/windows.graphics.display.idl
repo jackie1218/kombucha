@@ -36,9 +36,11 @@ namespace Windows.Graphics.Display {
 
     interface IAdvancedColorInfo;
     interface IDisplayInformationStatics;
+    interface IDisplayPropertiesStatics;
 
     runtimeclass AdvancedColorInfo;
     runtimeclass DisplayInformation;
+    runtimeclass DisplayProperties;
 
     declare {
         interface Windows.Foundation.TypedEventHandler<Windows.Graphics.Display.DisplayInformation *, IInspectable *>;
@@ -225,6 +227,48 @@ namespace Windows.Graphics.Display {
         [contract(Windows.Foundation.UniversalApiContract, 2.0)] interface Windows.Graphics.Display.IDisplayInformation3;
         [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.Graphics.Display.IDisplayInformation4;
         [contract(Windows.Foundation.UniversalApiContract, 6.0)] interface Windows.Graphics.Display.IDisplayInformation5;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(dbdd8b01-f1a1-46d1-9ee3-543bcc995980)
+    ]
+    delegate HRESULT DisplayPropertiesEventHandler([in] IInspectable *sender);
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Graphics.Display.DisplayProperties),
+        uuid(6937ed8d-30ea-4ded-8271-4553ff02f68a)
+    ]
+    interface IDisplayPropertiesStatics : IInspectable
+    {
+        [propget] HRESULT CurrentOrientation([out, retval] Windows.Graphics.Display.DisplayOrientations *value);
+        [propget] HRESULT NativeOrientation([out, retval] Windows.Graphics.Display.DisplayOrientations *value);
+        [propget] HRESULT AutoRotationPreferences([out, retval] Windows.Graphics.Display.DisplayOrientations *value);
+        [propput] HRESULT AutoRotationPreferences([in] Windows.Graphics.Display.DisplayOrientations value);
+        [eventadd] HRESULT OrientationChanged([in] Windows.Graphics.Display.DisplayPropertiesEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT OrientationChanged([in] EventRegistrationToken token);
+        [propget] HRESULT ResolutionScale([out, retval] Windows.Graphics.Display.ResolutionScale *value);
+        [propget] HRESULT LogicalDpi([out, retval] FLOAT *value);
+        [eventadd] HRESULT LogicalDpiChanged([in] Windows.Graphics.Display.DisplayPropertiesEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT LogicalDpiChanged([in] EventRegistrationToken token);
+        [propget] HRESULT StereoEnabled([out, retval] boolean *value);
+        [eventadd] HRESULT StereoEnabledChanged([in] Windows.Graphics.Display.DisplayPropertiesEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT StereoEnabledChanged([in] EventRegistrationToken token);
+        HRESULT GetColorProfileAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.Streams.IRandomAccessStream *> **async_info);
+        [eventadd] HRESULT ColorProfileChanged([in] Windows.Graphics.Display.DisplayPropertiesEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT ColorProfileChanged([in] EventRegistrationToken token);
+        [eventadd] HRESULT DisplayContentsInvalidated([in] Windows.Graphics.Display.DisplayPropertiesEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT DisplayContentsInvalidated([in] EventRegistrationToken token);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.Graphics.Display.IDisplayPropertiesStatics, Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    runtimeclass DisplayProperties
+    {
     }
 }
 

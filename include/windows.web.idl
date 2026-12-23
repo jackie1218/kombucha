@@ -1,0 +1,118 @@
+/*
+ * Copyright 2026 Kombucha contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifdef __WIDL__
+#pragma makedep header install winmd
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+
+namespace Windows.Web {
+    typedef enum WebErrorStatus WebErrorStatus;
+
+    interface IWebErrorStatics;
+
+    runtimeclass WebError;
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum WebErrorStatus
+    {
+        Unknown                        = 0,
+        CertificateCommonNameIsIncorrect = 1,
+        CertificateExpired             = 2,
+        CertificateContainsErrors      = 3,
+        CertificateRevoked             = 4,
+        CertificateIsInvalid           = 5,
+        ServerUnreachable              = 6,
+        Timeout                        = 7,
+        ErrorHttpInvalidServerResponse = 8,
+        ConnectionAborted              = 9,
+        ConnectionReset                = 10,
+        Disconnected                   = 11,
+        HttpToHttpsOnRedirection       = 12,
+        HttpsToHttpOnRedirection       = 13,
+        CannotConnect                  = 14,
+        HostNameNotResolved            = 15,
+        OperationCanceled              = 16,
+        RedirectFailed                 = 17,
+        UnexpectedStatusCode           = 18,
+        UnexpectedRedirection          = 19,
+        UnexpectedClientError          = 20,
+        UnexpectedServerError          = 21,
+        InsufficientRangeSupport       = 22,
+        MissingContentLengthSupport    = 23,
+        MultipleChoices                = 300,
+        MovedPermanently               = 301,
+        Found                          = 302,
+        SeeOther                       = 303,
+        NotModified                    = 304,
+        UseProxy                       = 305,
+        TemporaryRedirect              = 307,
+        BadRequest                     = 400,
+        Unauthorized                   = 401,
+        PaymentRequired                = 402,
+        Forbidden                      = 403,
+        NotFound                       = 404,
+        MethodNotAllowed               = 405,
+        NotAcceptable                  = 406,
+        ProxyAuthenticationRequired    = 407,
+        RequestTimeout                 = 408,
+        Conflict                       = 409,
+        Gone                           = 410,
+        LengthRequired                 = 411,
+        PreconditionFailed             = 412,
+        RequestEntityTooLarge          = 413,
+        RequestUriTooLong              = 414,
+        UnsupportedMediaType           = 415,
+        RequestedRangeNotSatisfiable   = 416,
+        ExpectationFailed              = 417,
+        InternalServerError            = 500,
+        NotImplemented                 = 501,
+        BadGateway                     = 502,
+        ServiceUnavailable             = 503,
+        GatewayTimeout                 = 504,
+        HttpVersionNotSupported        = 505,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Web.WebError),
+        uuid(fe616766-bf27-4064-87b7-6563bb11ce2e)
+    ]
+    interface IWebErrorStatics : IInspectable
+    {
+        HRESULT GetStatus([in] INT32 hresult, [out, retval] Windows.Web.WebErrorStatus *status);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.Web.IWebErrorStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass WebError
+    {
+    }
+}

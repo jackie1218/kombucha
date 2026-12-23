@@ -143,6 +143,8 @@ struct d3d_texture2d
     struct wined3d_swapchain *swapchain;
     D3D11_TEXTURE2D_DESC desc;
     ID3D11Device5 *device;
+    BOOL has_restriction;
+    D3D11_RECT restriction_rect;
 };
 
 static inline struct d3d_texture2d *impl_from_ID3D11Texture2D(ID3D11Texture2D *iface)
@@ -155,6 +157,7 @@ HRESULT d3d_texture2d_create(struct d3d_device *device, const D3D11_TEXTURE2D_DE
         const D3D11_SUBRESOURCE_DATA *data, struct d3d_texture2d **out);
 struct d3d_texture2d *unsafe_impl_from_ID3D11Texture2D(ID3D11Texture2D *iface);
 struct d3d_texture2d *unsafe_impl_from_ID3D10Texture2D(ID3D10Texture2D *iface);
+void d3d11_shared_tex_unlink(struct d3d_texture2d *texture);
 
 /* ID3D11Texture3D, ID3D10Texture3D */
 struct d3d_texture3d
@@ -575,10 +578,13 @@ struct d3d_device
     ID3D10Multithread ID3D10Multithread_iface;
     IWineDXGIDeviceParent IWineDXGIDeviceParent_iface;
     ID3D11VideoDevice1 ID3D11VideoDevice1_iface;
+    IUnknown ID3D11DeviceInternal1_iface;
+    IUnknown ID3D11DeviceInternal2_iface;
     IUnknown *outer_unk;
     LONG refcount;
 
     BOOL d3d11_only;
+    UINT creation_flags;
 
     struct d3d_device_context_state *state;
     struct d3d11_device_context immediate_context;

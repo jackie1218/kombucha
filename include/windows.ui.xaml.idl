@@ -1,5 +1,6 @@
 /*
  * Copyright 2024 Zhiyi Zhang for CodeWeavers
+ * Copyright 2026 Kombucha contributors
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -29,75 +30,959 @@ import "windows.foundation.idl";
 import "windows.applicationmodel.idl";
 import "windows.applicationmodel.activation.idl";
 import "windows.applicationmodel.core.idl";
+import "windows.applicationmodel.datatransfer.idl";
 import "windows.foundation.numerics.idl";
 import "windows.graphics.imaging.idl";
 import "windows.ui.idl";
 import "windows.ui.composition.idl";
 import "windows.ui.core.idl";
 import "windows.ui.input.idl";
+import "windows.ui.text.idl";
 import "windows.ui.xaml.interop.idl";
 
+/* External / sibling namespace forward declarations (cycle-free) */
+namespace Windows.ApplicationModel.Activation {
+    interface ILaunchActivatedEventArgs;
+    interface IFileActivatedEventArgs;
+    interface ISearchActivatedEventArgs;
+    interface IShareTargetActivatedEventArgs;
+    interface IFileOpenPickerActivatedEventArgs;
+    interface IFileSavePickerActivatedEventArgs;
+    interface ICachedFileUpdaterActivatedEventArgs;
+}
+
+namespace Windows.UI.Composition {
+    interface IAnimationPropertyInfo;
+    interface IVisualElement;
+}
+
+namespace Windows.UI.Text {
+    typedef enum FontStretch FontStretch;
+    typedef enum FontStyle FontStyle;
+    typedef enum TextDecorations TextDecorations;
+    typedef struct FontWeight FontWeight;
+
+    interface IFontWeights;
+    interface IFontWeightsStatics;
+    runtimeclass FontWeights;
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum FontStretch
+    {
+        Undefined      = 0,
+        UltraCondensed = 1,
+        ExtraCondensed = 2,
+        Condensed      = 3,
+        SemiCondensed  = 4,
+        Normal         = 5,
+        SemiExpanded   = 6,
+        Expanded       = 7,
+        ExtraExpanded  = 8,
+        UltraExpanded  = 9
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum FontStyle
+    {
+        Normal  = 0,
+        Oblique = 1,
+        Italic  = 2
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), flags]
+    enum TextDecorations
+    {
+        None          = 0x0,
+        Underline     = 0x1,
+        Strikethrough = 0x2
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    struct FontWeight
+    {
+        UINT16 Weight;
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.UI.Text.FontWeights),
+        uuid(7880a444-01ab-4997-8517-df822a0c45f1)
+    ]
+    interface IFontWeights : IInspectable
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.UI.Text.FontWeights),
+        uuid(b3b579d5-1ba9-48eb-9dad-c095e8c23ba3)
+    ]
+    interface IFontWeightsStatics : IInspectable
+    {
+        [propget] HRESULT Black([out, retval] Windows.UI.Text.FontWeight *value);
+        [propget] HRESULT Bold([out, retval] Windows.UI.Text.FontWeight *value);
+        [propget] HRESULT ExtraBlack([out, retval] Windows.UI.Text.FontWeight *value);
+        [propget] HRESULT ExtraBold([out, retval] Windows.UI.Text.FontWeight *value);
+        [propget] HRESULT ExtraLight([out, retval] Windows.UI.Text.FontWeight *value);
+        [propget] HRESULT Light([out, retval] Windows.UI.Text.FontWeight *value);
+        [propget] HRESULT Medium([out, retval] Windows.UI.Text.FontWeight *value);
+        [propget] HRESULT Normal([out, retval] Windows.UI.Text.FontWeight *value);
+        [propget] HRESULT SemiBold([out, retval] Windows.UI.Text.FontWeight *value);
+        [propget] HRESULT SemiLight([out, retval] Windows.UI.Text.FontWeight *value);
+        [propget] HRESULT Thin([out, retval] Windows.UI.Text.FontWeight *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.UI.Text.IFontWeightsStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass FontWeights
+    {
+        [default] interface Windows.UI.Text.IFontWeights;
+    }
+}
+
+namespace Windows.UI.Xaml.Controls {
+    interface IControl;
+    interface IContainerContentChangingEventArgs;
+}
+
+namespace Windows.UI.Xaml.Controls.Primitives {
+    typedef enum ComponentResourceLocation ComponentResourceLocation;
+    interface IFlyoutBase;
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum ComponentResourceLocation
+    {
+        Application = 0,
+        Nested      = 1
+    };
+}
+
+namespace Windows.UI.Xaml.Data {
+    interface IBindingBase;
+    interface IBindingExpression;
+}
+
+namespace Windows.UI.Xaml.Media {
+    typedef enum ElementCompositeMode ElementCompositeMode;
+    interface IBrush;
+    interface ICacheMode;
+    interface IGeneralTransform;
+    interface IProjection;
+    interface IRectangleGeometry;
+    interface IShadow;
+    interface ITransform;
+    interface IXamlLight;
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum ElementCompositeMode
+    {
+        Inherit    = 0,
+        SourceOver = 1,
+        MinBlend   = 2
+    };
+}
+
+namespace Windows.UI.Xaml.Media.Animation {
+    interface IEasingFunctionBase;
+    interface IStoryboard;
+    interface ITransitionCollection;
+}
+
+namespace Windows.UI.Xaml.Media.Media3D {
+    interface ITransform3D;
+}
+
+namespace Windows.UI.Xaml.Input {
+    typedef enum KeyboardAcceleratorPlacementMode KeyboardAcceleratorPlacementMode;
+    typedef enum KeyboardNavigationMode KeyboardNavigationMode;
+    typedef enum KeyTipPlacementMode KeyTipPlacementMode;
+    typedef enum ManipulationModes ManipulationModes;
+    typedef enum XYFocusKeyboardNavigationMode XYFocusKeyboardNavigationMode;
+    typedef enum XYFocusNavigationStrategy XYFocusNavigationStrategy;
+
+    interface IAccessKeyDisplayDismissedEventArgs;
+    interface IAccessKeyDisplayRequestedEventArgs;
+    interface IAccessKeyInvokedEventArgs;
+    interface ICharacterReceivedRoutedEventArgs;
+    interface IContextRequestedEventArgs;
+    interface IDoubleTappedRoutedEventArgs;
+    interface IGettingFocusEventArgs;
+    interface IHoldingRoutedEventArgs;
+    interface IKeyRoutedEventArgs;
+    interface IKeyboardAccelerator;
+    interface IKeyboardAcceleratorInvokedEventArgs;
+    interface ILosingFocusEventArgs;
+    interface IManipulationCompletedRoutedEventArgs;
+    interface IManipulationDeltaRoutedEventArgs;
+    interface IManipulationInertiaStartingRoutedEventArgs;
+    interface IManipulationStartedRoutedEventArgs;
+    interface IManipulationStartingRoutedEventArgs;
+    interface INoFocusCandidateFoundEventArgs;
+    interface IPointer;
+    interface IPointerRoutedEventArgs;
+    interface IProcessKeyboardAcceleratorEventArgs;
+    interface IRightTappedRoutedEventArgs;
+    interface ITappedRoutedEventArgs;
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(7c63d2e5-7a0e-4e12-b96a-7715aa6ff1c8)]
+    delegate HRESULT KeyEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.Input.IKeyRoutedEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(e4385929-c004-4bcf-8970-359486e39f88)]
+    delegate HRESULT PointerEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.Input.IPointerRoutedEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(68d940cc-9ff0-49ce-b141-3f07ec477b97)]
+    delegate HRESULT TappedEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.Input.ITappedRoutedEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(3124d025-04a7-4d45-825e-8204a624dbf4)]
+    delegate HRESULT DoubleTappedEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.Input.IDoubleTappedRoutedEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(ecae8ccd-8e5e-4fbe-9846-30a6370afcdf)]
+    delegate HRESULT HoldingEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.Input.IHoldingRoutedEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(2532a062-f447-4950-9c46-f1e34a2c2238)]
+    delegate HRESULT RightTappedEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.Input.IRightTappedRoutedEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(10d0b04e-bfe4-42cb-823c-3fecd8770ef8)]
+    delegate HRESULT ManipulationStartingEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.Input.IManipulationStartingRoutedEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(d39d6322-7c9c-481b-827b-c8b2d9bb6fc7)]
+    delegate HRESULT ManipulationInertiaStartingEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.Input.IManipulationInertiaStartingRoutedEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(f88345f8-e0a3-4be2-b90c-dc20e6d8beb0)]
+    delegate HRESULT ManipulationStartedEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.Input.IManipulationStartedRoutedEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(aa1160cb-dfb9-4c56-abdc-711b63c8eb94)]
+    delegate HRESULT ManipulationDeltaEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.Input.IManipulationDeltaRoutedEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(38ef4b0f-14f8-42df-9a1e-a4bcc4af77f4)]
+    delegate HRESULT ManipulationCompletedEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.Input.IManipulationCompletedRoutedEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), flags]
+    enum ManipulationModes
+    {
+        None                 = 0x0,
+        TranslateX           = 0x1,
+        TranslateY           = 0x2,
+        TranslateRailsX      = 0x4,
+        TranslateRailsY      = 0x8,
+        Rotate               = 0x10,
+        Scale                = 0x20,
+        TranslateInertia     = 0x40,
+        RotateInertia        = 0x80,
+        ScaleInertia         = 0x100,
+        All                  = 0xffff,
+        System               = 0x10000
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum KeyboardNavigationMode
+    {
+        Local = 0,
+        Cycle = 1,
+        Once  = 2
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0)]
+    enum KeyTipPlacementMode
+    {
+        Auto   = 0,
+        Bottom = 1,
+        Top    = 2,
+        Left   = 3,
+        Right  = 4,
+        Center = 5,
+        Hidden = 6
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0)]
+    enum XYFocusKeyboardNavigationMode
+    {
+        Auto     = 0,
+        Enabled  = 1,
+        Disabled = 2
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0)]
+    enum XYFocusNavigationStrategy
+    {
+        Auto                    = 0,
+        Projection              = 1,
+        NavigationDirectionDistance = 2,
+        RectilinearDistance     = 3
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 6.0)]
+    enum KeyboardAcceleratorPlacementMode
+    {
+        Auto   = 0,
+        Hidden = 1
+    };
+}
+
+namespace Windows.UI.Xaml.Automation.Peers {
+    interface IAutomationPeer;
+}
+
 namespace Windows.UI.Xaml {
+    typedef enum ApplicationHighContrastAdjustment ApplicationHighContrastAdjustment;
+    typedef enum ApplicationRequiresPointerMode ApplicationRequiresPointerMode;
+    typedef enum ApplicationTheme ApplicationTheme;
+    typedef enum DurationType DurationType;
+    typedef enum ElementHighContrastAdjustment ElementHighContrastAdjustment;
+    typedef enum ElementSoundKind ElementSoundKind;
+    typedef enum ElementSoundMode ElementSoundMode;
+    typedef enum ElementSoundPlayerState ElementSoundPlayerState;
+    typedef enum ElementTheme ElementTheme;
+    typedef enum FlowDirection FlowDirection;
+    typedef enum FocusState FocusState;
+    typedef enum FocusVisualKind FocusVisualKind;
+    typedef enum GridUnitType GridUnitType;
+    typedef enum HorizontalAlignment HorizontalAlignment;
+    typedef enum LineStackingStrategy LineStackingStrategy;
+    typedef enum OpticalMarginAlignment OpticalMarginAlignment;
+    typedef enum TextAlignment TextAlignment;
+    typedef enum TextLineBounds TextLineBounds;
+    typedef enum TextReadingOrder TextReadingOrder;
+    typedef enum TextTrimming TextTrimming;
+    typedef enum TextWrapping TextWrapping;
+    typedef enum VerticalAlignment VerticalAlignment;
+    typedef enum Visibility Visibility;
+
+    typedef struct CornerRadius CornerRadius;
+    typedef struct Duration Duration;
+    typedef struct GridLength GridLength;
+    typedef struct Thickness Thickness;
+
+    interface IAdaptiveTrigger;
+    interface IAdaptiveTriggerFactory;
+    interface IAdaptiveTriggerStatics;
+    interface IApplication;
+    interface IApplication2;
+    interface IApplication3;
+    interface IApplicationFactory;
+    interface IApplicationInitializationCallbackParams;
+    interface IApplicationOverrides;
+    interface IApplicationOverrides2;
+    interface IApplicationStatics;
+    interface IBringIntoViewOptions;
+    interface IBringIntoViewOptions2;
+    interface IBringIntoViewRequestedEventArgs;
+    interface IBrushTransition;
+    interface IColorPaletteResources;
+    interface IColorPaletteResourcesFactory;
+    interface ICornerRadiusHelper;
+    interface ICornerRadiusHelperStatics;
+    interface IDataContextChangedEventArgs;
+    interface IDataTemplate;
+    interface IDataTemplateExtension;
+    interface IDataTemplateFactory;
     interface IDataTemplateKey;
+    interface IDataTemplateKeyFactory;
+    interface IDataTemplateStatics2;
+    interface IDebugSettings;
     interface IDependencyObject;
+    interface IDependencyObject2;
+    interface IDependencyObjectCollectionFactory;
+    interface IDependencyObjectFactory;
     interface IDependencyProperty;
     interface IDependencyPropertyChangedEventArgs;
     interface IDependencyPropertyStatics;
+    interface IDispatcherTimer;
+    interface IDispatcherTimerFactory;
+    interface IDragEventArgs;
+    interface IDragStartingEventArgs;
+    interface IDropCompletedEventArgs;
+    interface IDurationHelper;
+    interface IDurationHelperStatics;
+    interface IEffectiveViewportChangedEventArgs;
+    interface IElementFactory;
+    interface IElementFactoryGetArgs;
+    interface IElementFactoryGetArgsFactory;
+    interface IElementFactoryRecycleArgs;
+    interface IElementFactoryRecycleArgsFactory;
+    interface IElementSoundPlayer;
+    interface IElementSoundPlayerStatics;
+    interface IEventTrigger;
+    interface IExceptionRoutedEventArgs;
+    interface IExceptionRoutedEventArgsFactory;
+    interface IFrameworkElement;
+    interface IFrameworkElement2;
+    interface IFrameworkElement3;
+    interface IFrameworkElement4;
+    interface IFrameworkElement6;
+    interface IFrameworkElement7;
+    interface IFrameworkElementFactory;
+    interface IFrameworkElementOverrides;
+    interface IFrameworkElementOverrides2;
+    interface IFrameworkElementProtected7;
+    interface IFrameworkElementStatics;
+    interface IFrameworkElementStatics2;
+    interface IFrameworkElementStatics4;
+    interface IFrameworkElementStatics5;
+    interface IFrameworkElementStatics6;
+    interface IFrameworkTemplate;
+    interface IFrameworkTemplateFactory;
+    interface IGridLengthHelper;
+    interface IGridLengthHelperStatics;
+    interface IPointHelper;
+    interface IPointHelperStatics;
     interface IPropertyMetadata;
     interface IPropertyMetadataFactory;
     interface IPropertyMetadataStatics;
+    interface IPropertyPath;
+    interface IPropertyPathFactory;
+    interface IRectHelper;
+    interface IRectHelperStatics;
+    interface IResourceDictionary;
+    interface IResourceDictionaryFactory;
+    interface IRoutedEvent;
+    interface IRoutedEventArgs;
+    interface IRoutedEventArgsFactory;
+    interface IScalarTransition;
+    interface ISetter;
+    interface ISetter2;
+    interface ISetterBase;
+    interface ISetterBaseCollection;
+    interface ISetterBaseFactory;
+    interface ISetterFactory;
+    interface ISizeChangedEventArgs;
+    interface ISizeHelper;
+    interface ISizeHelperStatics;
+    interface IStateTrigger;
+    interface IStateTriggerBase;
+    interface IStateTriggerBaseFactory;
+    interface IStateTriggerBaseProtected;
+    interface IStateTriggerStatics;
+    interface IStyle;
+    interface IStyleFactory;
+    interface ITargetPropertyPath;
+    interface ITargetPropertyPathFactory;
+    interface IThicknessHelper;
+    interface IThicknessHelperStatics;
+    interface ITriggerAction;
+    interface ITriggerActionFactory;
+    interface ITriggerBase;
+    interface ITriggerBaseFactory;
+    interface IUIElement;
+    interface IUIElement2;
+    interface IUIElement3;
+    interface IUIElement4;
+    interface IUIElement5;
+    interface IUIElement7;
+    interface IUIElement8;
+    interface IUIElement9;
+    interface IUIElement10;
+    interface IUIElementFactory;
+    interface IUIElementOverrides;
+    interface IUIElementOverrides7;
+    interface IUIElementOverrides8;
+    interface IUIElementOverrides9;
+    interface IUIElementStatics;
+    interface IUIElementStatics2;
+    interface IUIElementStatics3;
+    interface IUIElementStatics4;
+    interface IUIElementStatics5;
+    interface IUIElementStatics6;
+    interface IUIElementStatics7;
+    interface IUIElementStatics8;
+    interface IUIElementStatics9;
+    interface IUIElementStatics10;
+    interface IUnhandledExceptionEventArgs;
+    interface IVector3Transition;
+    interface IVisualState;
+    interface IVisualState2;
+    interface IVisualStateChangedEventArgs;
+    interface IVisualStateGroup;
+    interface IVisualStateManager;
+    interface IVisualStateManagerFactory;
+    interface IVisualStateManagerOverrides;
+    interface IVisualStateManagerProtected;
+    interface IVisualStateManagerStatics;
+    interface IVisualTransition;
+    interface IVisualTransitionFactory;
+    interface IWindow;
+    interface IWindow2;
+    interface IWindow3;
+    interface IWindow4;
+    interface IWindowCreatedEventArgs;
+    interface IWindowStatics;
+    interface IXamlRoot;
+    interface IXamlRootChangedEventArgs;
 
+    runtimeclass AdaptiveTrigger;
+    runtimeclass Application;
+    runtimeclass ApplicationInitializationCallbackParams;
+    runtimeclass BringIntoViewOptions;
+    runtimeclass BringIntoViewRequestedEventArgs;
+    runtimeclass BrushTransition;
+    runtimeclass ColorPaletteResources;
+    runtimeclass CornerRadiusHelper;
+    runtimeclass DataContextChangedEventArgs;
+    runtimeclass DataTemplate;
     runtimeclass DataTemplateKey;
+    runtimeclass DebugSettings;
     runtimeclass DependencyObject;
+    runtimeclass DependencyObjectCollection;
     runtimeclass DependencyProperty;
     runtimeclass DependencyPropertyChangedEventArgs;
+    runtimeclass DispatcherTimer;
+    runtimeclass DragEventArgs;
+    runtimeclass DragStartingEventArgs;
+    runtimeclass DropCompletedEventArgs;
+    runtimeclass DurationHelper;
+    runtimeclass EffectiveViewportChangedEventArgs;
+    runtimeclass ElementFactoryGetArgs;
+    runtimeclass ElementFactoryRecycleArgs;
+    runtimeclass ElementSoundPlayer;
+    runtimeclass EventTrigger;
+    runtimeclass ExceptionRoutedEventArgs;
+    runtimeclass FrameworkElement;
+    runtimeclass FrameworkTemplate;
+    runtimeclass GridLengthHelper;
+    runtimeclass PointHelper;
     runtimeclass PropertyMetadata;
+    runtimeclass PropertyPath;
+    runtimeclass RectHelper;
+    runtimeclass ResourceDictionary;
+    runtimeclass RoutedEvent;
+    runtimeclass RoutedEventArgs;
+    runtimeclass ScalarTransition;
+    runtimeclass Setter;
+    runtimeclass SetterBase;
+    runtimeclass SetterBaseCollection;
+    runtimeclass SizeChangedEventArgs;
+    runtimeclass SizeHelper;
+    runtimeclass StateTrigger;
+    runtimeclass StateTriggerBase;
+    runtimeclass Style;
+    runtimeclass TargetPropertyPath;
+    runtimeclass ThicknessHelper;
+    runtimeclass TriggerAction;
+    runtimeclass TriggerActionCollection;
+    runtimeclass TriggerBase;
+    runtimeclass TriggerCollection;
+    runtimeclass UIElement;
+    runtimeclass UnhandledExceptionEventArgs;
+    runtimeclass Vector3Transition;
+    runtimeclass VisualState;
+    runtimeclass VisualStateChangedEventArgs;
+    runtimeclass VisualStateGroup;
+    runtimeclass VisualStateManager;
+    runtimeclass VisualTransition;
+    runtimeclass Window;
+    runtimeclass WindowCreatedEventArgs;
+    runtimeclass XamlRoot;
+    runtimeclass XamlRootChangedEventArgs;
 
-    [
-        contract(Windows.Foundation.UniversalApiContract, 1.0),
-        uuid(d6ecb12c-15b5-4ec8-b95c-cdd208f08153)
-    ]
+    declare {
+        interface Windows.Foundation.Collections.IKeyValuePair<IInspectable *, IInspectable *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Foundation.Collections.IKeyValuePair<IInspectable *, IInspectable *> *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Foundation.Collections.IKeyValuePair<IInspectable *, IInspectable *> *>;
+        interface Windows.Foundation.Collections.IMapView<IInspectable *, IInspectable *>;
+        interface Windows.Foundation.Collections.IMap<IInspectable *, IInspectable *>;
+        interface Windows.Foundation.Collections.VectorChangedEventHandler<IInspectable *>;
+        interface Windows.Foundation.Collections.IObservableVector<IInspectable *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.DependencyObject *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.DependencyObject *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.DependencyObject *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.DependencyObject *>;
+        interface Windows.Foundation.Collections.VectorChangedEventHandler<Windows.UI.Xaml.DependencyObject *>;
+        interface Windows.Foundation.Collections.IObservableVector<Windows.UI.Xaml.DependencyObject *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.UIElement *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.UIElement *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.UIElement *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.UIElement *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.ResourceDictionary *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.ResourceDictionary *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.ResourceDictionary *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.ResourceDictionary *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.SetterBase *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.SetterBase *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.SetterBase *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.SetterBase *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.VisualStateGroup *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.VisualStateGroup *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.VisualStateGroup *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.VisualStateGroup *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.VisualState *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.VisualState *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.VisualState *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.VisualState *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.VisualTransition *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.VisualTransition *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.VisualTransition *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.VisualTransition *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.StateTriggerBase *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.StateTriggerBase *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.StateTriggerBase *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.StateTriggerBase *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.TriggerBase *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.TriggerBase *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.TriggerBase *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.TriggerBase *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.TriggerAction *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.TriggerAction *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.TriggerAction *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.TriggerAction *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Foundation.Point>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Foundation.Point>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Foundation.Collections.IIterable<Windows.Foundation.Point> *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Foundation.Collections.IIterable<Windows.Foundation.Point> *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.FrameworkElement *, Windows.UI.Xaml.DataContextChangedEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.FrameworkElement *, IInspectable *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.FrameworkElement *, Windows.UI.Xaml.EffectiveViewportChangedEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.UIElement *, Windows.UI.Xaml.DragStartingEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.UIElement *, Windows.UI.Xaml.DropCompletedEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.UIElement *, Windows.UI.Xaml.RoutedEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.UIElement *, Windows.UI.Xaml.BringIntoViewRequestedEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.XamlRoot *, Windows.UI.Xaml.XamlRootChangedEventArgs *>;
+    }
+
+    /* Core Enumerations */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum ApplicationTheme { Light = 0, Dark = 1 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0)]
+    enum ApplicationRequiresPointerMode { Auto = 0, WhenRequested = 1 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0), flags]
+    enum ApplicationHighContrastAdjustment { None = 0x0, Auto = 0xffffffff };
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0)]
+    enum FocusVisualKind { DottedLine = 0, HighVisibility = 1, Reveal = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum ElementTheme { Default = 0, Light = 1, Dark = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), flags]
+    enum ElementHighContrastAdjustment { None = 0x0, Application = 0x80000000, Auto = 0xffffffff };
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0)]
+    enum ElementSoundMode { Default = 0, FocusOnly = 1, Off = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0)]
+    enum ElementSoundKind { Focus = 0, Invoke = 1, Show = 2, Hide = 3, MovePrevious = 4, MoveNext = 5, GoBack = 6 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0)]
+    enum ElementSoundPlayerState { Auto = 0, Off = 1, On = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum Visibility { Visible = 0, Collapsed = 1 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum HorizontalAlignment { Left = 0, Center = 1, Right = 2, Stretch = 3 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum VerticalAlignment { Top = 0, Center = 1, Bottom = 2, Stretch = 3 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum FlowDirection { LeftToRight = 0, RightToLeft = 1 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum FocusState { Unfocused = 0, Pointer = 1, Keyboard = 2, Programmatic = 3 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum GridUnitType { Auto = 0, Pixel = 1, Star = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum DurationType { Automatic = 0, TimeSpan = 1, Forever = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum TextWrapping { NoWrap = 1, Wrap = 2, WrapWholeWords = 3 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum TextTrimming { None = 0, CharacterEllipsis = 1, WordEllipsis = 2, Clip = 3 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum TextAlignment { Center = 0, Left = 1, Start = 1, Right = 2, End = 2, Justify = 3, DetectFromContent = 4 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum LineStackingStrategy { MaxHeight = 0, BlockLineHeight = 1, BaselineToBaseline = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum TextLineBounds { Full = 0, TrimToCapHeight = 1, TrimToBaseline = 2, Tight = 3 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum OpticalMarginAlignment { None = 0, TrimSideBearings = 1 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum TextReadingOrder { Default = 0, UseFlowDirection = 0, DetectFromContent = 1 };
+
+    /* Core Value Types */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    struct CornerRadius
+    {
+        DOUBLE TopLeft;
+        DOUBLE TopRight;
+        DOUBLE BottomRight;
+        DOUBLE BottomLeft;
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    struct Thickness
+    {
+        DOUBLE Left;
+        DOUBLE Top;
+        DOUBLE Right;
+        DOUBLE Bottom;
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    struct GridLength
+    {
+        DOUBLE Value;
+        Windows.UI.Xaml.GridUnitType GridUnitType;
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    struct Duration
+    {
+        Windows.Foundation.TimeSpan TimeSpan;
+        Windows.UI.Xaml.DurationType Type;
+    };
+
+    /* Delegates */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(b6351c55-c284-46e4-8310-fb0967fab76f)]
+    delegate HRESULT ApplicationInitializationCallback([in] Windows.UI.Xaml.ApplicationInitializationCallbackParams *p);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(d6ecb12c-15b5-4ec8-b95c-cdd208f08153)]
     delegate HRESULT CreateDefaultValueCallback([out, retval] IInspectable **result);
 
-    [
-        contract(Windows.Foundation.UniversalApiContract, 1.0),
-        uuid(45883d16-27bf-4bc1-ac26-94c1601f3a49)
-    ]
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(45883d16-27bf-4bc1-ac26-94c1601f3a49)]
     delegate HRESULT DependencyPropertyChangedCallback([in] Windows.UI.Xaml.DependencyObject *sender, [in] Windows.UI.Xaml.DependencyProperty *dp);
 
-    [
-        contract(Windows.Foundation.UniversalApiContract, 1.0),
-        uuid(5a9f8a25-d142-44a4-8231-fd676724f29b)
-    ]
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(09223e5a-75be-4499-8180-1ddc005421c0)]
+    delegate HRESULT DependencyPropertyChangedEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.DependencyPropertyChangedEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(2ab1a205-1e73-4bcf-aabc-57b97e21961d)]
+    delegate HRESULT DragEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.DragEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), uuid(93a956ae-1d7f-438b-b7b8-227d96b609c0)]
+    delegate HRESULT EnteredBackgroundEventHandler([in] IInspectable *sender, [in] Windows.ApplicationModel.EnteredBackgroundEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(68e0e810-f6ea-42bc-855b-5d9b67e6a262)]
+    delegate HRESULT ExceptionRoutedEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.ExceptionRoutedEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), uuid(aaad5dad-4fc6-4aa4-b7cf-877e36ada4f6)]
+    delegate HRESULT LeavingBackgroundEventHandler([in] IInspectable *sender, [in] Windows.ApplicationModel.LeavingBackgroundEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(5a9f8a25-d142-44a4-8231-fd676724f29b)]
     delegate HRESULT PropertyChangedCallback([in] Windows.UI.Xaml.DependencyObject *obj, [in] Windows.UI.Xaml.DependencyPropertyChangedEventArgs *args);
 
-    [
-        contract(Windows.Foundation.UniversalApiContract, 1.0),
-        exclusiveto(Windows.UI.Xaml.DataTemplateKey),
-        uuid(873b6c28-cceb-4b61-86fa-b2cec39cc2fa)
-    ]
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(a856e674-b0b6-4bc3-bba8-1ba06e40d4b5)]
+    delegate HRESULT RoutedEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.RoutedEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(1115b13c-25d2-480b-89dc-eb3dcbd6b7fa)]
+    delegate HRESULT SizeChangedEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.SizeChangedEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(23429465-e36a-40e2-b139-a4704602a6e1)]
+    delegate HRESULT SuspendingEventHandler([in] IInspectable *sender, [in] Windows.ApplicationModel.SuspendingEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(9274e6bd-49a1-4958-beee-d0e19587b6e3)]
+    delegate HRESULT UnhandledExceptionEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.UnhandledExceptionEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(e6d5b20e-3b0d-4f6a-8283-4d91326c8c33)]
+    delegate HRESULT VisualStateChangedEventHandler([in] IInspectable *sender, [in] Windows.UI.Xaml.VisualStateChangedEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(18026348-8619-4c7b-b534-ced45d9de219)]
+    delegate HRESULT WindowActivatedEventHandler([in] IInspectable *sender, [in] Windows.UI.Core.WindowActivatedEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(0db89161-20d7-45df-9122-ba89576703ba)]
+    delegate HRESULT WindowClosedEventHandler([in] IInspectable *sender, [in] Windows.UI.Core.CoreWindowEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(5c21c742-2ced-4fd9-ba38-7118d40e966b)]
+    delegate HRESULT WindowSizeChangedEventHandler([in] IInspectable *sender, [in] Windows.UI.Core.WindowSizeChangedEventArgs *e);
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(10406ad6-b090-4a4a-b2ad-d682df27130f)]
+    delegate HRESULT WindowVisibilityChangedEventHandler([in] IInspectable *sender, [in] Windows.UI.Core.VisibilityChangedEventArgs *e);
+
+    /* Application & Lifecycle */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DebugSettings), uuid(3d451f98-c6a7-4d17-8398-d83a067183d8)]
+    interface IDebugSettings : IInspectable
+    {
+        [propget] HRESULT EnableFrameRateCounter([out, retval] boolean *value);
+        [propput] HRESULT EnableFrameRateCounter([in] boolean value);
+        [propget] HRESULT IsBindingTracingEnabled([out, retval] boolean *value);
+        [propput] HRESULT IsBindingTracingEnabled([in] boolean value);
+        [propget] HRESULT IsOverdrawHeatMapEnabled([out, retval] boolean *value);
+        [propput] HRESULT IsOverdrawHeatMapEnabled([in] boolean value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.ApplicationInitializationCallbackParams), uuid(751b792e-5772-4488-8b87-f547faa64474)]
+    interface IApplicationInitializationCallbackParams : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.UnhandledExceptionEventArgs), uuid(7230269c-054e-4cf3-86c5-be90eb6863d5)]
+    interface IUnhandledExceptionEventArgs : IInspectable
+    {
+        [propget] HRESULT Exception([out, retval] HRESULT *value);
+        [propget] HRESULT Message([out, retval] HSTRING *value);
+        [propget] HRESULT Handled([out, retval] boolean *value);
+        [propput] HRESULT Handled([in] boolean value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Application), uuid(74b861a1-7487-46a9-9a6e-c78b512726c5)]
+    interface IApplication : IInspectable
+    {
+        [propget] HRESULT Resources([out, retval] Windows.UI.Xaml.ResourceDictionary **value);
+        [propput] HRESULT Resources([in] Windows.UI.Xaml.ResourceDictionary *value);
+        [propget] HRESULT DebugSettings([out, retval] Windows.UI.Xaml.DebugSettings **value);
+        [propget] HRESULT RequestedTheme([out, retval] Windows.UI.Xaml.ApplicationTheme *value);
+        [propput] HRESULT RequestedTheme([in] Windows.UI.Xaml.ApplicationTheme value);
+        [eventadd] HRESULT UnhandledException([in] Windows.UI.Xaml.UnhandledExceptionEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT UnhandledException([in] EventRegistrationToken token);
+        [eventadd] HRESULT Suspending([in] Windows.UI.Xaml.SuspendingEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Suspending([in] EventRegistrationToken token);
+        [eventadd] HRESULT Resuming([in] Windows.Foundation.EventHandler<IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Resuming([in] EventRegistrationToken token);
+        HRESULT Exit();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.Application), uuid(019104be-522a-5904-f52f-de72010429e0)]
+    interface IApplication2 : IInspectable
+    {
+        [propget] HRESULT FocusVisualKind([out, retval] Windows.UI.Xaml.FocusVisualKind *value);
+        [propput] HRESULT FocusVisualKind([in] Windows.UI.Xaml.FocusVisualKind value);
+        [propget] HRESULT RequiresPointerMode([out, retval] Windows.UI.Xaml.ApplicationRequiresPointerMode *value);
+        [propput] HRESULT RequiresPointerMode([in] Windows.UI.Xaml.ApplicationRequiresPointerMode value);
+        [eventadd] HRESULT LeavingBackground([in] Windows.UI.Xaml.LeavingBackgroundEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT LeavingBackground([in] EventRegistrationToken token);
+        [eventadd] HRESULT EnteredBackground([in] Windows.UI.Xaml.EnteredBackgroundEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT EnteredBackground([in] EventRegistrationToken token);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0), exclusiveto(Windows.UI.Xaml.Application), uuid(b775ad7c-18b8-45ca-a1b0-dc483e4b1028)]
+    interface IApplication3 : IInspectable
+    {
+        [propget] HRESULT HighContrastAdjustment([out, retval] Windows.UI.Xaml.ApplicationHighContrastAdjustment *value);
+        [propput] HRESULT HighContrastAdjustment([in] Windows.UI.Xaml.ApplicationHighContrastAdjustment value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Application), uuid(93bbe361-be5a-4ee3-b4a3-95118dc97a89)]
+    interface IApplicationFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Application **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Application), uuid(06499997-f7b4-45fe-b763-7577d1d3cb4a)]
+    interface IApplicationStatics : IInspectable
+    {
+        [propget] HRESULT Current([out, retval] Windows.UI.Xaml.Application **value);
+        HRESULT Start([in] Windows.UI.Xaml.ApplicationInitializationCallback *callback);
+        [overload("LoadComponent")] HRESULT LoadComponent([in] IInspectable *component, [in] Windows.Foundation.Uri *resource_locator);
+        [overload("LoadComponent")] HRESULT LoadComponentWithResourceLocation([in] IInspectable *component, [in] Windows.Foundation.Uri *resource_locator, [in] Windows.UI.Xaml.Controls.Primitives.ComponentResourceLocation component_resource_location);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Application), uuid(25f99ff7-9347-459a-9fac-b2d0e11c1a0f)]
+    interface IApplicationOverrides : IInspectable
+    {
+        HRESULT OnActivated([in] Windows.ApplicationModel.Activation.IActivatedEventArgs *args);
+        HRESULT OnLaunched([in] Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs *args);
+        HRESULT OnFileActivated([in] Windows.ApplicationModel.Activation.IFileActivatedEventArgs *args);
+        HRESULT OnSearchActivated([in] Windows.ApplicationModel.Activation.ISearchActivatedEventArgs *args);
+        HRESULT OnShareTargetActivated([in] Windows.ApplicationModel.Activation.IShareTargetActivatedEventArgs *args);
+        HRESULT OnFileOpenPickerActivated([in] Windows.ApplicationModel.Activation.IFileOpenPickerActivatedEventArgs *args);
+        HRESULT OnFileSavePickerActivated([in] Windows.ApplicationModel.Activation.IFileSavePickerActivatedEventArgs *args);
+        HRESULT OnCachedFileUpdaterActivated([in] Windows.ApplicationModel.Activation.ICachedFileUpdaterActivatedEventArgs *args);
+        HRESULT OnWindowCreated([in] Windows.UI.Xaml.WindowCreatedEventArgs *args);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.Application), uuid(db5cd2b9-d3b4-558c-c64e-0434fd1bd889)]
+    interface IApplicationOverrides2 : IInspectable
+    {
+        HRESULT OnBackgroundActivated([in] Windows.ApplicationModel.Activation.BackgroundActivatedEventArgs *args);
+    }
+
+    /* Window & XamlRoot */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Window), uuid(3276167d-c9f6-462d-9de2-ae4c1fd8c2e5)]
+    interface IWindow : IInspectable
+    {
+        [propget] HRESULT Bounds([out, retval] Windows.Foundation.Rect *value);
+        [propget] HRESULT Visible([out, retval] boolean *value);
+        [propget] HRESULT Content([out, retval] Windows.UI.Xaml.UIElement **value);
+        [propput] HRESULT Content([in] Windows.UI.Xaml.UIElement *value);
+        [propget] HRESULT CoreWindow([out, retval] Windows.UI.Core.CoreWindow **value);
+        [propget] HRESULT Dispatcher([out, retval] Windows.UI.Core.CoreDispatcher **value);
+        [eventadd] HRESULT Activated([in] Windows.UI.Xaml.WindowActivatedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Activated([in] EventRegistrationToken token);
+        [eventadd] HRESULT Closed([in] Windows.UI.Xaml.WindowClosedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Closed([in] EventRegistrationToken token);
+        [eventadd] HRESULT SizeChanged([in] Windows.UI.Xaml.WindowSizeChangedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT SizeChanged([in] EventRegistrationToken token);
+        [eventadd] HRESULT VisibilityChanged([in] Windows.UI.Xaml.WindowVisibilityChangedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT VisibilityChanged([in] EventRegistrationToken token);
+        HRESULT Activate();
+        HRESULT Close();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Window), uuid(d384759f-34f6-4482-8435-f552f9b24cc8)]
+    interface IWindow2 : IInspectable
+    {
+        HRESULT SetTitleBar([in] Windows.UI.Xaml.UIElement *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0), exclusiveto(Windows.UI.Xaml.Window), uuid(b70bdc9d-1c35-462a-9b97-808d5af9f28e)]
+    interface IWindow3 : IInspectable
+    {
+        [propget] HRESULT Compositor([out, retval] Windows.UI.Composition.Compositor **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 8.0), exclusiveto(Windows.UI.Xaml.Window), uuid(bfe1b8ce-6c40-50f9-854c-7021d2bc9de6)]
+    interface IWindow4 : IInspectable
+    {
+        [propget] HRESULT UIContext([out, retval] Windows.UI.UIContext **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Window), uuid(93328409-4ea1-4afa-83dc-0c4e73e88bb1)]
+    interface IWindowStatics : IInspectable
+    {
+        [propget] HRESULT Current([out, retval] Windows.UI.Xaml.Window **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.WindowCreatedEventArgs), uuid(31b71470-feff-4654-af48-9b398ab5772b)]
+    interface IWindowCreatedEventArgs : IInspectable
+    {
+        [propget] HRESULT Window([out, retval] Windows.UI.Xaml.Window **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 8.0), exclusiveto(Windows.UI.Xaml.XamlRootChangedEventArgs), uuid(92d71c21-d23c-5a17-bcb8-001504b6bb19)]
+    interface IXamlRootChangedEventArgs : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 8.0), exclusiveto(Windows.UI.Xaml.XamlRoot), uuid(34b50756-1696-5b6d-8e9b-c71464ccad5a)]
+    interface IXamlRoot : IInspectable
+    {
+        [propget] HRESULT Content([out, retval] Windows.UI.Xaml.UIElement **value);
+        [propget] HRESULT Size([out, retval] Windows.Foundation.Size *value);
+        [propget] HRESULT RasterizationScale([out, retval] DOUBLE *value);
+        [propget] HRESULT IsHostVisible([out, retval] boolean *value);
+        [propget] HRESULT UIContext([out, retval] Windows.UI.UIContext **value);
+        [eventadd] HRESULT Changed([in] Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.XamlRoot *, Windows.UI.Xaml.XamlRootChangedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Changed([in] EventRegistrationToken token);
+    }
+
+    /* Dependency Property System */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DataTemplateKey), uuid(873b6c28-cceb-4b61-86fa-b2cec39cc2fa)]
     interface IDataTemplateKey : IInspectable
     {
         [propget] HRESULT DataType([out, retval] IInspectable **value);
         [propput] HRESULT DataType([in] IInspectable *value);
     }
 
-    [
-        contract(Windows.Foundation.UniversalApiContract, 1.0),
-        exclusiveto(Windows.UI.Xaml.DataTemplateKey),
-        uuid(e96b2959-d982-4152-91cb-de0e4dfd7693)
-    ]
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DataTemplateKey), uuid(e96b2959-d982-4152-91cb-de0e4dfd7693)]
     interface IDataTemplateKeyFactory : IInspectable
     {
         HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.DataTemplateKey **value);
         HRESULT CreateInstanceWithType([in] IInspectable *data_type, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.DataTemplateKey **value);
     }
 
-    [
-        contract(Windows.Foundation.UniversalApiContract, 1.0),
-        exclusiveto(Windows.UI.Xaml.DependencyObject),
-        uuid(5c526665-f60e-4912-af59-5fe0680f089d)
-    ]
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DependencyObject), uuid(5c526665-f60e-4912-af59-5fe0680f089d)]
     interface IDependencyObject : IInspectable
     {
         HRESULT GetValue([in] Windows.UI.Xaml.DependencyProperty *dp, [out, retval] IInspectable **result);
@@ -108,42 +993,32 @@ namespace Windows.UI.Xaml {
         [propget] HRESULT Dispatcher([out, retval] Windows.UI.Core.CoreDispatcher **value);
     }
 
-    [
-        contract(Windows.Foundation.UniversalApiContract, 1.0),
-        exclusiveto(Windows.UI.Xaml.DependencyObject),
-        uuid(29fed85d-3d22-43a1-add0-17027c08b212)
-    ]
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DependencyObject), uuid(29fed85d-3d22-43a1-add0-17027c08b212)]
     interface IDependencyObject2 : IInspectable
     {
         HRESULT RegisterPropertyChangedCallback([in] Windows.UI.Xaml.DependencyProperty *dp, [in] Windows.UI.Xaml.DependencyPropertyChangedCallback *callback, [out, retval] INT64 *result);
         HRESULT UnregisterPropertyChangedCallback([in] Windows.UI.Xaml.DependencyProperty *dp, [in] INT64 token);
     }
 
-    [
-        contract(Windows.Foundation.UniversalApiContract, 1.0),
-        exclusiveto(Windows.UI.Xaml.DependencyObject),
-        uuid(9a03af92-7d8a-4937-884f-ecf34fe02acb)
-    ]
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DependencyObject), uuid(9a03af92-7d8a-4937-884f-ecf34fe02acb)]
     interface IDependencyObjectFactory : IInspectable
     {
         HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.DependencyObject **value);
     }
 
-    [
-        contract(Windows.Foundation.UniversalApiContract, 1.0),
-        exclusiveto(Windows.UI.Xaml.DependencyProperty),
-        uuid(85b13970-9bc4-4e96-acf1-30c8fd3d55c8)
-    ]
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(051e79ff-b3a8-49ee-b5af-ac8f68b649e4)]
+    interface IDependencyObjectCollectionFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.Foundation.Collections.IObservableVector<Windows.UI.Xaml.DependencyObject *> **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DependencyProperty), uuid(85b13970-9bc4-4e96-acf1-30c8fd3d55c8)]
     interface IDependencyProperty : IInspectable
     {
         HRESULT GetMetadata([in] Windows.UI.Xaml.Interop.TypeName type, [out, retval] Windows.UI.Xaml.PropertyMetadata **result);
     }
 
-    [
-        contract(Windows.Foundation.UniversalApiContract, 1.0),
-        exclusiveto(Windows.UI.Xaml.DependencyPropertyChangedEventArgs),
-        uuid(81212c2b-24d0-4957-abc3-224470a93a4e)
-    ]
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DependencyPropertyChangedEventArgs), uuid(81212c2b-24d0-4957-abc3-224470a93a4e)]
     interface IDependencyPropertyChangedEventArgs : IInspectable
     {
         [propget] HRESULT Property([out, retval] Windows.UI.Xaml.DependencyProperty **value);
@@ -151,11 +1026,7 @@ namespace Windows.UI.Xaml {
         [propget] HRESULT NewValue([out, retval] IInspectable **value);
     }
 
-    [
-        contract(Windows.Foundation.UniversalApiContract, 1.0),
-        exclusiveto(Windows.UI.Xaml.DependencyProperty),
-        uuid(49e5f28f-8259-4d5c-aae0-83d56dbb68d9)
-    ]
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DependencyProperty), uuid(49e5f28f-8259-4d5c-aae0-83d56dbb68d9)]
     interface IDependencyPropertyStatics : IInspectable
     {
         [propget] HRESULT UnsetValue([out, retval] IInspectable **value);
@@ -163,33 +1034,21 @@ namespace Windows.UI.Xaml {
         HRESULT RegisterAttached([in] HSTRING name, [in] Windows.UI.Xaml.Interop.TypeName property_type, [in] Windows.UI.Xaml.Interop.TypeName owner_type, [in] Windows.UI.Xaml.PropertyMetadata *default_metadata, [out, retval] Windows.UI.Xaml.DependencyProperty **result);
     }
 
-    [
-        contract(Windows.Foundation.UniversalApiContract, 1.0),
-        exclusiveto(Windows.UI.Xaml.PropertyMetadata),
-        uuid(814ef30d-8d18-448a-8644-f2cb51e70380)
-    ]
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.PropertyMetadata), uuid(814ef30d-8d18-448a-8644-f2cb51e70380)]
     interface IPropertyMetadata : IInspectable
     {
         [propget] HRESULT DefaultValue([out, retval] IInspectable **value);
         [propget] HRESULT CreateDefaultValueCallback([out, retval] Windows.UI.Xaml.CreateDefaultValueCallback **value);
     }
 
-    [
-        contract(Windows.Foundation.UniversalApiContract, 1.0),
-        exclusiveto(Windows.UI.Xaml.PropertyMetadata),
-        uuid(c1b81cc0-57cd-4f2f-b0a9-e1801b28f76b)
-    ]
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.PropertyMetadata), uuid(c1b81cc0-57cd-4f2f-b0a9-e1801b28f76b)]
     interface IPropertyMetadataFactory : IInspectable
     {
         HRESULT CreateInstanceWithDefaultValue([in] IInspectable *default_value, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.PropertyMetadata **value);
-        HRESULT CreateInstanceWithDefaultValueAndCallback([in] IInspectable *default_value, [in] Windows.UI.Xaml.PropertyChangedCallback *property_changed_callback, [in] IInspectable* base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.PropertyMetadata **value);
+        HRESULT CreateInstanceWithDefaultValueAndCallback([in] IInspectable *default_value, [in] Windows.UI.Xaml.PropertyChangedCallback *property_changed_callback, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.PropertyMetadata **value);
     }
 
-    [
-        contract(Windows.Foundation.UniversalApiContract, 1.0),
-        exclusiveto(Windows.UI.Xaml.PropertyMetadata),
-        uuid(3b01077a-6e06-45e9-8b5c-af243458c062)
-    ]
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.PropertyMetadata), uuid(3b01077a-6e06-45e9-8b5c-af243458c062)]
     interface IPropertyMetadataStatics : IInspectable
     {
         [default_overload] [overload("Create")] HRESULT CreateWithDefaultValue([in] IInspectable *default_value, [out, retval] Windows.UI.Xaml.PropertyMetadata **result);
@@ -198,59 +1057,1655 @@ namespace Windows.UI.Xaml {
         [overload("Create")] HRESULT CreateWithFactoryAndCallback([in] Windows.UI.Xaml.CreateDefaultValueCallback *create_default_value_callback, [in] Windows.UI.Xaml.PropertyChangedCallback *property_changed_callback, [out, retval] Windows.UI.Xaml.PropertyMetadata **result);
     }
 
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.PropertyPath), uuid(300e5d8a-1ff3-4d2c-95ec-27f81debacb8)]
+    interface IPropertyPath : IInspectable
+    {
+        [propget] HRESULT Path([out, retval] HSTRING *value);
+    }
 
-    [
-        composable(Windows.UI.Xaml.IDataTemplateKeyFactory, public, Windows.Foundation.UniversalApiContract, 1.0),
-        contract(Windows.Foundation.UniversalApiContract, 1.0),
-        marshaling_behavior(agile),
-        threading(both)
-    ]
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.PropertyPath), uuid(4e4cdf99-9826-4e56-847c-ca055f162905)]
+    interface IPropertyPathFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] HSTRING path, [out, retval] Windows.UI.Xaml.PropertyPath **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.TargetPropertyPath), uuid(3c27a57c-9988-4649-9078-2f4683a28695)]
+    interface ITargetPropertyPath : IInspectable
+    {
+        [propget] HRESULT Path([out, retval] Windows.UI.Xaml.PropertyPath **value);
+        [propput] HRESULT Path([in] Windows.UI.Xaml.PropertyPath *value);
+        [propget] HRESULT Target([out, retval] IInspectable **value);
+        [propput] HRESULT Target([in] IInspectable *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.TargetPropertyPath), uuid(21077242-3a9b-4191-a9c4-31d198a82301)]
+    interface ITargetPropertyPathFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] Windows.UI.Xaml.DependencyProperty *target_property, [out, retval] Windows.UI.Xaml.TargetPropertyPath **value);
+    }
+
+    /* Routed Events & Core Event Args */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.RoutedEvent), uuid(a6b25818-43c1-4c70-865c-7bdd5a32e327)]
+    interface IRoutedEvent : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.RoutedEventArgs), uuid(5c985ac6-d802-4b38-a223-bf070c43fedf)]
+    interface IRoutedEventArgs : IInspectable
+    {
+        [propget] HRESULT OriginalSource([out, retval] IInspectable **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.RoutedEventArgs), uuid(b61c4d87-70e5-412e-b520-1a41ee76bbf4)]
+    interface IRoutedEventArgsFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.RoutedEventArgs **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.SizeChangedEventArgs), uuid(d5312e60-5cc1-42a1-920c-1af46be2f986)]
+    interface ISizeChangedEventArgs : IInspectable
+    {
+        [propget] HRESULT PreviousSize([out, retval] Windows.Foundation.Size *value);
+        [propget] HRESULT NewSize([out, retval] Windows.Foundation.Size *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DataContextChangedEventArgs), uuid(7da68e21-0b8f-4f9f-a143-f8e7780136a2)]
+    interface IDataContextChangedEventArgs : IInspectable
+    {
+        [propget] HRESULT NewValue([out, retval] IInspectable **value);
+        [propget] HRESULT Handled([out, retval] boolean *value);
+        [propput] HRESULT Handled([in] boolean value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.EffectiveViewportChangedEventArgs), uuid(f2f3c42a-7c3d-5c5c-88c9-4e1a8f6f2e2b)]
+    interface IEffectiveViewportChangedEventArgs : IInspectable
+    {
+        [propget] HRESULT EffectiveViewport([out, retval] Windows.Foundation.Rect *value);
+        [propget] HRESULT MaxViewport([out, retval] Windows.Foundation.Rect *value);
+        [propget] HRESULT BringIntoViewDistanceX([out, retval] DOUBLE *value);
+        [propget] HRESULT BringIntoViewDistanceY([out, retval] DOUBLE *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.ExceptionRoutedEventArgs), uuid(dd9ff16a-4b62-4a6c-a49d-0671ef6136be)]
+    interface IExceptionRoutedEventArgs : IInspectable
+    {
+        [propget] HRESULT ErrorMessage([out, retval] HSTRING *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.ExceptionRoutedEventArgs), uuid(bba9826d-5d7a-44e7-b893-b2ae0dd24273)]
+    interface IExceptionRoutedEventArgsFactory : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DragEventArgs), uuid(b440c7c3-02b4-4980-9342-25dae1c0f188)]
+    interface IDragEventArgs : IInspectable
+    {
+        [propget] HRESULT Handled([out, retval] boolean *value);
+        [propput] HRESULT Handled([in] boolean value);
+        [propget] HRESULT Data([out, retval] Windows.ApplicationModel.DataTransfer.DataPackage **value);
+        [propput] HRESULT Data([in] Windows.ApplicationModel.DataTransfer.DataPackage *value);
+        HRESULT GetPosition([in] Windows.UI.Xaml.UIElement *relative_to, [out, retval] Windows.Foundation.Point *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DragStartingEventArgs), uuid(6800d3fa-90b8-46f9-8e30-5ac25f73f0f9)]
+    interface IDragStartingEventArgs : IInspectable
+    {
+        [propget] HRESULT Cancel([out, retval] boolean *value);
+        [propput] HRESULT Cancel([in] boolean value);
+        [propget] HRESULT Data([out, retval] Windows.ApplicationModel.DataTransfer.DataPackage **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DropCompletedEventArgs), uuid(6c4fc188-95bc-4261-9ec5-21cab670b7a4)]
+    interface IDropCompletedEventArgs : IInspectable
+    {
+        [propget] HRESULT DropResult([out, retval] Windows.ApplicationModel.DataTransfer.DataPackageOperation *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.BringIntoViewOptions), uuid(c4a6b5e9-c9be-4c6b-8db1-20891f48e242)]
+    interface IBringIntoViewOptions : IInspectable
+    {
+        [propget] HRESULT AnimationDesired([out, retval] boolean *value);
+        [propput] HRESULT AnimationDesired([in] boolean value);
+        [propget] HRESULT TargetRect([out, retval] Windows.Foundation.IReference<Windows.Foundation.Rect> **value);
+        [propput] HRESULT TargetRect([in] Windows.Foundation.IReference<Windows.Foundation.Rect> *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 6.0), exclusiveto(Windows.UI.Xaml.BringIntoViewOptions), uuid(afb64b01-73ef-4f5a-b391-50e4c9c33c23)]
+    interface IBringIntoViewOptions2 : IInspectable
+    {
+        [propget] HRESULT HorizontalAlignmentRatio([out, retval] DOUBLE *value);
+        [propput] HRESULT HorizontalAlignmentRatio([in] DOUBLE value);
+        [propget] HRESULT VerticalAlignmentRatio([out, retval] DOUBLE *value);
+        [propput] HRESULT VerticalAlignmentRatio([in] DOUBLE value);
+        [propget] HRESULT HorizontalOffset([out, retval] DOUBLE *value);
+        [propput] HRESULT HorizontalOffset([in] DOUBLE value);
+        [propget] HRESULT VerticalOffset([out, retval] DOUBLE *value);
+        [propput] HRESULT VerticalOffset([in] DOUBLE value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 6.0), exclusiveto(Windows.UI.Xaml.BringIntoViewRequestedEventArgs), uuid(6c5d58e4-91b7-4e97-9499-0b8d7e8d6240)]
+    interface IBringIntoViewRequestedEventArgs : IInspectable
+    {
+        [propget] HRESULT TargetElement([out, retval] Windows.UI.Xaml.UIElement **value);
+        [propput] HRESULT TargetElement([in] Windows.UI.Xaml.UIElement *value);
+        [propget] HRESULT AnimationDesired([out, retval] boolean *value);
+        [propput] HRESULT AnimationDesired([in] boolean value);
+        [propget] HRESULT TargetRect([out, retval] Windows.Foundation.Rect *value);
+        [propput] HRESULT TargetRect([in] Windows.Foundation.Rect value);
+        [propget] HRESULT HorizontalAlignmentRatio([out, retval] DOUBLE *value);
+        [propget] HRESULT VerticalAlignmentRatio([out, retval] DOUBLE *value);
+        [propget] HRESULT HorizontalOffset([out, retval] DOUBLE *value);
+        [propput] HRESULT HorizontalOffset([in] DOUBLE value);
+        [propget] HRESULT VerticalOffset([out, retval] DOUBLE *value);
+        [propput] HRESULT VerticalOffset([in] DOUBLE value);
+        [propget] HRESULT Handled([out, retval] boolean *value);
+        [propput] HRESULT Handled([in] boolean value);
+    }
+
+    /* DispatcherTimer & Implicit Transitions */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DispatcherTimer), uuid(d160ce46-cd22-4f5f-8c97-40e61da3e2dc)]
+    interface IDispatcherTimer : IInspectable
+    {
+        [propget] HRESULT Interval([out, retval] Windows.Foundation.TimeSpan *value);
+        [propput] HRESULT Interval([in] Windows.Foundation.TimeSpan value);
+        [propget] HRESULT IsEnabled([out, retval] boolean *value);
+        [eventadd] HRESULT Tick([in] Windows.Foundation.EventHandler<IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Tick([in] EventRegistrationToken token);
+        HRESULT Start();
+        HRESULT Stop();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DispatcherTimer), uuid(e9961e6e-3626-403a-afe0-040d58165632)]
+    interface IDispatcherTimerFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.DispatcherTimer **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.BrushTransition), uuid(13867285-9e05-5276-9b48-3575b0e4c620)]
+    interface IBrushTransition : IInspectable
+    {
+        [propget] HRESULT Duration([out, retval] Windows.Foundation.TimeSpan *value);
+        [propput] HRESULT Duration([in] Windows.Foundation.TimeSpan value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.ScalarTransition), uuid(76f0b9c8-8569-5e99-8eb6-3a3e1d6574c0)]
+    interface IScalarTransition : IInspectable
+    {
+        [propget] HRESULT Duration([out, retval] Windows.Foundation.TimeSpan *value);
+        [propput] HRESULT Duration([in] Windows.Foundation.TimeSpan value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Vector3Transition), uuid(76f0b9c9-8569-5e99-8eb6-3a3e1d6574c1)]
+    interface IVector3Transition : IInspectable
+    {
+        [propget] HRESULT Duration([out, retval] Windows.Foundation.TimeSpan *value);
+        [propput] HRESULT Duration([in] Windows.Foundation.TimeSpan value);
+    }
+
+    /* UIElement */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(676d0be9-b65c-41c6-ba40-58cf87f201c1)]
+    interface IUIElement : IInspectable
+    {
+        [propget] HRESULT DesiredSize([out, retval] Windows.Foundation.Size *value);
+        [propget] HRESULT AllowDrop([out, retval] boolean *value);
+        [propput] HRESULT AllowDrop([in] boolean value);
+        [propget] HRESULT Opacity([out, retval] DOUBLE *value);
+        [propput] HRESULT Opacity([in] DOUBLE value);
+        [propget] HRESULT Clip([out, retval] Windows.UI.Xaml.Media.IRectangleGeometry **value);
+        [propput] HRESULT Clip([in] Windows.UI.Xaml.Media.IRectangleGeometry *value);
+        [propget] HRESULT RenderTransform([out, retval] Windows.UI.Xaml.Media.ITransform **value);
+        [propput] HRESULT RenderTransform([in] Windows.UI.Xaml.Media.ITransform *value);
+        [propget] HRESULT Projection([out, retval] Windows.UI.Xaml.Media.IProjection **value);
+        [propput] HRESULT Projection([in] Windows.UI.Xaml.Media.IProjection *value);
+        [propget] HRESULT RenderTransformOrigin([out, retval] Windows.Foundation.Point *value);
+        [propput] HRESULT RenderTransformOrigin([in] Windows.Foundation.Point value);
+        [propget] HRESULT IsHitTestVisible([out, retval] boolean *value);
+        [propput] HRESULT IsHitTestVisible([in] boolean value);
+        [propget] HRESULT Visibility([out, retval] Windows.UI.Xaml.Visibility *value);
+        [propput] HRESULT Visibility([in] Windows.UI.Xaml.Visibility value);
+        [propget] HRESULT RenderSize([out, retval] Windows.Foundation.Size *value);
+        [propget] HRESULT UseLayoutRounding([out, retval] boolean *value);
+        [propput] HRESULT UseLayoutRounding([in] boolean value);
+        [propget] HRESULT Transitions([out, retval] Windows.UI.Xaml.Media.Animation.ITransitionCollection **value);
+        [propput] HRESULT Transitions([in] Windows.UI.Xaml.Media.Animation.ITransitionCollection *value);
+        [propget] HRESULT CacheMode([out, retval] Windows.UI.Xaml.Media.ICacheMode **value);
+        [propput] HRESULT CacheMode([in] Windows.UI.Xaml.Media.ICacheMode *value);
+        [propget] HRESULT IsTapEnabled([out, retval] boolean *value);
+        [propput] HRESULT IsTapEnabled([in] boolean value);
+        [propget] HRESULT IsDoubleTapEnabled([out, retval] boolean *value);
+        [propput] HRESULT IsDoubleTapEnabled([in] boolean value);
+        [propget] HRESULT IsRightTapEnabled([out, retval] boolean *value);
+        [propput] HRESULT IsRightTapEnabled([in] boolean value);
+        [propget] HRESULT IsHoldingEnabled([out, retval] boolean *value);
+        [propput] HRESULT IsHoldingEnabled([in] boolean value);
+        [propget] HRESULT ManipulationMode([out, retval] Windows.UI.Xaml.Input.ManipulationModes *value);
+        [propput] HRESULT ManipulationMode([in] Windows.UI.Xaml.Input.ManipulationModes value);
+        [propget] HRESULT PointerCaptures([out, retval] IInspectable **value);
+        [eventadd] HRESULT KeyUp([in] Windows.UI.Xaml.Input.KeyEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT KeyUp([in] EventRegistrationToken token);
+        [eventadd] HRESULT KeyDown([in] Windows.UI.Xaml.Input.KeyEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT KeyDown([in] EventRegistrationToken token);
+        [eventadd] HRESULT GotFocus([in] Windows.UI.Xaml.RoutedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT GotFocus([in] EventRegistrationToken token);
+        [eventadd] HRESULT LostFocus([in] Windows.UI.Xaml.RoutedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT LostFocus([in] EventRegistrationToken token);
+        [eventadd] HRESULT DragEnter([in] Windows.UI.Xaml.DragEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT DragEnter([in] EventRegistrationToken token);
+        [eventadd] HRESULT DragLeave([in] Windows.UI.Xaml.DragEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT DragLeave([in] EventRegistrationToken token);
+        [eventadd] HRESULT DragOver([in] Windows.UI.Xaml.DragEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT DragOver([in] EventRegistrationToken token);
+        [eventadd] HRESULT Drop([in] Windows.UI.Xaml.DragEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Drop([in] EventRegistrationToken token);
+        [eventadd] HRESULT PointerPressed([in] Windows.UI.Xaml.Input.PointerEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT PointerPressed([in] EventRegistrationToken token);
+        [eventadd] HRESULT PointerMoved([in] Windows.UI.Xaml.Input.PointerEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT PointerMoved([in] EventRegistrationToken token);
+        [eventadd] HRESULT PointerReleased([in] Windows.UI.Xaml.Input.PointerEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT PointerReleased([in] EventRegistrationToken token);
+        [eventadd] HRESULT PointerEntered([in] Windows.UI.Xaml.Input.PointerEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT PointerEntered([in] EventRegistrationToken token);
+        [eventadd] HRESULT PointerExited([in] Windows.UI.Xaml.Input.PointerEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT PointerExited([in] EventRegistrationToken token);
+        [eventadd] HRESULT PointerCaptureLost([in] Windows.UI.Xaml.Input.PointerEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT PointerCaptureLost([in] EventRegistrationToken token);
+        [eventadd] HRESULT PointerCanceled([in] Windows.UI.Xaml.Input.PointerEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT PointerCanceled([in] EventRegistrationToken token);
+        [eventadd] HRESULT PointerWheelChanged([in] Windows.UI.Xaml.Input.PointerEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT PointerWheelChanged([in] EventRegistrationToken token);
+        [eventadd] HRESULT Tapped([in] Windows.UI.Xaml.Input.TappedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Tapped([in] EventRegistrationToken token);
+        [eventadd] HRESULT DoubleTapped([in] Windows.UI.Xaml.Input.DoubleTappedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT DoubleTapped([in] EventRegistrationToken token);
+        [eventadd] HRESULT Holding([in] Windows.UI.Xaml.Input.HoldingEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Holding([in] EventRegistrationToken token);
+        [eventadd] HRESULT RightTapped([in] Windows.UI.Xaml.Input.RightTappedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT RightTapped([in] EventRegistrationToken token);
+        [eventadd] HRESULT ManipulationStarting([in] Windows.UI.Xaml.Input.ManipulationStartingEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT ManipulationStarting([in] EventRegistrationToken token);
+        [eventadd] HRESULT ManipulationInertiaStarting([in] Windows.UI.Xaml.Input.ManipulationInertiaStartingEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT ManipulationInertiaStarting([in] EventRegistrationToken token);
+        [eventadd] HRESULT ManipulationStarted([in] Windows.UI.Xaml.Input.ManipulationStartedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT ManipulationStarted([in] EventRegistrationToken token);
+        [eventadd] HRESULT ManipulationDelta([in] Windows.UI.Xaml.Input.ManipulationDeltaEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT ManipulationDelta([in] EventRegistrationToken token);
+        [eventadd] HRESULT ManipulationCompleted([in] Windows.UI.Xaml.Input.ManipulationCompletedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT ManipulationCompleted([in] EventRegistrationToken token);
+        HRESULT Measure([in] Windows.Foundation.Size available_size);
+        HRESULT Arrange([in] Windows.Foundation.Rect final_rect);
+        HRESULT CapturePointer([in] Windows.UI.Xaml.Input.IPointer *value, [out, retval] boolean *result);
+        HRESULT ReleasePointerCapture([in] Windows.UI.Xaml.Input.IPointer *value);
+        HRESULT ReleasePointerCaptures();
+        HRESULT AddHandler([in] Windows.UI.Xaml.RoutedEvent *routed_event, [in] IInspectable *handler, [in] boolean handled_events_too);
+        HRESULT RemoveHandler([in] Windows.UI.Xaml.RoutedEvent *routed_event, [in] IInspectable *handler);
+        HRESULT TransformToVisual([in] Windows.UI.Xaml.UIElement *visual, [out, retval] Windows.UI.Xaml.Media.IGeneralTransform **result);
+        HRESULT InvalidateMeasure();
+        HRESULT InvalidateArrange();
+        HRESULT UpdateLayout();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(676d0bf9-b66c-41d6-ba50-58cf87f201d1)]
+    interface IUIElement2 : IInspectable
+    {
+        [propget] HRESULT CompositeMode([out, retval] Windows.UI.Xaml.Media.ElementCompositeMode *value);
+        [propput] HRESULT CompositeMode([in] Windows.UI.Xaml.Media.ElementCompositeMode value);
+        HRESULT CancelDirectManipulations([out, retval] boolean *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(bc2b28f1-26f2-4aab-b256-3b5350881e37)]
+    interface IUIElement3 : IInspectable
+    {
+        [propget] HRESULT Transform3D([out, retval] Windows.UI.Xaml.Media.Media3D.ITransform3D **value);
+        [propput] HRESULT Transform3D([in] Windows.UI.Xaml.Media.Media3D.ITransform3D *value);
+        [propget] HRESULT CanDrag([out, retval] boolean *value);
+        [propput] HRESULT CanDrag([in] boolean value);
+        [eventadd] HRESULT DragStarting([in] Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.UIElement *, Windows.UI.Xaml.DragStartingEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT DragStarting([in] EventRegistrationToken token);
+        [eventadd] HRESULT DropCompleted([in] Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.UIElement *, Windows.UI.Xaml.DropCompletedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT DropCompleted([in] EventRegistrationToken token);
+        HRESULT StartDragAsync([in] Windows.UI.Input.PointerPoint *pointer_point, [out, retval] Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.DataTransfer.DataPackageOperation> **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(69145cd4-199a-4657-9e57-e99e8f136712)]
+    interface IUIElement4 : IInspectable
+    {
+        [propget] HRESULT ContextFlyout([out, retval] Windows.UI.Xaml.Controls.Primitives.IFlyoutBase **value);
+        [propput] HRESULT ContextFlyout([in] Windows.UI.Xaml.Controls.Primitives.IFlyoutBase *value);
+        [propget] HRESULT ExitDisplayModeOnAccessKeyInvoked([out, retval] boolean *value);
+        [propput] HRESULT ExitDisplayModeOnAccessKeyInvoked([in] boolean value);
+        [propget] HRESULT IsAccessKeyScope([out, retval] boolean *value);
+        [propput] HRESULT IsAccessKeyScope([in] boolean value);
+        [propget] HRESULT AccessKeyScopeOwner([out, retval] Windows.UI.Xaml.DependencyObject **value);
+        [propput] HRESULT AccessKeyScopeOwner([in] Windows.UI.Xaml.DependencyObject *value);
+        [propget] HRESULT AccessKey([out, retval] HSTRING *value);
+        [propput] HRESULT AccessKey([in] HSTRING value);
+        HRESULT add_ContextRequested([in] IInspectable *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_ContextRequested([in] EventRegistrationToken token);
+        [eventadd] HRESULT ContextCanceled([in] Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.UIElement *, Windows.UI.Xaml.RoutedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT ContextCanceled([in] EventRegistrationToken token);
+        HRESULT add_AccessKeyDisplayRequested([in] IInspectable *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_AccessKeyDisplayRequested([in] EventRegistrationToken token);
+        HRESULT add_AccessKeyDisplayDismissed([in] IInspectable *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_AccessKeyDisplayDismissed([in] EventRegistrationToken token);
+        HRESULT add_AccessKeyInvoked([in] IInspectable *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_AccessKeyInvoked([in] EventRegistrationToken token);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(8eed9bc2-a58c-4453-af0f-a92ee06d0317)]
+    interface IUIElement5 : IInspectable
+    {
+        [propget] HRESULT Lights([out, retval] IInspectable **value);
+        [propget] HRESULT KeyTipPlacementMode([out, retval] Windows.UI.Xaml.Input.KeyTipPlacementMode *value);
+        [propput] HRESULT KeyTipPlacementMode([in] Windows.UI.Xaml.Input.KeyTipPlacementMode value);
+        [propget] HRESULT KeyTipHorizontalOffset([out, retval] DOUBLE *value);
+        [propput] HRESULT KeyTipHorizontalOffset([in] DOUBLE value);
+        [propget] HRESULT KeyTipVerticalOffset([out, retval] DOUBLE *value);
+        [propput] HRESULT KeyTipVerticalOffset([in] DOUBLE value);
+        [propget] HRESULT XYFocusKeyboardNavigation([out, retval] Windows.UI.Xaml.Input.XYFocusKeyboardNavigationMode *value);
+        [propput] HRESULT XYFocusKeyboardNavigation([in] Windows.UI.Xaml.Input.XYFocusKeyboardNavigationMode value);
+        [propget] HRESULT XYFocusUpNavigationStrategy([out, retval] Windows.UI.Xaml.Input.XYFocusNavigationStrategy *value);
+        [propput] HRESULT XYFocusUpNavigationStrategy([in] Windows.UI.Xaml.Input.XYFocusNavigationStrategy value);
+        [propget] HRESULT XYFocusDownNavigationStrategy([out, retval] Windows.UI.Xaml.Input.XYFocusNavigationStrategy *value);
+        [propput] HRESULT XYFocusDownNavigationStrategy([in] Windows.UI.Xaml.Input.XYFocusNavigationStrategy value);
+        [propget] HRESULT XYFocusLeftNavigationStrategy([out, retval] Windows.UI.Xaml.Input.XYFocusNavigationStrategy *value);
+        [propput] HRESULT XYFocusLeftNavigationStrategy([in] Windows.UI.Xaml.Input.XYFocusNavigationStrategy value);
+        [propget] HRESULT XYFocusRightNavigationStrategy([out, retval] Windows.UI.Xaml.Input.XYFocusNavigationStrategy *value);
+        [propput] HRESULT XYFocusRightNavigationStrategy([in] Windows.UI.Xaml.Input.XYFocusNavigationStrategy value);
+        [propget] HRESULT HighContrastAdjustment([out, retval] Windows.UI.Xaml.ElementHighContrastAdjustment *value);
+        [propput] HRESULT HighContrastAdjustment([in] Windows.UI.Xaml.ElementHighContrastAdjustment value);
+        [propget] HRESULT TabFocusNavigation([out, retval] Windows.UI.Xaml.Input.KeyboardNavigationMode *value);
+        [propput] HRESULT TabFocusNavigation([in] Windows.UI.Xaml.Input.KeyboardNavigationMode value);
+        HRESULT add_GettingFocus([in] IInspectable *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_GettingFocus([in] EventRegistrationToken token);
+        HRESULT add_LosingFocus([in] IInspectable *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_LosingFocus([in] EventRegistrationToken token);
+        HRESULT add_NoFocusCandidateFound([in] IInspectable *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_NoFocusCandidateFound([in] EventRegistrationToken token);
+        [overload("StartBringIntoView")] HRESULT StartBringIntoView();
+        [overload("StartBringIntoView")] HRESULT StartBringIntoViewWithOptions([in] Windows.UI.Xaml.BringIntoViewOptions *options);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(cafc4968-6369-4249-80f9-3d656319e811)]
+    interface IUIElement7 : IInspectable
+    {
+        [propget] HRESULT KeyboardAccelerators([out, retval] IInspectable **value);
+        HRESULT add_CharacterReceived([in] IInspectable *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_CharacterReceived([in] EventRegistrationToken token);
+        HRESULT add_ProcessKeyboardAccelerators([in] IInspectable *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_ProcessKeyboardAccelerators([in] EventRegistrationToken token);
+        [eventadd] HRESULT PreviewKeyDown([in] Windows.UI.Xaml.Input.KeyEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT PreviewKeyDown([in] EventRegistrationToken token);
+        [eventadd] HRESULT PreviewKeyUp([in] Windows.UI.Xaml.Input.KeyEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT PreviewKeyUp([in] EventRegistrationToken token);
+        HRESULT TryInvokeKeyboardAccelerator([in] Windows.UI.Xaml.Input.IProcessKeyboardAcceleratorEventArgs *args);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 6.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(3ab70e85-d508-4477-b6f8-0e435701c836)]
+    interface IUIElement8 : IInspectable
+    {
+        [propget] HRESULT KeyTipTarget([out, retval] Windows.UI.Xaml.DependencyObject **value);
+        [propput] HRESULT KeyTipTarget([in] Windows.UI.Xaml.DependencyObject *value);
+        [propget] HRESULT KeyboardAcceleratorPlacementTarget([out, retval] Windows.UI.Xaml.DependencyObject **value);
+        [propput] HRESULT KeyboardAcceleratorPlacementTarget([in] Windows.UI.Xaml.DependencyObject *value);
+        [propget] HRESULT KeyboardAcceleratorPlacementMode([out, retval] Windows.UI.Xaml.Input.KeyboardAcceleratorPlacementMode *value);
+        [propput] HRESULT KeyboardAcceleratorPlacementMode([in] Windows.UI.Xaml.Input.KeyboardAcceleratorPlacementMode value);
+        [eventadd] HRESULT BringIntoViewRequested([in] Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.UIElement *, Windows.UI.Xaml.BringIntoViewRequestedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT BringIntoViewRequested([in] EventRegistrationToken token);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(b4a04776-4e88-50ca-8f2b-08940d6c5f94)]
+    interface IUIElement9 : IInspectable
+    {
+        [propget] HRESULT CanBeScrollAnchor([out, retval] boolean *value);
+        [propput] HRESULT CanBeScrollAnchor([in] boolean value);
+        [propget] HRESULT OpacityTransition([out, retval] Windows.UI.Xaml.ScalarTransition **value);
+        [propput] HRESULT OpacityTransition([in] Windows.UI.Xaml.ScalarTransition *value);
+        [propget] HRESULT Translation([out, retval] Windows.Foundation.Numerics.Vector3 *value);
+        [propput] HRESULT Translation([in] Windows.Foundation.Numerics.Vector3 value);
+        [propget] HRESULT TranslationTransition([out, retval] Windows.UI.Xaml.Vector3Transition **value);
+        [propput] HRESULT TranslationTransition([in] Windows.UI.Xaml.Vector3Transition *value);
+        [propget] HRESULT Rotation([out, retval] FLOAT *value);
+        [propput] HRESULT Rotation([in] FLOAT value);
+        [propget] HRESULT RotationTransition([out, retval] Windows.UI.Xaml.ScalarTransition **value);
+        [propput] HRESULT RotationTransition([in] Windows.UI.Xaml.ScalarTransition *value);
+        [propget] HRESULT Scale([out, retval] Windows.Foundation.Numerics.Vector3 *value);
+        [propput] HRESULT Scale([in] Windows.Foundation.Numerics.Vector3 value);
+        [propget] HRESULT ScaleTransition([out, retval] Windows.UI.Xaml.Vector3Transition **value);
+        [propput] HRESULT ScaleTransition([in] Windows.UI.Xaml.Vector3Transition *value);
+        [propget] HRESULT TransformMatrix([out, retval] Windows.Foundation.Numerics.Matrix4x4 *value);
+        [propput] HRESULT TransformMatrix([in] Windows.Foundation.Numerics.Matrix4x4 value);
+        [propget] HRESULT CenterPoint([out, retval] Windows.Foundation.Numerics.Vector3 *value);
+        [propput] HRESULT CenterPoint([in] Windows.Foundation.Numerics.Vector3 value);
+        [propget] HRESULT RotationAxis([out, retval] Windows.Foundation.Numerics.Vector3 *value);
+        [propput] HRESULT RotationAxis([in] Windows.Foundation.Numerics.Vector3 value);
+        HRESULT StartAnimation([in] Windows.UI.Composition.ICompositionAnimationBase *animation);
+        HRESULT StopAnimation([in] Windows.UI.Composition.ICompositionAnimationBase *animation);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 8.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(d531c629-ad2c-5f6b-adcf-fb87287d18d7)]
+    interface IUIElement10 : IInspectable
+    {
+        [propget] HRESULT ActualOffset([out, retval] Windows.Foundation.Numerics.Vector3 *value);
+        [propget] HRESULT ActualSize([out, retval] Windows.Foundation.Numerics.Vector2 *value);
+        [propget] HRESULT XamlRoot([out, retval] Windows.UI.Xaml.XamlRoot **value);
+        [propput] HRESULT XamlRoot([in] Windows.UI.Xaml.XamlRoot *value);
+        [propget] HRESULT UIContext([out, retval] Windows.UI.UIContext **value);
+        [propget] HRESULT Shadow([out, retval] Windows.UI.Xaml.Media.IShadow **value);
+        [propput] HRESULT Shadow([in] Windows.UI.Xaml.Media.IShadow *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(b9ee93fe-a338-419f-ac32-91dcaadf5d08)]
+    interface IUIElementFactory : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(608d2f1d-7858-4aeb-89e4-b54e2c7ed3d3)]
+    interface IUIElementOverrides : IInspectable
+    {
+        HRESULT OnCreateAutomationPeer([out, retval] Windows.UI.Xaml.Automation.Peers.IAutomationPeer **result);
+        HRESULT OnDisconnectVisualChildren();
+        HRESULT FindSubElementsForTouchTargeting([in] Windows.Foundation.Point point, [in] Windows.Foundation.Rect bounding_rect, [out, retval] Windows.Foundation.Collections.IIterable<Windows.Foundation.Collections.IIterable<Windows.Foundation.Point> *> **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(b97f7f68-c29b-4c99-a1c3-952619d6e720)]
+    interface IUIElementOverrides7 : IInspectable
+    {
+        HRESULT GetChildrenInTabFocusOrder([out, retval] Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.DependencyObject *> **result);
+        HRESULT OnProcessKeyboardAccelerators([in] Windows.UI.Xaml.Input.IProcessKeyboardAcceleratorEventArgs *args);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 6.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(4a5a645c-548d-48cf-b998-7844d6e235a1)]
+    interface IUIElementOverrides8 : IInspectable
+    {
+        HRESULT OnKeyboardAcceleratorInvoked([in] Windows.UI.Xaml.Input.IKeyboardAcceleratorInvokedEventArgs *args);
+        HRESULT OnBringIntoViewRequested([in] Windows.UI.Xaml.BringIntoViewRequestedEventArgs *e);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(9a6e5973-6d63-54f2-90fa-62813b20b7b9)]
+    interface IUIElementOverrides9 : IInspectable
+    {
+        HRESULT PopulatePropertyInfoOverride([in] HSTRING property_name, [in] Windows.UI.Composition.IAnimationPropertyInfo *animation_property_info);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(58d3573b-f52c-45be-988b-a5869564873c)]
+    interface IUIElementStatics : IInspectable
+    {
+        [propget] HRESULT KeyDownEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT KeyUpEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT PointerEnteredEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT PointerPressedEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT PointerMovedEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT PointerReleasedEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT PointerExitedEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT PointerCaptureLostEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT PointerCanceledEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT PointerWheelChangedEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT TappedEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT DoubleTappedEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT HoldingEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT RightTappedEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT ManipulationStartingEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT ManipulationInertiaStartingEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT ManipulationStartedEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT ManipulationDeltaEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT ManipulationCompletedEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT DragEnterEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT DragLeaveEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT DragOverEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT DropEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT AllowDropProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT OpacityProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ClipProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT RenderTransformProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ProjectionProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT RenderTransformOriginProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT IsHitTestVisibleProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT VisibilityProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT UseLayoutRoundingProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT TransitionsProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT CacheModeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT IsTapEnabledProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT IsDoubleTapEnabledProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT IsRightTapEnabledProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT IsHoldingEnabledProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ManipulationModeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT PointerCapturesProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(58d3574b-f53c-45be-989b-a5869564874c)]
+    interface IUIElementStatics2 : IInspectable
+    {
+        [propget] HRESULT CompositeModeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(d1f87ade-eca1-4561-a32b-64601b4e0597)]
+    interface IUIElementStatics3 : IInspectable
+    {
+        [propget] HRESULT Transform3DProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT CanDragProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT TryStartDirectManipulation([in] Windows.UI.Xaml.Input.IPointer *value, [out, retval] boolean *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(1d157d61-16af-411f-b774-272375a4ac2c)]
+    interface IUIElementStatics4 : IInspectable
+    {
+        [propget] HRESULT ContextFlyoutProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ExitDisplayModeOnAccessKeyInvokedProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT IsAccessKeyScopeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT AccessKeyScopeOwnerProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT AccessKeyProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(59bd7d91-8fa3-4c65-ba1b-40df38556cbb)]
+    interface IUIElementStatics5 : IInspectable
+    {
+        [propget] HRESULT LightsProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT KeyTipPlacementModeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT KeyTipHorizontalOffsetProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT KeyTipVerticalOffsetProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT XYFocusKeyboardNavigationProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT XYFocusUpNavigationStrategyProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT XYFocusDownNavigationStrategyProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT XYFocusLeftNavigationStrategyProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT XYFocusRightNavigationStrategyProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT HighContrastAdjustmentProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT TabFocusNavigationProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(647e03b7-036a-4dea-9540-1dd7fd1266f1)]
+    interface IUIElementStatics6 : IInspectable
+    {
+        [propget] HRESULT GettingFocusEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT LosingFocusEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT NoFocusCandidateFoundEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(da9b4493-a695-4145-ae93-888024396a0f)]
+    interface IUIElementStatics7 : IInspectable
+    {
+        [propget] HRESULT PreviewKeyDownEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT CharacterReceivedEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT PreviewKeyUpEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 6.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(17be3487-4875-4915-b0b1-a4c0f851df3f)]
+    interface IUIElementStatics8 : IInspectable
+    {
+        [propget] HRESULT BringIntoViewRequestedEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT ContextRequestedEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propget] HRESULT KeyTipTargetProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT KeyboardAcceleratorPlacementTargetProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT KeyboardAcceleratorPlacementModeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT RegisterAsScrollPort([in] Windows.UI.Xaml.UIElement *element);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(71467e77-8ca3-5ed7-95db-d51cdad77f81)]
+    interface IUIElementStatics9 : IInspectable
+    {
+        [propget] HRESULT CanBeScrollAnchorProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 8.0), exclusiveto(Windows.UI.Xaml.UIElement), uuid(60d25362-4b3e-53da-8b78-38db94ae8f26)]
+    interface IUIElementStatics10 : IInspectable
+    {
+        [propget] HRESULT ShadowProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    /* FrameworkElement */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.FrameworkElement), uuid(a391d09b-4a99-4b7c-9d8d-6fa5d01f6fbf)]
+    interface IFrameworkElement : IInspectable
+    {
+        [propget] HRESULT Triggers([out, retval] Windows.Foundation.Collections.IVector<Windows.UI.Xaml.TriggerBase *> **value);
+        [propget] HRESULT Resources([out, retval] Windows.UI.Xaml.ResourceDictionary **value);
+        [propput] HRESULT Resources([in] Windows.UI.Xaml.ResourceDictionary *value);
+        [propget] HRESULT Tag([out, retval] IInspectable **value);
+        [propput] HRESULT Tag([in] IInspectable *value);
+        [propget] HRESULT Language([out, retval] HSTRING *value);
+        [propput] HRESULT Language([in] HSTRING value);
+        [propget] HRESULT ActualWidth([out, retval] DOUBLE *value);
+        [propget] HRESULT ActualHeight([out, retval] DOUBLE *value);
+        [propget] HRESULT Width([out, retval] DOUBLE *value);
+        [propput] HRESULT Width([in] DOUBLE value);
+        [propget] HRESULT Height([out, retval] DOUBLE *value);
+        [propput] HRESULT Height([in] DOUBLE value);
+        [propget] HRESULT MinWidth([out, retval] DOUBLE *value);
+        [propput] HRESULT MinWidth([in] DOUBLE value);
+        [propget] HRESULT MaxWidth([out, retval] DOUBLE *value);
+        [propput] HRESULT MaxWidth([in] DOUBLE value);
+        [propget] HRESULT MinHeight([out, retval] DOUBLE *value);
+        [propput] HRESULT MinHeight([in] DOUBLE value);
+        [propget] HRESULT MaxHeight([out, retval] DOUBLE *value);
+        [propput] HRESULT MaxHeight([in] DOUBLE value);
+        [propget] HRESULT HorizontalAlignment([out, retval] Windows.UI.Xaml.HorizontalAlignment *value);
+        [propput] HRESULT HorizontalAlignment([in] Windows.UI.Xaml.HorizontalAlignment value);
+        [propget] HRESULT VerticalAlignment([out, retval] Windows.UI.Xaml.VerticalAlignment *value);
+        [propput] HRESULT VerticalAlignment([in] Windows.UI.Xaml.VerticalAlignment value);
+        [propget] HRESULT Margin([out, retval] Windows.UI.Xaml.Thickness *value);
+        [propput] HRESULT Margin([in] Windows.UI.Xaml.Thickness value);
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+        [propput] HRESULT Name([in] HSTRING value);
+        [propget] HRESULT BaseUri([out, retval] Windows.Foundation.Uri **value);
+        [propget] HRESULT DataContext([out, retval] IInspectable **value);
+        [propput] HRESULT DataContext([in] IInspectable *value);
+        [propget] HRESULT Style([out, retval] Windows.UI.Xaml.Style **value);
+        [propput] HRESULT Style([in] Windows.UI.Xaml.Style *value);
+        [propget] HRESULT Parent([out, retval] Windows.UI.Xaml.DependencyObject **value);
+        [propget] HRESULT FlowDirection([out, retval] Windows.UI.Xaml.FlowDirection *value);
+        [propput] HRESULT FlowDirection([in] Windows.UI.Xaml.FlowDirection value);
+        [eventadd] HRESULT Loaded([in] Windows.UI.Xaml.RoutedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Loaded([in] EventRegistrationToken token);
+        [eventadd] HRESULT Unloaded([in] Windows.UI.Xaml.RoutedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Unloaded([in] EventRegistrationToken token);
+        [eventadd] HRESULT SizeChanged([in] Windows.UI.Xaml.SizeChangedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT SizeChanged([in] EventRegistrationToken token);
+        [eventadd] HRESULT LayoutUpdated([in] Windows.Foundation.EventHandler<IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT LayoutUpdated([in] EventRegistrationToken token);
+        HRESULT FindName([in] HSTRING name, [out, retval] IInspectable **result);
+        HRESULT SetBinding([in] Windows.UI.Xaml.DependencyProperty *dp, [in] Windows.UI.Xaml.Data.IBindingBase *binding);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.FrameworkElement), uuid(f19104be-422a-4904-a52f-ee72010429e5)]
+    interface IFrameworkElement2 : IInspectable
+    {
+        [propget] HRESULT RequestedTheme([out, retval] Windows.UI.Xaml.ElementTheme *value);
+        [propput] HRESULT RequestedTheme([in] Windows.UI.Xaml.ElementTheme value);
+        [eventadd] HRESULT DataContextChanged([in] Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.FrameworkElement *, Windows.UI.Xaml.DataContextChangedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT DataContextChanged([in] EventRegistrationToken token);
+        HRESULT GetBindingExpression([in] Windows.UI.Xaml.DependencyProperty *dp, [out, retval] Windows.UI.Xaml.Data.IBindingExpression **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.FrameworkElement), uuid(c81c2720-5c52-4bbe-a199-2b1e34f00f70)]
+    interface IFrameworkElement3 : IInspectable
+    {
+        [eventadd] HRESULT Loading([in] Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.FrameworkElement *, IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Loading([in] EventRegistrationToken token);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.FrameworkElement), uuid(6b765bb3-fba3-4404-bdee-1a45d1ca5f21)]
+    interface IFrameworkElement4 : IInspectable
+    {
+        [propget] HRESULT AllowFocusOnInteraction([out, retval] boolean *value);
+        [propput] HRESULT AllowFocusOnInteraction([in] boolean value);
+        [propget] HRESULT FocusVisualMargin([out, retval] Windows.UI.Xaml.Thickness *value);
+        [propput] HRESULT FocusVisualMargin([in] Windows.UI.Xaml.Thickness value);
+        [propget] HRESULT FocusVisualSecondaryThickness([out, retval] Windows.UI.Xaml.Thickness *value);
+        [propput] HRESULT FocusVisualSecondaryThickness([in] Windows.UI.Xaml.Thickness value);
+        [propget] HRESULT FocusVisualPrimaryThickness([out, retval] Windows.UI.Xaml.Thickness *value);
+        [propput] HRESULT FocusVisualPrimaryThickness([in] Windows.UI.Xaml.Thickness value);
+        [propget] HRESULT FocusVisualSecondaryBrush([out, retval] Windows.UI.Xaml.Media.IBrush **value);
+        [propput] HRESULT FocusVisualSecondaryBrush([in] Windows.UI.Xaml.Media.IBrush *value);
+        [propget] HRESULT FocusVisualPrimaryBrush([out, retval] Windows.UI.Xaml.Media.IBrush **value);
+        [propput] HRESULT FocusVisualPrimaryBrush([in] Windows.UI.Xaml.Media.IBrush *value);
+        [propget] HRESULT AllowFocusWhenDisabled([out, retval] boolean *value);
+        [propput] HRESULT AllowFocusWhenDisabled([in] boolean value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 6.0), exclusiveto(Windows.UI.Xaml.FrameworkElement), uuid(792a5d91-62a1-40bf-a0ce-f9c131fcb7a7)]
+    interface IFrameworkElement6 : IInspectable
+    {
+        [propget] HRESULT ActualTheme([out, retval] Windows.UI.Xaml.ElementTheme *value);
+        [eventadd] HRESULT ActualThemeChanged([in] Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.FrameworkElement *, IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT ActualThemeChanged([in] EventRegistrationToken token);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.FrameworkElement), uuid(2263886c-c069-570f-b9cc-9e21dd028d8e)]
+    interface IFrameworkElement7 : IInspectable
+    {
+        [propget] HRESULT IsLoaded([out, retval] boolean *value);
+        [eventadd] HRESULT EffectiveViewportChanged([in] Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.FrameworkElement *, Windows.UI.Xaml.EffectiveViewportChangedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT EffectiveViewportChanged([in] EventRegistrationToken token);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.FrameworkElement), uuid(deaee126-03ca-4966-b576-604cce93b5e8)]
+    interface IFrameworkElementFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.FrameworkElement **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.FrameworkElement), uuid(da007e54-b3c2-4b9a-aa8e-d3f071262b97)]
+    interface IFrameworkElementOverrides : IInspectable
+    {
+        HRESULT MeasureOverride([in] Windows.Foundation.Size available_size, [out, retval] Windows.Foundation.Size *result);
+        HRESULT ArrangeOverride([in] Windows.Foundation.Size final_size, [out, retval] Windows.Foundation.Size *result);
+        HRESULT OnApplyTemplate();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.FrameworkElement), uuid(cb5cd2b9-e3b4-458c-b64e-1434fd1bd88a)]
+    interface IFrameworkElementOverrides2 : IInspectable
+    {
+        HRESULT GoToElementStateCore([in] HSTRING state_name, [in] boolean use_transitions, [out, retval] boolean *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.FrameworkElement), uuid(65aa0480-22e3-5103-ad2a-b626f88ca5ae)]
+    interface IFrameworkElementProtected7 : IInspectable
+    {
+        HRESULT InvalidateViewport();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.FrameworkElement), uuid(48383032-fbeb-4f8a-aed2-ee21fb27a57b)]
+    interface IFrameworkElementStatics : IInspectable
+    {
+        [propget] HRESULT TagProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT LanguageProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ActualWidthProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ActualHeightProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT WidthProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT HeightProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT MinWidthProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT MaxWidthProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT MinHeightProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT MaxHeightProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT HorizontalAlignmentProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT VerticalAlignmentProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT MarginProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT NameProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT DataContextProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT StyleProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT FlowDirectionProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.FrameworkElement), uuid(9695db02-c0d8-4fa2-b100-3fa2df8b9538)]
+    interface IFrameworkElementStatics2 : IInspectable
+    {
+        [propget] HRESULT RequestedThemeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.FrameworkElement), uuid(9c41b155-c5d8-4663-bff2-d8d54fb5dbb3)]
+    interface IFrameworkElementStatics4 : IInspectable
+    {
+        [propget] HRESULT AllowFocusOnInteractionProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT FocusVisualMarginProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT FocusVisualSecondaryThicknessProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT FocusVisualPrimaryThicknessProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT FocusVisualSecondaryBrushProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT FocusVisualPrimaryBrushProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT AllowFocusWhenDisabledProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.FrameworkElement), uuid(525d3941-0b3c-4be6-9978-19a8025c09d8)]
+    interface IFrameworkElementStatics5 : IInspectable
+    {
+        HRESULT DeferTree([in] Windows.UI.Xaml.DependencyObject *element);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 6.0), exclusiveto(Windows.UI.Xaml.FrameworkElement), uuid(fcc1529a-69db-4582-a7be-cf6a1cfdacd0)]
+    interface IFrameworkElementStatics6 : IInspectable
+    {
+        [propget] HRESULT ActualThemeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    /* Resources, Styles, Templates & VisualStateManager */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.ResourceDictionary), uuid(c1ea4f24-d6de-4191-8e3a-f48601f7489c)]
+    interface IResourceDictionary : IInspectable
+    {
+        [propget] HRESULT Source([out, retval] Windows.Foundation.Uri **value);
+        [propput] HRESULT Source([in] Windows.Foundation.Uri *value);
+        [propget] HRESULT MergedDictionaries([out, retval] Windows.Foundation.Collections.IVector<Windows.UI.Xaml.ResourceDictionary *> **value);
+        [propget] HRESULT ThemeDictionaries([out, retval] Windows.Foundation.Collections.IMap<IInspectable *, IInspectable *> **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.ResourceDictionary), uuid(ea3639b5-31b7-4271-92c9-7c9584a91c22)]
+    interface IResourceDictionaryFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.ResourceDictionary **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.ColorPaletteResources), uuid(41f00786-8d3f-53ba-93d4-e224148305a0)]
+    interface IColorPaletteResources : IInspectable
+    {
+        [propget] HRESULT Accent([out, retval] Windows.Foundation.IReference<Windows.UI.Color> **value);
+        [propput] HRESULT Accent([in] Windows.Foundation.IReference<Windows.UI.Color> *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.ColorPaletteResources), uuid(f26c8c33-4a94-52d7-b29b-28a3d3f3d33b)]
+    interface IColorPaletteResourcesFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.ColorPaletteResources **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Style), uuid(c4a9f225-9db7-4a7d-b6d1-f74edb9293c2)]
+    interface IStyle : IInspectable
+    {
+        [propget] HRESULT IsSealed([out, retval] boolean *value);
+        [propget] HRESULT Setters([out, retval] Windows.UI.Xaml.SetterBaseCollection **value);
+        [propget] HRESULT TargetType([out, retval] Windows.UI.Xaml.Interop.TypeName *value);
+        [propput] HRESULT TargetType([in] Windows.UI.Xaml.Interop.TypeName value);
+        [propget] HRESULT BasedOn([out, retval] Windows.UI.Xaml.Style **value);
+        [propput] HRESULT BasedOn([in] Windows.UI.Xaml.Style *value);
+        HRESULT Seal();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Style), uuid(a36824e3-3d81-4ce5-aa51-8b410f602fcd)]
+    interface IStyleFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] Windows.UI.Xaml.Interop.TypeName target_type, [out, retval] Windows.UI.Xaml.Style **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.SetterBase), uuid(418be27c-2ac4-4f22-8097-dea3aeeb2fb3)]
+    interface ISetterBase : IInspectable
+    {
+        [propget] HRESULT IsSealed([out, retval] boolean *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.SetterBase), uuid(81f8ad60-1ce8-469d-a667-16e37cef8ba9)]
+    interface ISetterBaseFactory : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Setter), uuid(a73ded29-b4ae-4a81-be85-e690ba0d3b6e)]
+    interface ISetter : IInspectable
+    {
+        [propget] HRESULT Property([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propput] HRESULT Property([in] Windows.UI.Xaml.DependencyProperty *value);
+        [propget] HRESULT Value([out, retval] IInspectable **value);
+        [propput] HRESULT Value([in] IInspectable *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Setter), uuid(70169561-05b1-4fa3-9d53-8e0c8c747afc)]
+    interface ISetter2 : IInspectable
+    {
+        [propget] HRESULT Target([out, retval] Windows.UI.Xaml.TargetPropertyPath **value);
+        [propput] HRESULT Target([in] Windows.UI.Xaml.TargetPropertyPath *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Setter), uuid(d3ca3d42-09b1-49d5-8891-e7b5648e02a2)]
+    interface ISetterFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] Windows.UI.Xaml.DependencyProperty *target_property, [in] IInspectable *value, [out, retval] Windows.UI.Xaml.Setter **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.SetterBaseCollection), uuid(03c40ca8-909e-4117-811c-a4529496bdf1)]
+    interface ISetterBaseCollection : IInspectable
+    {
+        [propget] HRESULT IsSealed([out, retval] boolean *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.FrameworkTemplate), uuid(a1e254d8-a446-4a27-9a9d-a0f59e1258a5)]
+    interface IFrameworkTemplate : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.FrameworkTemplate), uuid(1a78a0a5-937d-46d4-832b-94ff14dab061)]
+    interface IFrameworkTemplateFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.FrameworkTemplate **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), uuid(595e9547-cdff-4b92-b773-ab396878f353)]
+    interface IDataTemplateExtension : IInspectable
+    {
+        HRESULT ResetTemplate();
+        HRESULT ProcessBinding([in] UINT32 phase, [out, retval] boolean *result);
+        HRESULT ProcessBindings([in] Windows.UI.Xaml.Controls.IContainerContentChangingEventArgs *arg, [out, retval] INT32 *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.ElementFactoryGetArgs), uuid(5f9e6b32-9b29-5501-9927-449655c6e784)]
+    interface IElementFactoryGetArgs : IInspectable
+    {
+        [propget] HRESULT Data([out, retval] IInspectable **value);
+        [propput] HRESULT Data([in] IInspectable *value);
+        [propget] HRESULT Parent([out, retval] Windows.UI.Xaml.UIElement **value);
+        [propput] HRESULT Parent([in] Windows.UI.Xaml.UIElement *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.ElementFactoryGetArgs), uuid(c3b6dae7-883b-5fd7-be80-2059d877e783)]
+    interface IElementFactoryGetArgsFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.ElementFactoryGetArgs **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.ElementFactoryRecycleArgs), uuid(33015772-97bc-5714-b78c-0a3f9246c198)]
+    interface IElementFactoryRecycleArgs : IInspectable
+    {
+        [propget] HRESULT Element([out, retval] Windows.UI.Xaml.UIElement **value);
+        [propput] HRESULT Element([in] Windows.UI.Xaml.UIElement *value);
+        [propget] HRESULT Parent([out, retval] Windows.UI.Xaml.UIElement **value);
+        [propput] HRESULT Parent([in] Windows.UI.Xaml.UIElement *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.ElementFactoryRecycleArgs), uuid(8d926509-ea0d-541b-8271-f9e9118f5e7c)]
+    interface IElementFactoryRecycleArgsFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.ElementFactoryRecycleArgs **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), uuid(17d2ad90-1370-55c8-80e1-78b49004a9e1)]
+    interface IElementFactory : IInspectable
+    {
+        HRESULT GetElement([in] Windows.UI.Xaml.ElementFactoryGetArgs *args, [out, retval] Windows.UI.Xaml.UIElement **result);
+        HRESULT RecycleElement([in] Windows.UI.Xaml.ElementFactoryRecycleArgs *args);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DataTemplate), uuid(9910aec7-8ab5-4118-9bc6-09f45a35073d)]
+    interface IDataTemplate : IInspectable
+    {
+        HRESULT LoadContent([out, retval] Windows.UI.Xaml.DependencyObject **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DataTemplate), uuid(51ed9d7e-2b53-475b-9c88-0c1832c8351a)]
+    interface IDataTemplateFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.DataTemplate **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DataTemplate), uuid(8af77d73-aa01-471e-bedd-8bad86219b77)]
+    interface IDataTemplateStatics2 : IInspectable
+    {
+        [propget] HRESULT ExtensionInstanceProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetExtensionInstance([in] Windows.UI.Xaml.FrameworkElement *element, [out, retval] Windows.UI.Xaml.IDataTemplateExtension **result);
+        HRESULT SetExtensionInstance([in] Windows.UI.Xaml.FrameworkElement *element, [in] Windows.UI.Xaml.IDataTemplateExtension *value);
+    }
+
+    /* VisualStateManager & Triggers */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.VisualStateManager), uuid(6fda9f9a-6fab-4112-9258-1006a3c3476e)]
+    interface IVisualStateManager : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.VisualStateManager), uuid(85e598fd-a575-47b6-9e30-383cd08585f2)]
+    interface IVisualStateManagerFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.VisualStateManager **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.VisualStateManager), uuid(01d0e9e0-d713-414e-a74e-e63ec7ac8c3d)]
+    interface IVisualStateManagerStatics : IInspectable
+    {
+        HRESULT GetVisualStateGroups([in] Windows.UI.Xaml.FrameworkElement *obj, [out, retval] Windows.Foundation.Collections.IVector<Windows.UI.Xaml.VisualStateGroup *> **result);
+        [propget] HRESULT CustomVisualStateManagerProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        HRESULT GetCustomVisualStateManager([in] Windows.UI.Xaml.FrameworkElement *obj, [out, retval] Windows.UI.Xaml.VisualStateManager **result);
+        HRESULT SetCustomVisualStateManager([in] Windows.UI.Xaml.FrameworkElement *obj, [in] Windows.UI.Xaml.VisualStateManager *value);
+        HRESULT GoToState([in] Windows.UI.Xaml.Controls.IControl *control, [in] HSTRING state_name, [in] boolean use_transitions, [out, retval] boolean *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.VisualStateManager), uuid(4a66910e-7979-43c8-8ff4-ec6122750006)]
+    interface IVisualStateManagerOverrides : IInspectable
+    {
+        HRESULT GoToStateCore([in] Windows.UI.Xaml.Controls.IControl *control, [in] Windows.UI.Xaml.FrameworkElement *template_root, [in] HSTRING state_name, [in] Windows.UI.Xaml.VisualStateGroup *group, [in] Windows.UI.Xaml.VisualState *state, [in] boolean use_transitions, [out, retval] boolean *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.VisualStateManager), uuid(4b3b8640-b0b7-404c-9ef4-d949640e245d)]
+    interface IVisualStateManagerProtected : IInspectable
+    {
+        HRESULT RaiseCurrentStateChanging([in] Windows.UI.Xaml.VisualStateGroup *state_group, [in] Windows.UI.Xaml.VisualState *old_state, [in] Windows.UI.Xaml.VisualState *new_state, [in] Windows.UI.Xaml.Controls.IControl *control);
+        HRESULT RaiseCurrentStateChanged([in] Windows.UI.Xaml.VisualStateGroup *state_group, [in] Windows.UI.Xaml.VisualState *old_state, [in] Windows.UI.Xaml.VisualState *new_state, [in] Windows.UI.Xaml.Controls.IControl *control);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.VisualStateGroup), uuid(e4f9d9a4-e028-44de-9b15-4929ae0a26c2)]
+    interface IVisualStateGroup : IInspectable
+    {
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+        [propget] HRESULT Transitions([out, retval] Windows.Foundation.Collections.IVector<Windows.UI.Xaml.VisualTransition *> **value);
+        [propget] HRESULT States([out, retval] Windows.Foundation.Collections.IVector<Windows.UI.Xaml.VisualState *> **value);
+        [propget] HRESULT CurrentState([out, retval] Windows.UI.Xaml.VisualState **value);
+        [eventadd] HRESULT CurrentStateChanged([in] Windows.UI.Xaml.VisualStateChangedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT CurrentStateChanged([in] EventRegistrationToken token);
+        [eventadd] HRESULT CurrentStateChanging([in] Windows.UI.Xaml.VisualStateChangedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT CurrentStateChanging([in] EventRegistrationToken token);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.VisualState), uuid(6320affc-c31a-4450-afde-f6ea7bd1f586)]
+    interface IVisualState : IInspectable
+    {
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+        [propget] HRESULT Storyboard([out, retval] Windows.UI.Xaml.Media.Animation.IStoryboard **value);
+        [propput] HRESULT Storyboard([in] Windows.UI.Xaml.Media.Animation.IStoryboard *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.VisualState), uuid(0fa0f896-64c0-45fb-8d24-fb83298c0d93)]
+    interface IVisualState2 : IInspectable
+    {
+        [propget] HRESULT Setters([out, retval] Windows.UI.Xaml.SetterBaseCollection **value);
+        [propget] HRESULT StateTriggers([out, retval] Windows.Foundation.Collections.IVector<Windows.UI.Xaml.StateTriggerBase *> **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.VisualTransition), uuid(55c5905e-2bc7-400d-aaa4-1a2981491ee0)]
+    interface IVisualTransition : IInspectable
+    {
+        [propget] HRESULT GeneratedDuration([out, retval] Windows.UI.Xaml.Duration *value);
+        [propput] HRESULT GeneratedDuration([in] Windows.UI.Xaml.Duration value);
+        [propget] HRESULT GeneratedEasingFunction([out, retval] Windows.UI.Xaml.Media.Animation.IEasingFunctionBase **value);
+        [propput] HRESULT GeneratedEasingFunction([in] Windows.UI.Xaml.Media.Animation.IEasingFunctionBase *value);
+        [propget] HRESULT To([out, retval] HSTRING *value);
+        [propput] HRESULT To([in] HSTRING value);
+        [propget] HRESULT From([out, retval] HSTRING *value);
+        [propput] HRESULT From([in] HSTRING value);
+        [propget] HRESULT Storyboard([out, retval] Windows.UI.Xaml.Media.Animation.IStoryboard **value);
+        [propput] HRESULT Storyboard([in] Windows.UI.Xaml.Media.Animation.IStoryboard *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.VisualTransition), uuid(ea75864f-d1e0-4dae-b429-89fc322724f4)]
+    interface IVisualTransitionFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.VisualTransition **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.VisualStateChangedEventArgs), uuid(fe216ab1-f31f-4791-8989-c70e1d9b59ff)]
+    interface IVisualStateChangedEventArgs : IInspectable
+    {
+        [propget] HRESULT OldState([out, retval] Windows.UI.Xaml.VisualState **value);
+        [propput] HRESULT OldState([in] Windows.UI.Xaml.VisualState *value);
+        [propget] HRESULT NewState([out, retval] Windows.UI.Xaml.VisualState **value);
+        [propput] HRESULT NewState([in] Windows.UI.Xaml.VisualState *value);
+        [propget] HRESULT Control([out, retval] Windows.UI.Xaml.Controls.IControl **value);
+        [propput] HRESULT Control([in] Windows.UI.Xaml.Controls.IControl *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.StateTriggerBase), uuid(48b20698-af06-466c-8052-93666dde0e49)]
+    interface IStateTriggerBase : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.StateTriggerBase), uuid(970e2c4b-bfaf-47b0-be42-c1d711bb2e9f)]
+    interface IStateTriggerBaseFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.StateTriggerBase **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.StateTriggerBase), uuid(3c41e253-8d14-4216-994c-f9930429f6e5)]
+    interface IStateTriggerBaseProtected : IInspectable
+    {
+        HRESULT SetActive([in] boolean is_active);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.StateTrigger), uuid(67adef2e-d8d9-49f7-a1fd-2e35eedd23cd)]
+    interface IStateTrigger : IInspectable
+    {
+        [propget] HRESULT IsActive([out, retval] boolean *value);
+        [propput] HRESULT IsActive([in] boolean value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.StateTrigger), uuid(71e95c90-b3fe-4dd3-a8a8-44a2ce25e0b8)]
+    interface IStateTriggerStatics : IInspectable
+    {
+        [propget] HRESULT IsActiveProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.AdaptiveTrigger), uuid(a5f04119-0cd9-49f1-a23f-44e547ab9f1a)]
+    interface IAdaptiveTrigger : IInspectable
+    {
+        [propget] HRESULT MinWindowWidth([out, retval] DOUBLE *value);
+        [propput] HRESULT MinWindowWidth([in] DOUBLE value);
+        [propget] HRESULT MinWindowHeight([out, retval] DOUBLE *value);
+        [propput] HRESULT MinWindowHeight([in] DOUBLE value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.AdaptiveTrigger), uuid(c79d4795-032e-4556-852c-e3e08f4f4d87)]
+    interface IAdaptiveTriggerFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.AdaptiveTrigger **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.AdaptiveTrigger), uuid(b92e29ea-1615-4350-9c3b-92b2986bf444)]
+    interface IAdaptiveTriggerStatics : IInspectable
+    {
+        [propget] HRESULT MinWindowWidthProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT MinWindowHeightProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.TriggerBase), uuid(f760a8a3-4643-4e2f-8c04-a813c7d85a6a)]
+    interface ITriggerBase : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.TriggerBase), uuid(64810545-3d21-4d0c-9514-649f3590d814)]
+    interface ITriggerBaseFactory : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.TriggerAction), uuid(a201164e-832d-4c8d-b5f7-7c6550298556)]
+    interface ITriggerAction : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.TriggerAction), uuid(68541504-3701-4625-a646-70c229a087f1)]
+    interface ITriggerActionFactory : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.EventTrigger), uuid(def8f855-0b49-4087-b1a9-b8b38488f786)]
+    interface IEventTrigger : IInspectable
+    {
+        [propget] HRESULT RoutedEvent([out, retval] Windows.UI.Xaml.RoutedEvent **value);
+        [propput] HRESULT RoutedEvent([in] Windows.UI.Xaml.RoutedEvent *value);
+        [propget] HRESULT Actions([out, retval] Windows.Foundation.Collections.IVector<Windows.UI.Xaml.TriggerAction *> **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.ElementSoundPlayer), uuid(116a9f06-6620-4161-99e7-e2a17315726b)]
+    interface IElementSoundPlayer : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.ElementSoundPlayer), uuid(217a9004-981d-41c9-b152-ada911a4b13a)]
+    interface IElementSoundPlayerStatics : IInspectable
+    {
+        [propget] HRESULT Volume([out, retval] DOUBLE *value);
+        [propput] HRESULT Volume([in] DOUBLE value);
+        [propget] HRESULT State([out, retval] Windows.UI.Xaml.ElementSoundPlayerState *value);
+        [propput] HRESULT State([in] Windows.UI.Xaml.ElementSoundPlayerState value);
+        HRESULT Play([in] Windows.UI.Xaml.ElementSoundKind sound);
+    }
+
+    /* Value-Type Static Helpers */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.CornerRadiusHelper), uuid(fd7be182-1cdb-4288-b8c8-85ee79297bfc)]
+    interface ICornerRadiusHelper : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.CornerRadiusHelper), uuid(f4a1f659-d4d4-451f-a387-d6bf4b2451d4)]
+    interface ICornerRadiusHelperStatics : IInspectable
+    {
+        HRESULT FromRadii([in] DOUBLE top_left, [in] DOUBLE top_right, [in] DOUBLE bottom_right, [in] DOUBLE bottom_left, [out, retval] Windows.UI.Xaml.CornerRadius *result);
+        HRESULT FromUniformRadius([in] DOUBLE uniform_radius, [out, retval] Windows.UI.Xaml.CornerRadius *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.ThicknessHelper), uuid(a9502d2f-9464-4838-8242-2f0f5f70ef6e)]
+    interface IThicknessHelper : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.ThicknessHelper), uuid(c0991a7c-070c-4da6-8784-01ca800eb73a)]
+    interface IThicknessHelperStatics : IInspectable
+    {
+        HRESULT FromLengths([in] DOUBLE left, [in] DOUBLE top, [in] DOUBLE right, [in] DOUBLE bottom, [out, retval] Windows.UI.Xaml.Thickness *result);
+        HRESULT FromUniformLength([in] DOUBLE uniform_length, [out, retval] Windows.UI.Xaml.Thickness *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.GridLengthHelper), uuid(7a826ce1-07a0-4083-b6d1-b1d917b9737d)]
+    interface IGridLengthHelper : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.GridLengthHelper), uuid(9d457b9b-019f-4266-8872-215f198f6a9d)]
+    interface IGridLengthHelperStatics : IInspectable
+    {
+        [propget] HRESULT Auto([out, retval] Windows.UI.Xaml.GridLength *value);
+        HRESULT FromPixels([in] DOUBLE pixels, [out, retval] Windows.UI.Xaml.GridLength *result);
+        HRESULT FromValueAndType([in] DOUBLE value, [in] Windows.UI.Xaml.GridUnitType type, [out, retval] Windows.UI.Xaml.GridLength *result);
+        HRESULT GetIsAbsolute([in] Windows.UI.Xaml.GridLength target, [out, retval] boolean *result);
+        HRESULT GetIsAuto([in] Windows.UI.Xaml.GridLength target, [out, retval] boolean *result);
+        HRESULT GetIsStar([in] Windows.UI.Xaml.GridLength target, [out, retval] boolean *result);
+        HRESULT Equals([in] Windows.UI.Xaml.GridLength target, [in] Windows.UI.Xaml.GridLength value, [out, retval] boolean *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DurationHelper), uuid(25c1659f-4497-4135-940f-ee96f4d6e934)]
+    interface IDurationHelper : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.DurationHelper), uuid(bc88093e-3547-4ec0-b519-ffa8f9c4838c)]
+    interface IDurationHelperStatics : IInspectable
+    {
+        [propget] HRESULT Automatic([out, retval] Windows.UI.Xaml.Duration *value);
+        [propget] HRESULT Forever([out, retval] Windows.UI.Xaml.Duration *value);
+        HRESULT Compare([in] Windows.UI.Xaml.Duration duration1, [in] Windows.UI.Xaml.Duration duration2, [out, retval] INT32 *result);
+        HRESULT FromTimeSpan([in] Windows.Foundation.TimeSpan time_span, [out, retval] Windows.UI.Xaml.Duration *result);
+        HRESULT GetHasTimeSpan([in] Windows.UI.Xaml.Duration target, [out, retval] boolean *result);
+        HRESULT Add([in] Windows.UI.Xaml.Duration target, [in] Windows.UI.Xaml.Duration duration, [out, retval] Windows.UI.Xaml.Duration *result);
+        HRESULT Equals([in] Windows.UI.Xaml.Duration target, [in] Windows.UI.Xaml.Duration value, [out, retval] boolean *result);
+        HRESULT Subtract([in] Windows.UI.Xaml.Duration target, [in] Windows.UI.Xaml.Duration duration, [out, retval] Windows.UI.Xaml.Duration *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.RectHelper), uuid(a38781e2-4bfb-4ee2-afe5-89f31b37478d)]
+    interface IRectHelper : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.RectHelper), uuid(5ee163e4-c17e-494f-b580-2f0574fc3a15)]
+    interface IRectHelperStatics : IInspectable
+    {
+        [propget] HRESULT Empty([out, retval] Windows.Foundation.Rect *value);
+        HRESULT FromCoordinatesAndDimensions([in] FLOAT x, [in] FLOAT y, [in] FLOAT width, [in] FLOAT height, [out, retval] Windows.Foundation.Rect *result);
+        HRESULT FromPoints([in] Windows.Foundation.Point point1, [in] Windows.Foundation.Point point2, [out, retval] Windows.Foundation.Rect *result);
+        HRESULT FromLocationAndSize([in] Windows.Foundation.Point location, [in] Windows.Foundation.Size size, [out, retval] Windows.Foundation.Rect *result);
+        HRESULT GetIsEmpty([in] Windows.Foundation.Rect target, [out, retval] boolean *result);
+        HRESULT GetBottom([in] Windows.Foundation.Rect target, [out, retval] FLOAT *result);
+        HRESULT GetLeft([in] Windows.Foundation.Rect target, [out, retval] FLOAT *result);
+        HRESULT GetRight([in] Windows.Foundation.Rect target, [out, retval] FLOAT *result);
+        HRESULT GetTop([in] Windows.Foundation.Rect target, [out, retval] FLOAT *result);
+        HRESULT Contains([in] Windows.Foundation.Rect target, [in] Windows.Foundation.Point point, [out, retval] boolean *result);
+        HRESULT Equals([in] Windows.Foundation.Rect target, [in] Windows.Foundation.Rect value, [out, retval] boolean *result);
+        HRESULT Intersect([in] Windows.Foundation.Rect target, [in] Windows.Foundation.Rect rect, [out, retval] Windows.Foundation.Rect *result);
+        [overload("Union")] HRESULT UnionWithPoint([in] Windows.Foundation.Rect target, [in] Windows.Foundation.Point point, [out, retval] Windows.Foundation.Rect *result);
+        [overload("Union")] HRESULT UnionWithRect([in] Windows.Foundation.Rect target, [in] Windows.Foundation.Rect rect, [out, retval] Windows.Foundation.Rect *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.PointHelper), uuid(727bdd92-64b0-49cf-a321-a9793e73e2e7)]
+    interface IPointHelper : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.PointHelper), uuid(015aca75-76d8-4b7e-8a33-7d79204691ee)]
+    interface IPointHelperStatics : IInspectable
+    {
+        HRESULT FromCoordinates([in] FLOAT x, [in] FLOAT y, [out, retval] Windows.Foundation.Point *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.SizeHelper), uuid(e7225a94-5d03-4a03-ba94-967fc68fcefe)]
+    interface ISizeHelper : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.SizeHelper), uuid(6286c5b2-cf78-4915-aa40-76004a165f5e)]
+    interface ISizeHelperStatics : IInspectable
+    {
+        [propget] HRESULT Empty([out, retval] Windows.Foundation.Size *value);
+        HRESULT FromDimensions([in] FLOAT width, [in] FLOAT height, [out, retval] Windows.Foundation.Size *result);
+        HRESULT GetIsEmpty([in] Windows.Foundation.Size target, [out, retval] boolean *result);
+        HRESULT Equals([in] Windows.Foundation.Size target, [in] Windows.Foundation.Size value, [out, retval] boolean *result);
+    }
+
+    /* Runtime Classes */
+    [composable(Windows.UI.Xaml.IApplicationFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.IApplicationStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass Application
+    {
+        [default] interface Windows.UI.Xaml.IApplication;
+        [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.UI.Xaml.IApplication2;
+        [contract(Windows.Foundation.UniversalApiContract, 5.0)] interface Windows.UI.Xaml.IApplication3;
+        interface Windows.UI.Xaml.IApplicationOverrides;
+        [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.UI.Xaml.IApplicationOverrides2;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass ApplicationInitializationCallbackParams
+    {
+        [default] interface Windows.UI.Xaml.IApplicationInitializationCallbackParams;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass DebugSettings
+    {
+        [default] interface Windows.UI.Xaml.IDebugSettings;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass UnhandledExceptionEventArgs
+    {
+        [default] interface Windows.UI.Xaml.IUnhandledExceptionEventArgs;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.IWindowStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass Window
+    {
+        [default] interface Windows.UI.Xaml.IWindow;
+        [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.UI.Xaml.IWindow2;
+        [contract(Windows.Foundation.UniversalApiContract, 5.0)] interface Windows.UI.Xaml.IWindow3;
+        [contract(Windows.Foundation.UniversalApiContract, 8.0)] interface Windows.UI.Xaml.IWindow4;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass WindowCreatedEventArgs
+    {
+        [default] interface Windows.UI.Xaml.IWindowCreatedEventArgs;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 8.0), marshaling_behavior(agile)]
+    runtimeclass XamlRoot
+    {
+        [default] interface Windows.UI.Xaml.IXamlRoot;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 8.0), marshaling_behavior(agile)]
+    runtimeclass XamlRootChangedEventArgs
+    {
+        [default] interface Windows.UI.Xaml.IXamlRootChangedEventArgs;
+    }
+
+    [composable(Windows.UI.Xaml.IDataTemplateKeyFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
     runtimeclass DataTemplateKey
     {
         [default] interface Windows.UI.Xaml.IDataTemplateKey;
     }
 
-    [
-        composable(Windows.UI.Xaml.IDependencyObjectFactory, protected, Windows.Foundation.UniversalApiContract, 1.0),
-        contract(Windows.Foundation.UniversalApiContract, 1.0),
-        marshaling_behavior(agile),
-        threading(both)
-    ]
+    [composable(Windows.UI.Xaml.IDependencyObjectFactory, protected, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
     runtimeclass DependencyObject
     {
         [default] interface Windows.UI.Xaml.IDependencyObject;
         [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.UI.Xaml.IDependencyObject2;
     }
 
-    [
-        contract(Windows.Foundation.UniversalApiContract, 1.0),
-        marshaling_behavior(agile),
-        static(Windows.UI.Xaml.IDependencyPropertyStatics, Windows.Foundation.UniversalApiContract, 1.0),
-        threading(both)
-    ]
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), composable(Windows.UI.Xaml.IDependencyObjectCollectionFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass DependencyObjectCollection
+    {
+        [default] interface Windows.UI.Xaml.IDependencyObject;
+        interface Windows.UI.Xaml.IDependencyObject2;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.IDependencyPropertyStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
     runtimeclass DependencyProperty
     {
         [default] interface Windows.UI.Xaml.IDependencyProperty;
     }
 
-    [
-        contract(Windows.Foundation.UniversalApiContract, 1.0),
-        marshaling_behavior(agile)
-    ]
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
     runtimeclass DependencyPropertyChangedEventArgs
     {
         [default] interface Windows.UI.Xaml.IDependencyPropertyChangedEventArgs;
     }
 
-    [
-        composable(Windows.UI.Xaml.IPropertyMetadataFactory, public, Windows.Foundation.UniversalApiContract, 1.0),
-        contract(Windows.Foundation.UniversalApiContract, 1.0),
-        marshaling_behavior(agile),
-        static(Windows.UI.Xaml.IPropertyMetadataStatics, Windows.Foundation.UniversalApiContract, 1.0),
-        threading(both)
-    ]
+    [composable(Windows.UI.Xaml.IPropertyMetadataFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.IPropertyMetadataStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
     runtimeclass PropertyMetadata
     {
         [default] interface Windows.UI.Xaml.IPropertyMetadata;
+    }
+
+    [activatable(Windows.UI.Xaml.IPropertyPathFactory, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass PropertyPath
+    {
+        [default] interface Windows.UI.Xaml.IPropertyPath;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), activatable(Windows.UI.Xaml.ITargetPropertyPathFactory, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass TargetPropertyPath
+    {
+        [default] interface Windows.UI.Xaml.ITargetPropertyPath;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass RoutedEvent
+    {
+        [default] interface Windows.UI.Xaml.IRoutedEvent;
+    }
+
+    [composable(Windows.UI.Xaml.IRoutedEventArgsFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass RoutedEventArgs
+    {
+        [default] interface Windows.UI.Xaml.IRoutedEventArgs;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass SizeChangedEventArgs
+    {
+        [default] interface Windows.UI.Xaml.ISizeChangedEventArgs;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass DataContextChangedEventArgs
+    {
+        [default] interface Windows.UI.Xaml.IDataContextChangedEventArgs;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), marshaling_behavior(agile)]
+    runtimeclass EffectiveViewportChangedEventArgs
+    {
+        [default] interface Windows.UI.Xaml.IEffectiveViewportChangedEventArgs;
+    }
+
+    [composable(Windows.UI.Xaml.IExceptionRoutedEventArgsFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass ExceptionRoutedEventArgs
+    {
+        [default] interface Windows.UI.Xaml.IExceptionRoutedEventArgs;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass DragEventArgs
+    {
+        [default] interface Windows.UI.Xaml.IDragEventArgs;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass DragStartingEventArgs
+    {
+        [default] interface Windows.UI.Xaml.IDragStartingEventArgs;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass DropCompletedEventArgs
+    {
+        [default] interface Windows.UI.Xaml.IDropCompletedEventArgs;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 4.0), contract(Windows.Foundation.UniversalApiContract, 4.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass BringIntoViewOptions
+    {
+        [default] interface Windows.UI.Xaml.IBringIntoViewOptions;
+        [contract(Windows.Foundation.UniversalApiContract, 6.0)] interface Windows.UI.Xaml.IBringIntoViewOptions2;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 6.0), marshaling_behavior(agile)]
+    runtimeclass BringIntoViewRequestedEventArgs
+    {
+        [default] interface Windows.UI.Xaml.IBringIntoViewRequestedEventArgs;
+    }
+
+    [composable(Windows.UI.Xaml.IDispatcherTimerFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass DispatcherTimer
+    {
+        [default] interface Windows.UI.Xaml.IDispatcherTimer;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 7.0), contract(Windows.Foundation.UniversalApiContract, 7.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass BrushTransition
+    {
+        [default] interface Windows.UI.Xaml.IBrushTransition;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 7.0), contract(Windows.Foundation.UniversalApiContract, 7.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass ScalarTransition
+    {
+        [default] interface Windows.UI.Xaml.IScalarTransition;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 7.0), contract(Windows.Foundation.UniversalApiContract, 7.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass Vector3Transition
+    {
+        [default] interface Windows.UI.Xaml.IVector3Transition;
+    }
+
+    [composable(Windows.UI.Xaml.IUIElementFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.IUIElementStatics, Windows.Foundation.UniversalApiContract, 1.0), static(Windows.UI.Xaml.IUIElementStatics2, Windows.Foundation.UniversalApiContract, 1.0), static(Windows.UI.Xaml.IUIElementStatics3, Windows.Foundation.UniversalApiContract, 1.0), static(Windows.UI.Xaml.IUIElementStatics4, Windows.Foundation.UniversalApiContract, 3.0), static(Windows.UI.Xaml.IUIElementStatics5, Windows.Foundation.UniversalApiContract, 4.0), static(Windows.UI.Xaml.IUIElementStatics6, Windows.Foundation.UniversalApiContract, 4.0), static(Windows.UI.Xaml.IUIElementStatics7, Windows.Foundation.UniversalApiContract, 5.0), static(Windows.UI.Xaml.IUIElementStatics8, Windows.Foundation.UniversalApiContract, 6.0), static(Windows.UI.Xaml.IUIElementStatics9, Windows.Foundation.UniversalApiContract, 7.0), static(Windows.UI.Xaml.IUIElementStatics10, Windows.Foundation.UniversalApiContract, 8.0), threading(both)]
+    runtimeclass UIElement
+    {
+        [default] interface Windows.UI.Xaml.IUIElement;
+        interface Windows.UI.Xaml.IUIElement2;
+        interface Windows.UI.Xaml.IUIElement3;
+        [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.UI.Xaml.IUIElement4;
+        [contract(Windows.Foundation.UniversalApiContract, 4.0)] interface Windows.UI.Xaml.IUIElement5;
+        [contract(Windows.Foundation.UniversalApiContract, 5.0)] interface Windows.UI.Xaml.IUIElement7;
+        [contract(Windows.Foundation.UniversalApiContract, 6.0)] interface Windows.UI.Xaml.IUIElement8;
+        [contract(Windows.Foundation.UniversalApiContract, 7.0)] interface Windows.UI.Xaml.IUIElement9;
+        [contract(Windows.Foundation.UniversalApiContract, 8.0)] interface Windows.UI.Xaml.IUIElement10;
+        interface Windows.UI.Xaml.IUIElementOverrides;
+        [contract(Windows.Foundation.UniversalApiContract, 5.0)] interface Windows.UI.Xaml.IUIElementOverrides7;
+        [contract(Windows.Foundation.UniversalApiContract, 6.0)] interface Windows.UI.Xaml.IUIElementOverrides8;
+        [contract(Windows.Foundation.UniversalApiContract, 7.0)] interface Windows.UI.Xaml.IUIElementOverrides9;
+    }
+
+    [composable(Windows.UI.Xaml.IFrameworkElementFactory, protected, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.IFrameworkElementStatics, Windows.Foundation.UniversalApiContract, 1.0), static(Windows.UI.Xaml.IFrameworkElementStatics2, Windows.Foundation.UniversalApiContract, 1.0), static(Windows.UI.Xaml.IFrameworkElementStatics4, Windows.Foundation.UniversalApiContract, 3.0), static(Windows.UI.Xaml.IFrameworkElementStatics5, Windows.Foundation.UniversalApiContract, 4.0), static(Windows.UI.Xaml.IFrameworkElementStatics6, Windows.Foundation.UniversalApiContract, 6.0), threading(both)]
+    runtimeclass FrameworkElement
+    {
+        [default] interface Windows.UI.Xaml.IFrameworkElement;
+        interface Windows.UI.Xaml.IFrameworkElement2;
+        interface Windows.UI.Xaml.IFrameworkElement3;
+        [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.UI.Xaml.IFrameworkElement4;
+        [contract(Windows.Foundation.UniversalApiContract, 6.0)] interface Windows.UI.Xaml.IFrameworkElement6;
+        [contract(Windows.Foundation.UniversalApiContract, 7.0)] interface Windows.UI.Xaml.IFrameworkElement7;
+        [contract(Windows.Foundation.UniversalApiContract, 7.0)] interface Windows.UI.Xaml.IFrameworkElementProtected7;
+        interface Windows.UI.Xaml.IFrameworkElementOverrides;
+        interface Windows.UI.Xaml.IFrameworkElementOverrides2;
+    }
+
+    [composable(Windows.UI.Xaml.IResourceDictionaryFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass ResourceDictionary
+    {
+        [default] interface Windows.UI.Xaml.IResourceDictionary;
+        /* Also implements IMap<IInspectable *, IInspectable *> and IIterable<IKeyValuePair<IInspectable *, IInspectable *> *> */
+    }
+
+    [composable(Windows.UI.Xaml.IColorPaletteResourcesFactory, public, Windows.Foundation.UniversalApiContract, 7.0), contract(Windows.Foundation.UniversalApiContract, 7.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass ColorPaletteResources
+    {
+        [default] interface Windows.UI.Xaml.IColorPaletteResources;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), activatable(Windows.UI.Xaml.IStyleFactory, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass Style
+    {
+        [default] interface Windows.UI.Xaml.IStyle;
+    }
+
+    [composable(Windows.UI.Xaml.ISetterBaseFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass SetterBase
+    {
+        [default] interface Windows.UI.Xaml.ISetterBase;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), activatable(Windows.UI.Xaml.ISetterFactory, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass Setter
+    {
+        [default] interface Windows.UI.Xaml.ISetter;
+        interface Windows.UI.Xaml.ISetter2;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass SetterBaseCollection
+    {
+        [default] interface Windows.UI.Xaml.ISetterBaseCollection;
+        /* Also implements IVector<SetterBase *> and IIterable<SetterBase *> */
+    }
+
+    [composable(Windows.UI.Xaml.IFrameworkTemplateFactory, protected, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass FrameworkTemplate
+    {
+        [default] interface Windows.UI.Xaml.IFrameworkTemplate;
+    }
+
+    [composable(Windows.UI.Xaml.IDataTemplateFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.IDataTemplateStatics2, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass DataTemplate
+    {
+        [default] interface Windows.UI.Xaml.IDataTemplate;
+        [contract(Windows.Foundation.UniversalApiContract, 7.0)] interface Windows.UI.Xaml.IElementFactory;
+    }
+
+    [composable(Windows.UI.Xaml.IElementFactoryGetArgsFactory, public, Windows.Foundation.UniversalApiContract, 7.0), contract(Windows.Foundation.UniversalApiContract, 7.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass ElementFactoryGetArgs
+    {
+        [default] interface Windows.UI.Xaml.IElementFactoryGetArgs;
+    }
+
+    [composable(Windows.UI.Xaml.IElementFactoryRecycleArgsFactory, public, Windows.Foundation.UniversalApiContract, 7.0), contract(Windows.Foundation.UniversalApiContract, 7.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass ElementFactoryRecycleArgs
+    {
+        [default] interface Windows.UI.Xaml.IElementFactoryRecycleArgs;
+    }
+
+    [composable(Windows.UI.Xaml.IVisualStateManagerFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.IVisualStateManagerStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass VisualStateManager
+    {
+        [default] interface Windows.UI.Xaml.IVisualStateManager;
+        interface Windows.UI.Xaml.IVisualStateManagerProtected;
+        interface Windows.UI.Xaml.IVisualStateManagerOverrides;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass VisualStateGroup
+    {
+        [default] interface Windows.UI.Xaml.IVisualStateGroup;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass VisualState
+    {
+        [default] interface Windows.UI.Xaml.IVisualState;
+        interface Windows.UI.Xaml.IVisualState2;
+    }
+
+    [composable(Windows.UI.Xaml.IVisualTransitionFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass VisualTransition
+    {
+        [default] interface Windows.UI.Xaml.IVisualTransition;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass VisualStateChangedEventArgs
+    {
+        [default] interface Windows.UI.Xaml.IVisualStateChangedEventArgs;
+    }
+
+    [composable(Windows.UI.Xaml.IStateTriggerBaseFactory, protected, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass StateTriggerBase
+    {
+        [default] interface Windows.UI.Xaml.IStateTriggerBase;
+        interface Windows.UI.Xaml.IStateTriggerBaseProtected;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.IStateTriggerStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass StateTrigger
+    {
+        [default] interface Windows.UI.Xaml.IStateTrigger;
+    }
+
+    [composable(Windows.UI.Xaml.IAdaptiveTriggerFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.IAdaptiveTriggerStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass AdaptiveTrigger
+    {
+        [default] interface Windows.UI.Xaml.IAdaptiveTrigger;
+    }
+
+    [composable(Windows.UI.Xaml.ITriggerBaseFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass TriggerBase
+    {
+        [default] interface Windows.UI.Xaml.ITriggerBase;
+    }
+
+    [composable(Windows.UI.Xaml.ITriggerActionFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass TriggerAction
+    {
+        [default] interface Windows.UI.Xaml.ITriggerAction;
+    }
+
+    /* TriggerActionCollection implements IVector<TriggerAction *>, IIterable<TriggerAction *> */
+    /* TriggerCollection implements IVector<TriggerBase *>, IIterable<TriggerBase *> */
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass EventTrigger
+    {
+        [default] interface Windows.UI.Xaml.IEventTrigger;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), marshaling_behavior(agile), static(Windows.UI.Xaml.IElementSoundPlayerStatics, Windows.Foundation.UniversalApiContract, 3.0), threading(both)]
+    runtimeclass ElementSoundPlayer
+    {
+        [default] interface Windows.UI.Xaml.IElementSoundPlayer;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.ICornerRadiusHelperStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass CornerRadiusHelper
+    {
+        [default] interface Windows.UI.Xaml.ICornerRadiusHelper;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.IThicknessHelperStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass ThicknessHelper
+    {
+        [default] interface Windows.UI.Xaml.IThicknessHelper;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.IGridLengthHelperStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass GridLengthHelper
+    {
+        [default] interface Windows.UI.Xaml.IGridLengthHelper;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.IDurationHelperStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass DurationHelper
+    {
+        [default] interface Windows.UI.Xaml.IDurationHelper;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.IRectHelperStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass RectHelper
+    {
+        [default] interface Windows.UI.Xaml.IRectHelper;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.IPointHelperStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass PointHelper
+    {
+        [default] interface Windows.UI.Xaml.IPointHelper;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.ISizeHelperStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass SizeHelper
+    {
+        [default] interface Windows.UI.Xaml.ISizeHelper;
     }
 }

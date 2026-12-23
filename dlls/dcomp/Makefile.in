@@ -1,6 +1,14 @@
 MODULE    = dcomp.dll
+IMPORTS   = combase user32
+IMPORTLIB = dcomp
 
-VER_PRODUCTVERSION = 10,0,14393,0
+VER_PRODUCTVERSION = 10,0,19041,0
 
 SOURCES = \
-	device.c
+	animation.c \
+	brush_surface.c \
+	classes.idl \
+	compositor.c \
+	device.c \
+	interactions.c \
+	visual.c

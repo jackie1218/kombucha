@@ -28,15 +28,29 @@
 #include "bits2_0.h"
 #include "bits2_5.h"
 #include "bits3_0.h"
+#include "bits4_0.h"
+#include "bits5_0.h"
+#include "bits10_1.h"
+#include "bits10_2.h"
+#include "bits10_3.h"
 
 #include <string.h>
 #include "wine/list.h"
 
+#ifndef BG_SSL_ENABLE_CRL_CHECK
+#define BG_SSL_ENABLE_CRL_CHECK         0x0001
+#define BG_SSL_IGNORE_CERT_CN_INVALID   0x0002
+#define BG_SSL_IGNORE_CERT_DATE_INVALID 0x0004
+#define BG_SSL_IGNORE_UNKNOWN_CA        0x0008
+#define BG_SSL_IGNORE_CERT_WRONG_USAGE  0x0010
+#endif
+
 /* Background copy job vtbl and related data */
 typedef struct
 {
-    IBackgroundCopyJob4 IBackgroundCopyJob4_iface;
-    IBackgroundCopyJobHttpOptions IBackgroundCopyJobHttpOptions_iface;
+    IBackgroundCopyJob5 IBackgroundCopyJob5_iface;
+    IBackgroundCopyJobHttpOptions3 IBackgroundCopyJobHttpOptions3_iface;
+    IBitsTokenOptions IBitsTokenOptions_iface;
     LONG ref;
     LPWSTR displayName;
     LPWSTR description;
@@ -44,24 +58,60 @@ typedef struct
     GUID jobId;
     struct list files;
     BG_JOB_PROGRESS jobProgress;
+    BG_JOB_TIMES times;
+    BG_JOB_PRIORITY priority;
     BG_JOB_STATE state;
     ULONG notify_flags;
-    IBackgroundCopyCallback2 *callback;
-    BOOL callback2; /* IBackgroundCopyCallback2 is supported in addition to IBackgroundCopyCallback */
-    /* Protects file list, and progress */
+    ULONG min_retry_delay;
+    ULONG no_progress_timeout;
+    ULONG max_download_time;
+    ULONG error_count;
+    DWORD acl_flags;
+    DWORD peer_caching_flags;
+    BG_JOB_PROXY_USAGE proxy_usage;
+    WCHAR *proxy_list;
+    WCHAR *proxy_bypass_list;
+    WCHAR *notify_cmd_prog;
+    WCHAR *notify_cmd_params;
+    WCHAR *reply_filename;
+    BG_JOB_REPLY_PROGRESS reply_progress;
+    IBackgroundCopyCallback3 *callback;
+    BOOL callback2; /* IBackgroundCopyCallback2 is supported */
+    BOOL callback3; /* IBackgroundCopyCallback3 is supported */
+    /* Protects file list, properties, and progress */
     CRITICAL_SECTION cs;
     struct list entryFromQmgr;
     struct
     {
+        DWORD          cost_flags;
+        GUID           notification_clsid;
+        BOOL           dynamic_content;
+        BOOL           high_performance;
+        UINT64         max_download_size;
+        BG_AUTH_TARGET use_stored_credentials;
+        DWORD          min_notification_interval_ms;
+        BOOL           on_demand_mode;
+    } props;
+    struct
+    {
         WCHAR              *headers;
+        BOOL                headers_write_only;
         ULONG               flags;
+        WCHAR              *http_method;
+        IBackgroundCopyServerCertificateValidationCallback *cert_validation_cb;
         BG_AUTH_CREDENTIALS creds[BG_AUTH_TARGET_PROXY][BG_AUTH_SCHEME_PASSPORT];
     } http_options;
     struct
     {
+        DWORD  usage_flags;
+        BOOL   has_helper_token;
+        WCHAR *helper_token_sid;
+    } token_options;
+    struct
+    {
         BG_ERROR_CONTEXT      context;
         HRESULT               code;
-        IBackgroundCopyFile2 *file;
+        IBackgroundCopyFile6 *file;
     } error;
     HANDLE wait;
     HANDLE cancel;
@@ -71,11 +121,18 @@ typedef struct
 /* Background copy file vtbl and related data */
 typedef struct
 {
-    IBackgroundCopyFile2 IBackgroundCopyFile2_iface;
+    IBackgroundCopyFile6 IBackgroundCopyFile6_iface;
     LONG ref;
     BG_FILE_INFO info;
     BG_FILE_PROGRESS fileProgress;
     WCHAR tempFileName[MAX_PATH];
+    BOOL validation_state;
+    WCHAR *http_response_headers;
+    BG_FILE_RANGE *requested_ranges;
+    DWORD requested_range_count;
+    BG_FILE_RANGE *filled_ranges;
+    DWORD filled_range_count;
+    UINT64 download_position;
     struct list entryFromJob;
     BackgroundCopyJobImpl *owner;
     DWORD read_size;
@@ -113,6 +170,7 @@ DWORD WINAPI fileTransfer(void *param);
 void processJob(BackgroundCopyJobImpl *job);
 BOOL processFile(BackgroundCopyFileImpl *file, BackgroundCopyJobImpl *job);
 BOOL transitionJobState(BackgroundCopyJobImpl *job, BG_JOB_STATE from, BG_JOB_STATE to);
+void notify_job_error(BackgroundCopyJobImpl *job);
 
 /* Little helper functions */
 static inline WCHAR *co_strdupW(const WCHAR *src)
@@ -127,6 +185,7 @@ static inline HRESULT return_strval(const WCHAR *str, WCHAR **ret)
     int len;
 
     if (!ret) return E_INVALIDARG;
+    if (!str) str = L"";
 
     len = lstrlenW(str);
     *ret = CoTaskMemAlloc((len+1)*sizeof(WCHAR));

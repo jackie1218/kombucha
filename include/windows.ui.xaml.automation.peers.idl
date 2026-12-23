@@ -1,0 +1,618 @@
+/*
+ * Copyright 2026 Kombucha contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.ui.xaml.idl";
+import "windows.ui.xaml.automation.idl";
+
+cpp_quote("#undef GetClassName")
+
+namespace Windows.UI.Xaml.Controls {
+    interface IButton;
+    interface IGridViewItem;
+    interface IItemsControl;
+    interface IListView;
+    interface IListViewBase;
+    interface IListViewItem;
+    interface ISlider;
+}
+
+namespace Windows.UI.Xaml.Controls.Primitives {
+    interface IButtonBase;
+    interface IRangeBase;
+    interface ISelector;
+}
+
+namespace Windows.UI.Xaml.Automation.Peers {
+    typedef enum AutomationEvents AutomationEvents;
+    typedef enum AutomationNavigationDirection AutomationNavigationDirection;
+    typedef enum AutomationNotificationKind AutomationNotificationKind;
+    typedef enum AutomationNotificationProcessing AutomationNotificationProcessing;
+    typedef enum AutomationOrientation AutomationOrientation;
+    typedef enum AutomationStructureChangeType AutomationStructureChangeType;
+    typedef enum PatternInterface PatternInterface;
+    typedef struct RawElementProviderRuntimeId RawElementProviderRuntimeId;
+
+    interface IAutomationPeer;
+    interface IAutomationPeer2;
+    interface IAutomationPeer3;
+    interface IAutomationPeer4;
+    interface IAutomationPeer5;
+    interface IAutomationPeer6;
+    interface IAutomationPeer7;
+    interface IAutomationPeer8;
+    interface IAutomationPeer9;
+    interface IAutomationPeerAnnotation;
+    interface IAutomationPeerFactory;
+    interface IAutomationPeerOverrides;
+    interface IAutomationPeerOverrides2;
+    interface IAutomationPeerOverrides3;
+    interface IAutomationPeerOverrides4;
+    interface IAutomationPeerOverrides5;
+    interface IAutomationPeerOverrides6;
+    interface IAutomationPeerOverrides8;
+    interface IAutomationPeerOverrides9;
+    interface IAutomationPeerProtected;
+    interface IAutomationPeerStatics;
+    interface IAutomationPeerStatics3;
+    interface IButtonAutomationPeer;
+    interface IButtonAutomationPeerFactory;
+    interface IButtonBaseAutomationPeer;
+    interface IButtonBaseAutomationPeerFactory;
+    interface IFrameworkElementAutomationPeer;
+    interface IFrameworkElementAutomationPeerFactory;
+    interface IFrameworkElementAutomationPeerStatics;
+    interface IGridViewItemAutomationPeer;
+    interface IGridViewItemAutomationPeerFactory;
+    interface IItemAutomationPeer;
+    interface IItemAutomationPeerFactory;
+    interface IItemsControlAutomationPeer;
+    interface IItemsControlAutomationPeer2;
+    interface IItemsControlAutomationPeerFactory;
+    interface IItemsControlAutomationPeerOverrides2;
+    interface IListViewAutomationPeer;
+    interface IListViewAutomationPeerFactory;
+    interface IListViewBaseAutomationPeer;
+    interface IListViewBaseAutomationPeerFactory;
+    interface IListViewItemAutomationPeer;
+    interface IListViewItemAutomationPeerFactory;
+    interface IRangeBaseAutomationPeer;
+    interface IRangeBaseAutomationPeerFactory;
+    interface ISelectorAutomationPeer;
+    interface ISelectorAutomationPeerFactory;
+    interface ISliderAutomationPeer;
+    interface ISliderAutomationPeerFactory;
+
+    runtimeclass AutomationPeer;
+    runtimeclass AutomationPeerAnnotation;
+    runtimeclass ButtonAutomationPeer;
+    runtimeclass ButtonBaseAutomationPeer;
+    runtimeclass FrameworkElementAutomationPeer;
+    runtimeclass GridViewItemAutomationPeer;
+    runtimeclass ItemAutomationPeer;
+    runtimeclass ItemsControlAutomationPeer;
+    runtimeclass ListViewAutomationPeer;
+    runtimeclass ListViewBaseAutomationPeer;
+    runtimeclass ListViewItemAutomationPeer;
+    runtimeclass RangeBaseAutomationPeer;
+    runtimeclass SelectorAutomationPeer;
+    runtimeclass SliderAutomationPeer;
+
+    declare {
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.Automation.Peers.AutomationPeer *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Automation.Peers.AutomationPeer *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.Automation.Peers.AutomationPeer *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Automation.Peers.AutomationPeer *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.Automation.Peers.AutomationPeerAnnotation *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Automation.Peers.AutomationPeerAnnotation *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.Automation.Peers.AutomationPeerAnnotation *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Automation.Peers.AutomationPeerAnnotation *>;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum AutomationEvents
+    {
+        ToolTipOpened = 0, ToolTipClosed = 1, MenuOpened = 2, MenuClosed = 3,
+        AutomationFocusChanged = 4, InvokePatternOnInvoked = 5,
+        SelectionItemPatternOnElementAddedToSelection = 6,
+        SelectionItemPatternOnElementRemovedFromSelection = 7,
+        SelectionItemPatternOnElementSelected = 8,
+        SelectionPatternOnInvalidated = 9, TextPatternOnTextSelectionChanged = 10,
+        TextPatternOnTextChanged = 11, AsyncContentLoaded = 12,
+        PropertyChanged = 13, StructureChanged = 14, DragStart = 15,
+        DragCancel = 16, DragComplete = 17, DragEnter = 18, DragLeave = 19,
+        Dropped = 20, LiveRegionChanged = 21, InputReachedTarget = 22,
+        InputReachedOtherElement = 23, InputDiscarded = 24, WindowClosed = 25,
+        WindowOpened = 26, ConversionTargetChanged = 27, TextEditTextChanged = 28,
+        LayoutInvalidated = 29
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum AutomationOrientation { None = 0, Horizontal = 1, Vertical = 2 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum AutomationNavigationDirection { Parent = 0, NextSibling = 1, PreviousSibling = 2, FirstChild = 3, LastChild = 4 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum AutomationStructureChangeType { ChildAdded = 0, ChildRemoved = 1, ChildrenInvalidated = 2, ChildrenBulkAdded = 3, ChildrenBulkRemoved = 4, ChildrenReordered = 5 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0)]
+    enum AutomationNotificationKind { ItemAdded = 0, ItemRemoved = 1, ActionCompleted = 2, ActionAborted = 3, Other = 4 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0)]
+    enum AutomationNotificationProcessing { ImportantAll = 0, ImportantMostRecent = 1, All = 2, MostRecent = 3, CurrentThenMostRecent = 4 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum PatternInterface
+    {
+        Invoke = 0, Selection = 1, Value = 2, RangeValue = 3, Scroll = 4,
+        ScrollItem = 5, ExpandCollapse = 6, Grid = 7, GridItem = 8,
+        MultipleView = 9, Window = 10, SelectionItem = 11, Dock = 12,
+        Table = 13, TableItem = 14, Toggle = 15, Transform = 16, Text = 17,
+        ItemContainer = 18, VirtualizedItem = 19, Text2 = 20, TextChild = 21,
+        TextRange = 22, Annotation = 23, Drag = 24, DropTarget = 25,
+        ObjectModel = 26, Spreadsheet = 27, SpreadsheetItem = 28, Styles = 29,
+        Transform2 = 30, SynchronizedInput = 31, TextEdit = 32, CustomNavigation = 33
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    struct RawElementProviderRuntimeId
+    {
+        UINT32 Part1;
+        UINT32 Part2;
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeerAnnotation), uuid(13222749-56b1-4a76-a06c-d720a76b70d0)]
+    interface IAutomationPeerAnnotation : IInspectable
+    {
+        [propget] HRESULT Type([out, retval] Windows.UI.Xaml.Automation.AnnotationType *value);
+        [propput] HRESULT Type([in] Windows.UI.Xaml.Automation.AnnotationType value);
+        [propget] HRESULT Peer([out, retval] Windows.UI.Xaml.Automation.Peers.AutomationPeer **value);
+        [propput] HRESULT Peer([in] Windows.UI.Xaml.Automation.Peers.AutomationPeer *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(35aac87a-62ee-4d3e-a24c-2bc8432d68b7)]
+    interface IAutomationPeer : IInspectable
+    {
+        [propget] HRESULT EventsSource([out, retval] Windows.UI.Xaml.Automation.Peers.AutomationPeer **value);
+        [propput] HRESULT EventsSource([in] Windows.UI.Xaml.Automation.Peers.AutomationPeer *value);
+        HRESULT GetPattern([in] Windows.UI.Xaml.Automation.Peers.PatternInterface pattern_interface, [out, retval] IInspectable **result);
+        HRESULT RaiseAutomationEvent([in] Windows.UI.Xaml.Automation.Peers.AutomationEvents event_id);
+        HRESULT RaisePropertyChangedEvent([in] Windows.UI.Xaml.Automation.AutomationProperty *automation_property, [in] IInspectable *old_value, [in] IInspectable *new_value);
+        HRESULT GetAcceleratorKey([out, retval] HSTRING *result);
+        HRESULT GetAccessKey([out, retval] HSTRING *result);
+        HRESULT GetAutomationControlType([out, retval] Windows.UI.Xaml.Automation.Peers.AutomationControlType *result);
+        HRESULT GetAutomationId([out, retval] HSTRING *result);
+        HRESULT GetBoundingRectangle([out, retval] Windows.Foundation.Rect *result);
+        HRESULT GetChildren([out, retval] Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Automation.Peers.AutomationPeer *> **result);
+        HRESULT GetClassName([out, retval] HSTRING *result);
+        HRESULT GetClickablePoint([out, retval] Windows.Foundation.Point *result);
+        HRESULT GetHelpText([out, retval] HSTRING *result);
+        HRESULT GetItemStatus([out, retval] HSTRING *result);
+        HRESULT GetItemType([out, retval] HSTRING *result);
+        HRESULT GetLabeledBy([out, retval] Windows.UI.Xaml.Automation.Peers.AutomationPeer **result);
+        HRESULT GetLocalizedControlType([out, retval] HSTRING *result);
+        HRESULT GetName([out, retval] HSTRING *result);
+        HRESULT GetOrientation([out, retval] Windows.UI.Xaml.Automation.Peers.AutomationOrientation *result);
+        HRESULT HasKeyboardFocus([out, retval] boolean *result);
+        HRESULT IsContentElement([out, retval] boolean *result);
+        HRESULT IsControlElement([out, retval] boolean *result);
+        HRESULT IsEnabled([out, retval] boolean *result);
+        HRESULT IsKeyboardFocusable([out, retval] boolean *result);
+        HRESULT IsOffscreen([out, retval] boolean *result);
+        HRESULT IsPassword([out, retval] boolean *result);
+        HRESULT IsRequiredForForm([out, retval] boolean *result);
+        HRESULT SetFocus();
+        HRESULT GetParent([out, retval] Windows.UI.Xaml.Automation.Peers.AutomationPeer **result);
+        HRESULT InvalidatePeer();
+        HRESULT GetPeerFromPoint([in] Windows.Foundation.Point point, [out, retval] Windows.UI.Xaml.Automation.Peers.AutomationPeer **result);
+        HRESULT GetLiveSetting([out, retval] Windows.UI.Xaml.Automation.Peers.AutomationLiveSetting *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(ea1f89c7-ebf5-4ab8-88f7-680d821dac61)]
+    interface IAutomationPeer2 : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(d3cfb977-0084-41d7-a221-28158d3bc32c)]
+    interface IAutomationPeer3 : IInspectable
+    {
+        HRESULT Navigate([in] Windows.UI.Xaml.Automation.Peers.AutomationNavigationDirection direction, [out, retval] IInspectable **result);
+        HRESULT GetElementFromPoint([in] Windows.Foundation.Point point_in_window_coordinates, [out, retval] IInspectable **result);
+        HRESULT GetFocusedElement([out, retval] IInspectable **result);
+        HRESULT ShowContextMenu();
+        HRESULT GetControlledPeers([out, retval] Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.Automation.Peers.AutomationPeer *> **result);
+        HRESULT GetAnnotations([out, retval] Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Automation.Peers.AutomationPeerAnnotation *> **result);
+        HRESULT SetParent([in] Windows.UI.Xaml.Automation.Peers.AutomationPeer *peer);
+        HRESULT RaiseTextEditTextChangedEvent([in] Windows.UI.Xaml.Automation.AutomationTextEditChangeType change_type, [in] Windows.Foundation.Collections.IVectorView<HSTRING> *changed_data);
+        HRESULT GetPositionInSet([out, retval] INT32 *result);
+        HRESULT GetSizeOfSet([out, retval] INT32 *result);
+        HRESULT GetLevel([out, retval] INT32 *result);
+        HRESULT RaiseStructureChangedEvent([in] Windows.UI.Xaml.Automation.Peers.AutomationStructureChangeType change_type, [in] Windows.UI.Xaml.Automation.Peers.AutomationPeer *child);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(761ce752-73c1-4f44-be75-43c49ec0d4d5)]
+    interface IAutomationPeer4 : IInspectable
+    {
+        HRESULT GetLandmarkType([out, retval] Windows.UI.Xaml.Automation.Peers.AutomationLandmarkType *result);
+        HRESULT GetLocalizedLandmarkType([out, retval] HSTRING *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(f632e1c6-0a3f-4574-9fef-cdc151765674)]
+    interface IAutomationPeer5 : IInspectable
+    {
+        HRESULT IsPeripheral([out, retval] boolean *result);
+        HRESULT IsDataValidForForm([out, retval] boolean *result);
+        HRESULT GetFullDescription([out, retval] HSTRING *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(caf8608f-13ff-42fb-866d-22206434cc6b)]
+    interface IAutomationPeer6 : IInspectable
+    {
+        HRESULT GetCulture([out, retval] INT32 *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(796b3287-e642-48ab-b223-5208b41da9d6)]
+    interface IAutomationPeer7 : IInspectable
+    {
+        HRESULT RaiseNotificationEvent([in] Windows.UI.Xaml.Automation.Peers.AutomationNotificationKind kind, [in] Windows.UI.Xaml.Automation.Peers.AutomationNotificationProcessing processing, [in] HSTRING display_string, [in] HSTRING activity_id);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 6.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(5c6a1fe6-9a55-4d7f-9498-cfe429e92da8)]
+    interface IAutomationPeer8 : IInspectable
+    {
+        HRESULT GetHeadingLevel([out, retval] Windows.UI.Xaml.Automation.Peers.AutomationHeadingLevel *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(df2e0265-1d74-57fa-8094-f81c2f626b8c)]
+    interface IAutomationPeer9 : IInspectable
+    {
+        HRESULT IsDialog([out, retval] boolean *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(20c27545-a88b-43c8-bc24-cea9dafd04a3)]
+    interface IAutomationPeerFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Automation.Peers.AutomationPeer **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(562f7fb0-a331-4a9c-9dec-bfb7586fffff)]
+    interface IAutomationPeerStatics : IInspectable
+    {
+        HRESULT ListenerExists([in] Windows.UI.Xaml.Automation.Peers.AutomationEvents event_id, [out, retval] boolean *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(572c5714-7f87-4271-819f-6cf4c4d022d0)]
+    interface IAutomationPeerStatics3 : IInspectable
+    {
+        HRESULT GenerateRawElementProviderRuntimeId([out, retval] Windows.UI.Xaml.Automation.Peers.RawElementProviderRuntimeId *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(bea93e67-dbee-4f7b-af0d-a79aae5333bf)]
+    interface IAutomationPeerOverrides : IInspectable
+    {
+        HRESULT GetPatternCore([in] Windows.UI.Xaml.Automation.Peers.PatternInterface pattern_interface, [out, retval] IInspectable **result);
+        HRESULT GetAcceleratorKeyCore([out, retval] HSTRING *result);
+        HRESULT GetAccessKeyCore([out, retval] HSTRING *result);
+        HRESULT GetAutomationControlTypeCore([out, retval] Windows.UI.Xaml.Automation.Peers.AutomationControlType *result);
+        HRESULT GetAutomationIdCore([out, retval] HSTRING *result);
+        HRESULT GetBoundingRectangleCore([out, retval] Windows.Foundation.Rect *result);
+        HRESULT GetChildrenCore([out, retval] Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Automation.Peers.AutomationPeer *> **result);
+        HRESULT GetClassNameCore([out, retval] HSTRING *result);
+        HRESULT GetClickablePointCore([out, retval] Windows.Foundation.Point *result);
+        HRESULT GetHelpTextCore([out, retval] HSTRING *result);
+        HRESULT GetItemStatusCore([out, retval] HSTRING *result);
+        HRESULT GetItemTypeCore([out, retval] HSTRING *result);
+        HRESULT GetLabeledByCore([out, retval] Windows.UI.Xaml.Automation.Peers.AutomationPeer **result);
+        HRESULT GetLocalizedControlTypeCore([out, retval] HSTRING *result);
+        HRESULT GetNameCore([out, retval] HSTRING *result);
+        HRESULT GetOrientationCore([out, retval] Windows.UI.Xaml.Automation.Peers.AutomationOrientation *result);
+        HRESULT HasKeyboardFocusCore([out, retval] boolean *result);
+        HRESULT IsContentElementCore([out, retval] boolean *result);
+        HRESULT IsControlElementCore([out, retval] boolean *result);
+        HRESULT IsEnabledCore([out, retval] boolean *result);
+        HRESULT IsKeyboardFocusableCore([out, retval] boolean *result);
+        HRESULT IsOffscreenCore([out, retval] boolean *result);
+        HRESULT IsPasswordCore([out, retval] boolean *result);
+        HRESULT IsRequiredForFormCore([out, retval] boolean *result);
+        HRESULT SetFocusCore();
+        HRESULT GetPeerFromPointCore([in] Windows.Foundation.Point point, [out, retval] Windows.UI.Xaml.Automation.Peers.AutomationPeer **result);
+        HRESULT GetLiveSettingCore([out, retval] Windows.UI.Xaml.Automation.Peers.AutomationLiveSetting *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(2603682a-9da6-4023-b496-496e5ef228d2)]
+    interface IAutomationPeerOverrides2 : IInspectable
+    {
+        HRESULT ShowContextMenuCore();
+        HRESULT GetControlledPeersCore([out, retval] Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.Automation.Peers.AutomationPeer *> **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(b6f0c4ad-4d39-49e6-bb91-d924eefd8538)]
+    interface IAutomationPeerOverrides3 : IInspectable
+    {
+        HRESULT NavigateCore([in] Windows.UI.Xaml.Automation.Peers.AutomationNavigationDirection direction, [out, retval] IInspectable **result);
+        HRESULT GetElementFromPointCore([in] Windows.Foundation.Point point_in_window_coordinates, [out, retval] IInspectable **result);
+        HRESULT GetFocusedElementCore([out, retval] IInspectable **result);
+        HRESULT GetAnnotationsCore([out, retval] Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Automation.Peers.AutomationPeerAnnotation *> **result);
+        HRESULT GetPositionInSetCore([out, retval] INT32 *result);
+        HRESULT GetSizeOfSetCore([out, retval] INT32 *result);
+        HRESULT GetLevelCore([out, retval] INT32 *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(b186cda2-5d46-4bcd-a811-269ad15b3aee)]
+    interface IAutomationPeerOverrides4 : IInspectable
+    {
+        HRESULT GetLandmarkTypeCore([out, retval] Windows.UI.Xaml.Automation.Peers.AutomationLandmarkType *result);
+        HRESULT GetLocalizedLandmarkTypeCore([out, retval] HSTRING *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(2c847c85-781e-49f7-9fef-b9e14d014707)]
+    interface IAutomationPeerOverrides5 : IInspectable
+    {
+        HRESULT IsPeripheralCore([out, retval] boolean *result);
+        HRESULT IsDataValidForFormCore([out, retval] boolean *result);
+        HRESULT GetFullDescriptionCore([out, retval] HSTRING *result);
+        HRESULT GetDescribedByCore([out, retval] Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Automation.Peers.AutomationPeer *> **result);
+        HRESULT GetFlowsToCore([out, retval] Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Automation.Peers.AutomationPeer *> **result);
+        HRESULT GetFlowsFromCore([out, retval] Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Automation.Peers.AutomationPeer *> **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(e98babe7-f6ff-444c-9c0d-277eaf0ad9c0)]
+    interface IAutomationPeerOverrides6 : IInspectable
+    {
+        HRESULT GetCultureCore([out, retval] INT32 *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 6.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(0e1ebbd4-a003-4936-8175-f5457c07f0c6)]
+    interface IAutomationPeerOverrides8 : IInspectable
+    {
+        HRESULT GetHeadingLevelCore([out, retval] Windows.UI.Xaml.Automation.Peers.AutomationHeadingLevel *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(f3709e8b-091a-5db5-b896-ff78f01990c9)]
+    interface IAutomationPeerOverrides9 : IInspectable
+    {
+        HRESULT IsDialogCore([out, retval] boolean *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.AutomationPeer), uuid(f4b40e52-642f-4629-a54a-ea5d2349c448)]
+    interface IAutomationPeerProtected : IInspectable
+    {
+        HRESULT PeerFromProvider([in] Windows.UI.Xaml.Automation.Provider.IRawElementProviderSimple *provider, [out, retval] Windows.UI.Xaml.Automation.Peers.AutomationPeer **result);
+        HRESULT ProviderFromPeer([in] Windows.UI.Xaml.Automation.Peers.AutomationPeer *peer, [out, retval] Windows.UI.Xaml.Automation.Provider.IRawElementProviderSimple **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer), uuid(b90ad781-bfeb-4451-bd47-9f3a63ebd24a)]
+    interface IFrameworkElementAutomationPeer : IInspectable
+    {
+        [propget] HRESULT Owner([out, retval] Windows.UI.Xaml.UIElement **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer), uuid(0db9b8bc-b812-48e3-af1f-dbc57600c325)]
+    interface IFrameworkElementAutomationPeerFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithOwner([in] Windows.UI.Xaml.FrameworkElement *owner, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer), uuid(b9c0b997-2820-44a1-a5a8-9b801edc269e)]
+    interface IFrameworkElementAutomationPeerStatics : IInspectable
+    {
+        HRESULT FromElement([in] Windows.UI.Xaml.UIElement *element, [out, retval] Windows.UI.Xaml.Automation.Peers.AutomationPeer **result);
+        HRESULT CreatePeerForElement([in] Windows.UI.Xaml.UIElement *element, [out, retval] Windows.UI.Xaml.Automation.Peers.AutomationPeer **result);
+    }
+
+    /* Specialized Companion AutomationPeers */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.ButtonBaseAutomationPeer), uuid(a4f3b5b6-7585-4e0b-96d2-08cf6f28befa)]
+    interface IButtonBaseAutomationPeer : IInspectable {}
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.ButtonBaseAutomationPeer), uuid(8a04091e-e6b2-4c60-a759-c13ca45165ed)]
+    interface IButtonBaseAutomationPeerFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithOwner([in] Windows.UI.Xaml.Controls.Primitives.IButtonBase *owner, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Automation.Peers.ButtonBaseAutomationPeer **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.ButtonAutomationPeer), uuid(fb77efbe-39ec-4508-8ac3-51a1424027d7)]
+    interface IButtonAutomationPeer : IInspectable {}
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.ButtonAutomationPeer), uuid(3fdb9f49-f4ab-4780-8644-03376299a175)]
+    interface IButtonAutomationPeerFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithOwner([in] Windows.UI.Xaml.Controls.IButton *owner, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Automation.Peers.ButtonAutomationPeer **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.ItemsControlAutomationPeer), uuid(96e76bf1-37f7-4088-925d-65268e83e34d)]
+    interface IItemsControlAutomationPeer : IInspectable {}
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.ItemsControlAutomationPeer), uuid(c48d8917-95a8-47b8-a517-bf891a6c039b)]
+    interface IItemsControlAutomationPeer2 : IInspectable
+    {
+        HRESULT CreateItemAutomationPeer([in] IInspectable *item, [out, retval] Windows.UI.Xaml.Automation.Peers.ItemAutomationPeer **result);
+    }
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.ItemsControlAutomationPeer), uuid(4038a259-2e1a-49ca-a533-c64f181577e6)]
+    interface IItemsControlAutomationPeerFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithOwner([in] Windows.UI.Xaml.Controls.IItemsControl *owner, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Automation.Peers.ItemsControlAutomationPeer **value);
+    }
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.ItemsControlAutomationPeer), uuid(361dc0e8-b56f-45e9-80fe-10a0fb0fe177)]
+    interface IItemsControlAutomationPeerOverrides2 : IInspectable
+    {
+        HRESULT OnCreateItemAutomationPeer([in] IInspectable *item, [out, retval] Windows.UI.Xaml.Automation.Peers.ItemAutomationPeer **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.SelectorAutomationPeer), uuid(162ac829-7115-43ec-b383-a7b71644069d)]
+    interface ISelectorAutomationPeer : IInspectable {}
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.SelectorAutomationPeer), uuid(7b525646-829b-4dcc-bd52-5a8d0399387a)]
+    interface ISelectorAutomationPeerFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithOwner([in] Windows.UI.Xaml.Controls.Primitives.ISelector *owner, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Automation.Peers.SelectorAutomationPeer **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.ListViewBaseAutomationPeer), uuid(87ec7649-b83d-4e55-9afd-bd835e748f5c)]
+    interface IListViewBaseAutomationPeer : IInspectable {}
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.ListViewBaseAutomationPeer), uuid(70d3c2be-8950-4647-9362-fd002f8ff82e)]
+    interface IListViewBaseAutomationPeerFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithOwner([in] Windows.UI.Xaml.Controls.IListViewBase *owner, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Automation.Peers.ListViewBaseAutomationPeer **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.ListViewAutomationPeer), uuid(73cecc87-c0dc-4260-9148-75e9864a7230)]
+    interface IListViewAutomationPeer : IInspectable {}
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.ListViewAutomationPeer), uuid(65f39174-eaa2-4e44-8be6-4cca28cd0288)]
+    interface IListViewAutomationPeerFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithOwner([in] Windows.UI.Xaml.Controls.IListView *owner, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Automation.Peers.ListViewAutomationPeer **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.ListViewItemAutomationPeer), uuid(ca114e70-a16d-4d09-a1cf-1856ef98a9ec)]
+    interface IListViewItemAutomationPeer : IInspectable {}
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.ListViewItemAutomationPeer), uuid(c47dfbc0-facc-4024-a73b-17ec4e662654)]
+    interface IListViewItemAutomationPeerFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithOwner([in] Windows.UI.Xaml.Controls.IListViewItem *owner, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Automation.Peers.ListViewItemAutomationPeer **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.GridViewItemAutomationPeer), uuid(93ef2d07-346c-4166-a4ba-bc6a181e7f33)]
+    interface IGridViewItemAutomationPeer : IInspectable {}
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.GridViewItemAutomationPeer), uuid(fafec376-f22e-466d-913c-ae24ccdb160f)]
+    interface IGridViewItemAutomationPeerFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithOwner([in] Windows.UI.Xaml.Controls.IGridViewItem *owner, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Automation.Peers.GridViewItemAutomationPeer **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.ItemAutomationPeer), uuid(953c34f6-3b31-47a7-b3bf-25d3ae99c317)]
+    interface IItemAutomationPeer : IInspectable
+    {
+        [propget] HRESULT Item([out, retval] IInspectable **value);
+        [propget] HRESULT ItemsControlAutomationPeer([out, retval] Windows.UI.Xaml.Automation.Peers.ItemsControlAutomationPeer **value);
+    }
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.ItemAutomationPeer), uuid(29065073-de3d-4d3f-97b4-4d6f9d53444d)]
+    interface IItemAutomationPeerFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithParentAndItem([in] IInspectable *item, [in] Windows.UI.Xaml.Automation.Peers.ItemsControlAutomationPeer *parent, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Automation.Peers.ItemAutomationPeer **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.RangeBaseAutomationPeer), uuid(e454b549-4b2c-42ad-b04b-d35947d1ee50)]
+    interface IRangeBaseAutomationPeer : IInspectable {}
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.RangeBaseAutomationPeer), uuid(827c7601-3078-4479-95ea-91374ca06207)]
+    interface IRangeBaseAutomationPeerFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithOwner([in] Windows.UI.Xaml.Controls.Primitives.IRangeBase *owner, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Automation.Peers.RangeBaseAutomationPeer **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.SliderAutomationPeer), uuid(ec30015a-d611-46d0-ae4f-6ecf27dfbaa5)]
+    interface ISliderAutomationPeer : IInspectable {}
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Automation.Peers.SliderAutomationPeer), uuid(971b8056-9a7a-4df9-95fa-6f5c04c91cac)]
+    interface ISliderAutomationPeerFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithOwner([in] Windows.UI.Xaml.Controls.ISlider *owner, [in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Automation.Peers.SliderAutomationPeer **value);
+    }
+
+    /* Runtime Classes */
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass AutomationPeerAnnotation { [default] interface Windows.UI.Xaml.Automation.Peers.IAutomationPeerAnnotation; }
+
+    [composable(Windows.UI.Xaml.Automation.Peers.IAutomationPeerFactory, protected, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Automation.Peers.IAutomationPeerStatics, Windows.Foundation.UniversalApiContract, 1.0), static(Windows.UI.Xaml.Automation.Peers.IAutomationPeerStatics3, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass AutomationPeer
+    {
+        [default] interface Windows.UI.Xaml.Automation.Peers.IAutomationPeer;
+        interface Windows.UI.Xaml.Automation.Peers.IAutomationPeer2;
+        interface Windows.UI.Xaml.Automation.Peers.IAutomationPeer3;
+        [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.UI.Xaml.Automation.Peers.IAutomationPeer4;
+        [contract(Windows.Foundation.UniversalApiContract, 4.0)] interface Windows.UI.Xaml.Automation.Peers.IAutomationPeer5;
+        [contract(Windows.Foundation.UniversalApiContract, 5.0)] interface Windows.UI.Xaml.Automation.Peers.IAutomationPeer6;
+        [contract(Windows.Foundation.UniversalApiContract, 5.0)] interface Windows.UI.Xaml.Automation.Peers.IAutomationPeer7;
+        [contract(Windows.Foundation.UniversalApiContract, 6.0)] interface Windows.UI.Xaml.Automation.Peers.IAutomationPeer8;
+        [contract(Windows.Foundation.UniversalApiContract, 7.0)] interface Windows.UI.Xaml.Automation.Peers.IAutomationPeer9;
+        interface Windows.UI.Xaml.Automation.Peers.IAutomationPeerOverrides;
+        interface Windows.UI.Xaml.Automation.Peers.IAutomationPeerOverrides2;
+        interface Windows.UI.Xaml.Automation.Peers.IAutomationPeerOverrides3;
+        [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.UI.Xaml.Automation.Peers.IAutomationPeerOverrides4;
+        [contract(Windows.Foundation.UniversalApiContract, 4.0)] interface Windows.UI.Xaml.Automation.Peers.IAutomationPeerOverrides5;
+        [contract(Windows.Foundation.UniversalApiContract, 5.0)] interface Windows.UI.Xaml.Automation.Peers.IAutomationPeerOverrides6;
+        [contract(Windows.Foundation.UniversalApiContract, 6.0)] interface Windows.UI.Xaml.Automation.Peers.IAutomationPeerOverrides8;
+        [contract(Windows.Foundation.UniversalApiContract, 7.0)] interface Windows.UI.Xaml.Automation.Peers.IAutomationPeerOverrides9;
+        interface Windows.UI.Xaml.Automation.Peers.IAutomationPeerProtected;
+    }
+
+    [composable(Windows.UI.Xaml.Automation.Peers.IFrameworkElementAutomationPeerFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Automation.Peers.IFrameworkElementAutomationPeerStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass FrameworkElementAutomationPeer { [default] interface Windows.UI.Xaml.Automation.Peers.IFrameworkElementAutomationPeer; }
+
+    [composable(Windows.UI.Xaml.Automation.Peers.IButtonBaseAutomationPeerFactory, protected, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass ButtonBaseAutomationPeer { [default] interface Windows.UI.Xaml.Automation.Peers.IButtonBaseAutomationPeer; }
+
+    [composable(Windows.UI.Xaml.Automation.Peers.IButtonAutomationPeerFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass ButtonAutomationPeer
+    {
+        [default] interface Windows.UI.Xaml.Automation.Peers.IButtonAutomationPeer;
+        interface Windows.UI.Xaml.Automation.Provider.IInvokeProvider;
+    }
+
+    [composable(Windows.UI.Xaml.Automation.Peers.IItemsControlAutomationPeerFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass ItemsControlAutomationPeer
+    {
+        [default] interface Windows.UI.Xaml.Automation.Peers.IItemsControlAutomationPeer;
+        interface Windows.UI.Xaml.Automation.Peers.IItemsControlAutomationPeer2;
+        interface Windows.UI.Xaml.Automation.Peers.IItemsControlAutomationPeerOverrides2;
+        interface Windows.UI.Xaml.Automation.Provider.IItemContainerProvider;
+    }
+
+    [composable(Windows.UI.Xaml.Automation.Peers.ISelectorAutomationPeerFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass SelectorAutomationPeer
+    {
+        [default] interface Windows.UI.Xaml.Automation.Peers.ISelectorAutomationPeer;
+        interface Windows.UI.Xaml.Automation.Provider.ISelectionProvider;
+    }
+
+    [composable(Windows.UI.Xaml.Automation.Peers.IListViewBaseAutomationPeerFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass ListViewBaseAutomationPeer
+    {
+        [default] interface Windows.UI.Xaml.Automation.Peers.IListViewBaseAutomationPeer;
+        interface Windows.UI.Xaml.Automation.Provider.IDropTargetProvider;
+    }
+
+    [composable(Windows.UI.Xaml.Automation.Peers.IListViewAutomationPeerFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass ListViewAutomationPeer { [default] interface Windows.UI.Xaml.Automation.Peers.IListViewAutomationPeer; }
+
+    [composable(Windows.UI.Xaml.Automation.Peers.IListViewItemAutomationPeerFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass ListViewItemAutomationPeer { [default] interface Windows.UI.Xaml.Automation.Peers.IListViewItemAutomationPeer; }
+
+    [composable(Windows.UI.Xaml.Automation.Peers.IGridViewItemAutomationPeerFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass GridViewItemAutomationPeer { [default] interface Windows.UI.Xaml.Automation.Peers.IGridViewItemAutomationPeer; }
+
+    [composable(Windows.UI.Xaml.Automation.Peers.IItemAutomationPeerFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass ItemAutomationPeer
+    {
+        [default] interface Windows.UI.Xaml.Automation.Peers.IItemAutomationPeer;
+        interface Windows.UI.Xaml.Automation.Provider.IVirtualizedItemProvider;
+    }
+
+    [composable(Windows.UI.Xaml.Automation.Peers.IRangeBaseAutomationPeerFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass RangeBaseAutomationPeer
+    {
+        [default] interface Windows.UI.Xaml.Automation.Peers.IRangeBaseAutomationPeer;
+        interface Windows.UI.Xaml.Automation.Provider.IRangeValueProvider;
+    }
+
+    [composable(Windows.UI.Xaml.Automation.Peers.ISliderAutomationPeerFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass SliderAutomationPeer { [default] interface Windows.UI.Xaml.Automation.Peers.ISliderAutomationPeer; }
+}

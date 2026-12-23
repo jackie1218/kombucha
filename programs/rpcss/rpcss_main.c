@@ -45,17 +45,43 @@ struct registered_class
     GUID clsid;
     unsigned int cookie;
     PMInterfacePointer object;
+    HANDLE server_proc;
     unsigned int single_use : 1;
 };
 
 static CRITICAL_SECTION registered_classes_cs = { NULL, -1, 0, 0, 0, 0 };
 static struct list registered_classes = LIST_INIT(registered_classes);
 
+static DWORD get_server_pid(handle_t h, const MInterfacePointer *object)
+{
+    ULONG pid = 0;
+
+    if (I_RpcBindingInqLocalClientPID(h, &pid) == RPC_S_OK && pid)
+        return pid;
+
+    /* Fallback: extract PID from Wine's standard OBJREF OXID (pid << 32 | tid/0xcafe). */
+    if (object && object->ulCntData >= 40)
+    {
+        DWORD sig, flags;
+        UINT64 oxid;
+
+        memcpy(&sig, object->abData, sizeof(sig));
+        memcpy(&flags, object->abData + 4, sizeof(flags));
+        if (sig == 0x574f454d /* 'MEOW' */ && flags == 1 /* OBJREF_STANDARD */)
+        {
+            memcpy(&oxid, object->abData + 32, sizeof(oxid));
+            pid = (DWORD)(oxid >> 32);
+        }
+    }
+    return pid;
+}
+
 HRESULT __cdecl irpcss_server_register(handle_t h, const GUID *clsid, unsigned int flags,
         PMInterfacePointer object, unsigned int *cookie)
 {
     struct registered_class *entry;
     static LONG next_cookie;
+    DWORD pid;
 
     if (!(entry = calloc(1, sizeof(*entry))))
         return E_OUTOFMEMORY;
@@ -69,6 +95,8 @@ HRESULT __cdecl irpcss_server_register(handle_t h, const GUID *clsid, unsigned i
     }
     entry->object->ulCntData = object->ulCntData;
     memcpy(&entry->object->abData, object->abData, object->ulCntData);
+    if ((pid = get_server_pid(h, object)))
+        entry->server_proc = OpenProcess(SYNCHRONIZE, FALSE, pid);
     *cookie = entry->cookie = InterlockedIncrement(&next_cookie);
 
     EnterCriticalSection(&registered_classes_cs);
@@ -81,6 +109,8 @@ HRESULT __cdecl irpcss_server_register(handle_t h, const GUID *clsid, unsigned i
 static void scm_revoke_class(struct registered_class *_class)
 {
     list_remove(&_class->entry);
+    if (_class->server_proc)
+        CloseHandle(_class->server_proc);
     free(_class->object);
     free(_class);
 }
@@ -108,16 +138,23 @@ HRESULT __cdecl irpcss_server_revoke(handle_t h, unsigned int cookie)
 HRESULT __cdecl irpcss_get_class_object(handle_t h, const GUID *clsid,
         PMInterfacePointer *object)
 {
-    struct registered_class *cur;
+    struct registered_class *cur, *next;
 
     *object = NULL;
 
     EnterCriticalSection(&registered_classes_cs);
 
-    LIST_FOR_EACH_ENTRY(cur, &registered_classes, struct registered_class, entry)
+    LIST_FOR_EACH_ENTRY_SAFE(cur, next, &registered_classes, struct registered_class, entry)
     {
         if (!memcmp(clsid, &cur->clsid, sizeof(*clsid)))
         {
+            if (cur->server_proc && WaitForSingleObject(cur->server_proc, 0) == WAIT_OBJECT_0)
+            {
+                WINE_WARN("Evicting stale class registration for %s (cookie %u)\n",
+                          wine_dbgstr_guid(clsid), cur->cookie);
+                scm_revoke_class(cur);
+                continue;
+            }
             *object = MIDL_user_allocate(FIELD_OFFSET(MInterfacePointer, abData[cur->object->ulCntData]));
             if (*object)
             {

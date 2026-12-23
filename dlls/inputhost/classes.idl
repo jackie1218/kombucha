@@ -1,0 +1,76 @@
+/*
+ * Runtime Classes for inputhost.dll
+ *
+ * Copyright (C) 2026 Wine contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#pragma makedep register
+#pragma winrt ns_prefix
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.ui.input.idl";
+
+namespace Windows.UI.Input {
+    runtimeclass InputActivationListener;
+    runtimeclass SystemButtonEventController;
+}
+
+namespace Windows.UI.Input.Preview {
+    runtimeclass InputActivationListenerPreview;
+}
+
+namespace Windows.UI.Internal.Input {
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(73f80911-7a51-5b0f-906b-f6402ea6c3cb)
+    ]
+    interface IInputSiteStatics : IInspectable
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(IInputSiteStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass InputSite
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(4c8421ca-3863-5236-b09a-757cf68c5fa5)
+    ]
+    interface IActivationConfigurationInputObjectStatics : IInspectable
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(IActivationConfigurationInputObjectStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass ActivationConfigurationInputObject
+    {
+    }
+}

@@ -570,6 +570,113 @@ static void auto_load_package_pris(struct mrm_store *store, const WCHAR *pkg_roo
     }
 }
 
+static void auto_load_manifest_sibling_deps(struct mrm_store *store, const WCHAR *pkg_root)
+{
+    WCHAR manifest_path[MAX_PATH];
+    WCHAR parent_dir[MAX_PATH];
+    const WCHAR *slash;
+    DWORD size = 0;
+    char *xml;
+    const char *deps_s, *deps_e, *cur;
+
+    if (!pkg_root || !pkg_root[0]) return;
+    if (wcslen(pkg_root) + 20 >= ARRAY_SIZE(manifest_path)) return;
+
+    slash = wcsrchr(pkg_root, L'\\');
+    if (!slash) slash = wcsrchr(pkg_root, L'/');
+    if (!slash || slash == pkg_root) return;
+    if ((size_t)(slash - pkg_root) >= ARRAY_SIZE(parent_dir)) return;
+    memcpy(parent_dir, pkg_root, (size_t)(slash - pkg_root) * sizeof(WCHAR));
+    parent_dir[slash - pkg_root] = 0;
+
+    swprintf(manifest_path, ARRAY_SIZE(manifest_path), L"%s\\AppxManifest.xml", pkg_root);
+    xml = read_file_utf8(manifest_path, &size);
+    if (!xml) return;
+
+    if (xml_find_tag(xml, xml + size, "Dependencies", NULL, NULL, &deps_s, &deps_e))
+    {
+        cur = deps_s;
+        while (cur < deps_e)
+        {
+            const char *open_s, *open_e;
+            WCHAR dep_name[128] = {0};
+            WCHAR pattern[MAX_PATH];
+            WIN32_FIND_DATAW fd;
+            HANDLE hfind;
+
+            if (!xml_find_tag(cur, deps_e, "PackageDependency", &open_s, &open_e, NULL, NULL))
+                break;
+            cur = open_e + 1;
+
+            if (!xml_extract_attr(open_s, open_e, "Name", dep_name, ARRAY_SIZE(dep_name)) || !dep_name[0])
+                continue;
+
+            if (wcslen(parent_dir) + 1 + wcslen(dep_name) + 3 >= ARRAY_SIZE(pattern))
+                continue;
+            swprintf(pattern, ARRAY_SIZE(pattern), L"%s\\%s_*", parent_dir, dep_name);
+            hfind = FindFirstFileW(pattern, &fd);
+            if (hfind != INVALID_HANDLE_VALUE)
+            {
+                do
+                {
+                    if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                    {
+                        WCHAR dep_dir[MAX_PATH];
+                        if (wcslen(parent_dir) + 1 + wcslen(fd.cFileName) < ARRAY_SIZE(dep_dir))
+                        {
+                            swprintf(dep_dir, ARRAY_SIZE(dep_dir), L"%s\\%s", parent_dir, fd.cFileName);
+                            if (_wcsicmp(dep_dir, pkg_root))
+                            {
+                                mrm_store_register_package_root(store, dep_name, fd.cFileName, dep_dir);
+                                auto_load_package_pris(store, dep_dir);
+                            }
+                        }
+                    }
+                } while (FindNextFileW(hfind, &fd));
+                FindClose(hfind);
+            }
+        }
+    }
+
+    free(xml);
+}
+
+static void auto_load_dependency_pris(struct mrm_store *store, const WCHAR *main_pkg_root)
+{
+    UINT32 buf_len = 0, pkg_count = 0, i;
+    DWORD flags = PACKAGE_FILTER_STATIC | PACKAGE_FILTER_DYNAMIC;
+    LONG ret;
+    BOOL loaded_from_graph = FALSE;
+
+    ret = GetCurrentPackageInfo(flags, &buf_len, NULL, &pkg_count);
+    if (ret == ERROR_INSUFFICIENT_BUFFER && buf_len > 0)
+    {
+        BYTE *buf = malloc(buf_len);
+        if (buf)
+        {
+            if (GetCurrentPackageInfo(flags, &buf_len, buf, &pkg_count) == ERROR_SUCCESS && pkg_count > 0)
+            {
+                const PACKAGE_INFO *infos = (const PACKAGE_INFO *)buf;
+                loaded_from_graph = TRUE;
+                for (i = 0; i < pkg_count; i++)
+                {
+                    const WCHAR *dep_path = infos[i].path;
+                    const WCHAR *dep_name = infos[i].packageId.name;
+                    const WCHAR *dep_full = infos[i].packageFullName;
+                    if (!dep_path || !dep_path[0]) continue;
+                    mrm_store_register_package_root(store, dep_name, dep_full, dep_path);
+                    if (!main_pkg_root || !main_pkg_root[0] || _wcsicmp(dep_path, main_pkg_root))
+                        auto_load_package_pris(store, dep_path);
+                }
+            }
+            free(buf);
+        }
+    }
+
+    if (!loaded_from_graph && main_pkg_root && main_pkg_root[0])
+        auto_load_manifest_sibling_deps(store, main_pkg_root);
+}
+
 static BOOL CALLBACK init_process_store(INIT_ONCE *once, void *param, void **ctx)
 {
     WCHAR pkg_root[MAX_PATH] = {0};
@@ -583,7 +690,10 @@ static BOOL CALLBACK init_process_store(INIT_ONCE *once, void *param, void **ctx
     {
         if (pkg_name[0] && !process_store.primary_map_name)
             process_store.primary_map_name = wcsdup(pkg_name);
+        if (pkg_root[0])
+            mrm_store_register_package_root(&process_store, pkg_name, pkg_full, pkg_root);
         auto_load_package_pris(&process_store, pkg_root);
+        auto_load_dependency_pris(&process_store, pkg_root);
     }
     return TRUE;
 }

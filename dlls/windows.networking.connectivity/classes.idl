@@ -26,3 +26,41 @@ import "windows.networking.connectivity.idl";
 namespace Windows.Networking.Connectivity {
     runtimeclass NetworkInformation;
 }
+
+namespace Windows.Networking.Proximity {
+    interface IProximityDevice;
+    interface IProximityDeviceStatics;
+    runtimeclass ProximityDevice;
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.Proximity.ProximityDevice),
+        uuid(efa8a552-f6e1-4329-a0fc-ab6b0fd28262)
+    ]
+    interface IProximityDevice : IInspectable
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Networking.Proximity.ProximityDevice),
+        uuid(914ba01d-f6e1-47c4-a14c-148a1903d0c6)
+    ]
+    interface IProximityDeviceStatics : IInspectable
+    {
+        HRESULT GetDeviceSelector([out, retval] HSTRING *selector);
+        HRESULT GetDefault([out, retval] Windows.Networking.Proximity.ProximityDevice **proximity_device);
+        HRESULT FromId([in] HSTRING device_id, [out, retval] Windows.Networking.Proximity.ProximityDevice **proximity_device);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.Networking.Proximity.IProximityDeviceStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass ProximityDevice
+    {
+        [default] interface Windows.Networking.Proximity.IProximityDevice;
+    }
+}

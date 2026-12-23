@@ -96,6 +96,8 @@ static NTSTATUS free_generic_handle(HANDLE handle, DWORD magic)
 
 /* COM / WinRT exports */
 
+extern HRESULT memory_manager_get_activation_factory(PVOID activatable_class_id, void **factory);
+
 HRESULT WINAPI DllCanUnloadNow(void)
 {
     TRACE("()\n");
@@ -104,11 +106,8 @@ HRESULT WINAPI DllCanUnloadNow(void)
 
 HRESULT WINAPI DllGetActivationFactory(PVOID activatable_class_id, void **factory)
 {
-    FIXME("(%p, %p) stub\n", activatable_class_id, factory);
-    if (!factory)
-        return E_INVALIDARG;
-    *factory = NULL;
-    return CLASS_E_CLASSNOTAVAILABLE;
+    TRACE("(%p, %p)\n", activatable_class_id, factory);
+    return memory_manager_get_activation_factory(activatable_class_id, factory);
 }
 
 HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void **ppv)

@@ -1,0 +1,5 @@
+TESTDLL = dcomp.dll
+IMPORTS = dcomp combase user32
+
+SOURCES = \
+	dcomp.c

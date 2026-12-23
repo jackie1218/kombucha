@@ -1,0 +1,9 @@
+MODULE  = windows.networking.backgroundtransfer.dll
+IMPORTS = combase ole32 winhttp
+
+SOURCES = \
+	async.c \
+	classes.idl \
+	downloader.c \
+	main.c \
+	misc.c

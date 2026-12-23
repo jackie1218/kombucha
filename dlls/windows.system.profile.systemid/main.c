@@ -903,6 +903,143 @@ static struct hardware_id_statics hardware_id_statics =
 
 static IActivationFactory *hardware_id_factory = &hardware_id_statics.IActivationFactory_iface;
 
+struct diag_settings_statics
+{
+    IActivationFactory IActivationFactory_iface;
+    IPlatformDiagnosticsAndUsageDataSettingsStatics IPlatformDiagnosticsAndUsageDataSettingsStatics_iface;
+    LONG ref;
+    LONG next_token;
+};
+
+static inline struct diag_settings_statics *impl_from_diag_factory( IActivationFactory *iface )
+{
+    return CONTAINING_RECORD( iface, struct diag_settings_statics, IActivationFactory_iface );
+}
+
+static inline struct diag_settings_statics *impl_from_diag_statics( IPlatformDiagnosticsAndUsageDataSettingsStatics *iface )
+{
+    return CONTAINING_RECORD( iface, struct diag_settings_statics, IPlatformDiagnosticsAndUsageDataSettingsStatics_iface );
+}
+
+static HRESULT WINAPI diag_factory_QueryInterface( IActivationFactory *iface, REFIID iid, void **out )
+{
+    struct diag_settings_statics *impl = impl_from_diag_factory( iface );
+    if (!out) return E_POINTER;
+    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IActivationFactory ))
+    {
+        *out = &impl->IActivationFactory_iface;
+        IInspectable_AddRef( *out );
+        return S_OK;
+    }
+    if (IsEqualGUID( iid, &IID_IPlatformDiagnosticsAndUsageDataSettingsStatics ))
+    {
+        *out = &impl->IPlatformDiagnosticsAndUsageDataSettingsStatics_iface;
+        IInspectable_AddRef( *out );
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI diag_factory_AddRef( IActivationFactory *iface ) { return InterlockedIncrement( &impl_from_diag_factory( iface )->ref ); }
+static ULONG WINAPI diag_factory_Release( IActivationFactory *iface ) { return InterlockedDecrement( &impl_from_diag_factory( iface )->ref ); }
+static HRESULT WINAPI diag_factory_GetIids( IActivationFactory *iface, ULONG *c, IID **iids )
+{
+    const IID list[] = { IID_IActivationFactory, IID_IPlatformDiagnosticsAndUsageDataSettingsStatics };
+    return alloc_iids( list, ARRAY_SIZE(list), c, iids );
+}
+static HRESULT WINAPI diag_factory_GetRuntimeClassName( IActivationFactory *iface, HSTRING *n ) { return E_ILLEGAL_METHOD_CALL; }
+static HRESULT WINAPI diag_factory_GetTrustLevel( IActivationFactory *iface, TrustLevel *tl )
+{
+    if (!tl) return E_INVALIDARG;
+    *tl = BaseTrust;
+    return S_OK;
+}
+static HRESULT WINAPI diag_factory_ActivateInstance( IActivationFactory *iface, IInspectable **inst )
+{
+    if (inst) *inst = NULL;
+    return E_NOTIMPL;
+}
+
+static const struct IActivationFactoryVtbl diag_factory_vtbl =
+{
+    diag_factory_QueryInterface, diag_factory_AddRef, diag_factory_Release,
+    diag_factory_GetIids, diag_factory_GetRuntimeClassName, diag_factory_GetTrustLevel,
+    diag_factory_ActivateInstance,
+};
+
+static HRESULT WINAPI diag_statics_QI( IPlatformDiagnosticsAndUsageDataSettingsStatics *iface, REFIID iid, void **out )
+{
+    return diag_factory_QueryInterface( &impl_from_diag_statics( iface )->IActivationFactory_iface, iid, out );
+}
+static ULONG WINAPI diag_statics_AddRef( IPlatformDiagnosticsAndUsageDataSettingsStatics *iface )
+{
+    return diag_factory_AddRef( &impl_from_diag_statics( iface )->IActivationFactory_iface );
+}
+static ULONG WINAPI diag_statics_Release( IPlatformDiagnosticsAndUsageDataSettingsStatics *iface )
+{
+    return diag_factory_Release( &impl_from_diag_statics( iface )->IActivationFactory_iface );
+}
+static HRESULT WINAPI diag_statics_GetIids( IPlatformDiagnosticsAndUsageDataSettingsStatics *iface, ULONG *c, IID **iids )
+{
+    return diag_factory_GetIids( &impl_from_diag_statics( iface )->IActivationFactory_iface, c, iids );
+}
+static HRESULT WINAPI diag_statics_GetRuntimeClassName( IPlatformDiagnosticsAndUsageDataSettingsStatics *iface, HSTRING *n )
+{
+    return diag_factory_GetRuntimeClassName( &impl_from_diag_statics( iface )->IActivationFactory_iface, n );
+}
+static HRESULT WINAPI diag_statics_GetTrustLevel( IPlatformDiagnosticsAndUsageDataSettingsStatics *iface, TrustLevel *tl )
+{
+    return diag_factory_GetTrustLevel( &impl_from_diag_statics( iface )->IActivationFactory_iface, tl );
+}
+static HRESULT WINAPI diag_statics_get_CollectionLevel( IPlatformDiagnosticsAndUsageDataSettingsStatics *iface,
+                                                        PlatformDataCollectionLevel *value )
+{
+    if (!value) return E_POINTER;
+    *value = PlatformDataCollectionLevel_Basic;
+    return S_OK;
+}
+static HRESULT WINAPI diag_statics_add_CollectionLevelChanged( IPlatformDiagnosticsAndUsageDataSettingsStatics *iface,
+                                                               __FIEventHandler_1_IInspectable *handler,
+                                                               EventRegistrationToken *token )
+{
+    struct diag_settings_statics *impl = impl_from_diag_statics( iface );
+    if (!token) return E_POINTER;
+    token->value = InterlockedIncrement( &impl->next_token );
+    return S_OK;
+}
+static HRESULT WINAPI diag_statics_remove_CollectionLevelChanged( IPlatformDiagnosticsAndUsageDataSettingsStatics *iface,
+                                                                  EventRegistrationToken token )
+{
+    return S_OK;
+}
+static HRESULT WINAPI diag_statics_CanCollectDiagnostics( IPlatformDiagnosticsAndUsageDataSettingsStatics *iface,
+                                                          PlatformDataCollectionLevel level, boolean *result )
+{
+    if (!result) return E_POINTER;
+    *result = (level <= PlatformDataCollectionLevel_Basic) ? TRUE : FALSE;
+    return S_OK;
+}
+
+static const struct IPlatformDiagnosticsAndUsageDataSettingsStaticsVtbl diag_statics_vtbl =
+{
+    diag_statics_QI, diag_statics_AddRef, diag_statics_Release,
+    diag_statics_GetIids, diag_statics_GetRuntimeClassName, diag_statics_GetTrustLevel,
+    diag_statics_get_CollectionLevel, diag_statics_add_CollectionLevelChanged,
+    diag_statics_remove_CollectionLevelChanged, diag_statics_CanCollectDiagnostics,
+};
+
+static struct diag_settings_statics diag_settings_statics =
+{
+    {&diag_factory_vtbl},
+    {&diag_statics_vtbl},
+    1,
+    0,
+};
+
+static IActivationFactory *diag_settings_factory = &diag_settings_statics.IActivationFactory_iface;
+
 HRESULT WINAPI DllGetClassObject( REFCLSID clsid, REFIID riid, void **out )
 {
     FIXME( "clsid %s, riid %s, out %p stub!\n", debugstr_guid( clsid ), debugstr_guid( riid ), out );
@@ -928,6 +1065,8 @@ HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **fa
         return IActivationFactory_QueryInterface( system_id_factory, &IID_IActivationFactory, (void **)factory );
     if (!wcscmp( name, RuntimeClass_Windows_System_Profile_HardwareIdentification ))
         return IActivationFactory_QueryInterface( hardware_id_factory, &IID_IActivationFactory, (void **)factory );
+    if (!wcscmp( name, RuntimeClass_Windows_System_Profile_PlatformDiagnosticsAndUsageDataSettings ))
+        return IActivationFactory_QueryInterface( diag_settings_factory, &IID_IActivationFactory, (void **)factory );
 
     return CLASS_E_CLASSNOTAVAILABLE;
 }

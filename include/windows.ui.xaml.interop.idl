@@ -1,5 +1,6 @@
 /*
  * Copyright 2024 Zhiyi Zhang for CodeWeavers
+ * Copyright 2026 Kombucha contributors
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -27,8 +28,32 @@ import "windowscontracts.idl";
 import "windows.foundation.idl";
 
 namespace Windows.UI.Xaml.Interop {
+    typedef enum NotifyCollectionChangedAction NotifyCollectionChangedAction;
     typedef enum TypeKind TypeKind;
     typedef struct TypeName TypeName;
+
+    interface IBindableIterable;
+    interface IBindableIterator;
+    interface IBindableObservableVector;
+    interface IBindableVector;
+    interface IBindableVectorView;
+    interface INotifyCollectionChanged;
+    interface INotifyCollectionChangedEventArgs;
+    interface INotifyCollectionChangedEventArgsFactory;
+
+    runtimeclass NotifyCollectionChangedEventArgs;
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum NotifyCollectionChangedAction
+    {
+        Add     = 0,
+        Remove  = 1,
+        Replace = 2,
+        Move    = 3,
+        Reset   = 4
+    };
 
     [
         contract(Windows.Foundation.UniversalApiContract, 1.0)
@@ -48,4 +73,136 @@ namespace Windows.UI.Xaml.Interop {
         HSTRING Name;
         Windows.UI.Xaml.Interop.TypeKind Kind;
     };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(624cd4e1-d007-43b1-9c03-af4d3e6258c4)
+    ]
+    delegate HRESULT BindableVectorChangedEventHandler(
+        [in] Windows.UI.Xaml.Interop.IBindableObservableVector *vector,
+        [in] IInspectable *e);
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(ca10b37c-f382-4591-8557-5e24965279b0)
+    ]
+    delegate HRESULT NotifyCollectionChangedEventHandler(
+        [in] IInspectable *sender,
+        [in] Windows.UI.Xaml.Interop.NotifyCollectionChangedEventArgs *e);
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(6a1d6c07-076d-49f2-8314-f52c9c9a8331)
+    ]
+    interface IBindableIterator : IInspectable
+    {
+        [propget] HRESULT Current([out, retval] IInspectable **value);
+        [propget] HRESULT HasCurrent([out, retval] boolean *value);
+        HRESULT MoveNext([out, retval] boolean *result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(036d2c08-df29-41af-8aa2-d774be62ba6f)
+    ]
+    interface IBindableIterable : IInspectable
+    {
+        HRESULT First([out, retval] Windows.UI.Xaml.Interop.IBindableIterator **result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(346dd6e7-976e-4bc3-815d-ece243bc0f33)
+    ]
+    interface IBindableVectorView : IInspectable
+        requires Windows.UI.Xaml.Interop.IBindableIterable
+    {
+        HRESULT GetAt([in] UINT32 index, [out, retval] IInspectable **result);
+        [propget] HRESULT Size([out, retval] UINT32 *value);
+        HRESULT IndexOf([in] IInspectable *value, [out] UINT32 *index, [out, retval] boolean *result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(393de7de-6fd0-4c0d-bb71-47244a113e93)
+    ]
+    interface IBindableVector : IInspectable
+        requires Windows.UI.Xaml.Interop.IBindableIterable
+    {
+        HRESULT GetAt([in] UINT32 index, [out, retval] IInspectable **result);
+        [propget] HRESULT Size([out, retval] UINT32 *value);
+        HRESULT GetView([out, retval] Windows.UI.Xaml.Interop.IBindableVectorView **result);
+        HRESULT IndexOf([in] IInspectable *value, [out] UINT32 *index, [out, retval] boolean *result);
+        HRESULT SetAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT InsertAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT RemoveAt([in] UINT32 index);
+        HRESULT Append([in] IInspectable *value);
+        HRESULT RemoveAtEnd();
+        HRESULT Clear();
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(fe1eb536-7e7f-4f90-ac9a-474984aae512)
+    ]
+    interface IBindableObservableVector : IInspectable
+        requires Windows.UI.Xaml.Interop.IBindableVector,
+                 Windows.UI.Xaml.Interop.IBindableIterable
+    {
+        [eventadd] HRESULT VectorChanged([in] Windows.UI.Xaml.Interop.BindableVectorChangedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT VectorChanged([in] EventRegistrationToken token);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(28b167d5-1a31-465b-9b25-d5c3ae686c40)
+    ]
+    interface INotifyCollectionChanged : IInspectable
+    {
+        [eventadd] HRESULT CollectionChanged([in] Windows.UI.Xaml.Interop.NotifyCollectionChangedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT CollectionChanged([in] EventRegistrationToken token);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.UI.Xaml.Interop.NotifyCollectionChangedEventArgs),
+        uuid(4cf68d33-e3f2-4964-b85e-945b4f7e2f21)
+    ]
+    interface INotifyCollectionChangedEventArgs : IInspectable
+    {
+        [propget] HRESULT Action([out, retval] Windows.UI.Xaml.Interop.NotifyCollectionChangedAction *value);
+        [propget] HRESULT NewItems([out, retval] Windows.UI.Xaml.Interop.IBindableVector **value);
+        [propget] HRESULT OldItems([out, retval] Windows.UI.Xaml.Interop.IBindableVector **value);
+        [propget] HRESULT NewStartingIndex([out, retval] INT32 *value);
+        [propget] HRESULT OldStartingIndex([out, retval] INT32 *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.UI.Xaml.Interop.NotifyCollectionChangedEventArgs),
+        uuid(b30c3e3a-df8d-44a5-9a38-7ac0d08ce63d)
+    ]
+    interface INotifyCollectionChangedEventArgsFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithAllParameters(
+            [in] Windows.UI.Xaml.Interop.NotifyCollectionChangedAction action,
+            [in] Windows.UI.Xaml.Interop.IBindableVector *new_items,
+            [in] Windows.UI.Xaml.Interop.IBindableVector *old_items,
+            [in] INT32 new_index,
+            [in] INT32 old_index,
+            [in] IInspectable *base_interface,
+            [out] IInspectable **inner_interface,
+            [out, retval] Windows.UI.Xaml.Interop.NotifyCollectionChangedEventArgs **value);
+    }
+
+    [
+        composable(Windows.UI.Xaml.Interop.INotifyCollectionChangedEventArgsFactory, public, Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass NotifyCollectionChangedEventArgs
+    {
+        [default] interface Windows.UI.Xaml.Interop.INotifyCollectionChangedEventArgs;
+    }
 }

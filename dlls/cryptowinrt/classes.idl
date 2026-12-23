@@ -1,5 +1,6 @@
 /*
  * Copyright 2022 Nikolay Sivov for CodeWeavers
+ * Copyright 2026 Kombucha contributors
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -20,10 +21,26 @@
 #pragma winrt ns_prefix
 
 import "windows.security.cryptography.idl";
+import "windows.security.cryptography.core.idl";
 import "windows.security.credentials.idl";
 
 namespace Windows.Security.Cryptography {
     runtimeclass CryptographicBuffer;
+}
+namespace Windows.Security.Cryptography.Core {
+    runtimeclass AsymmetricAlgorithmNames;
+    runtimeclass AsymmetricKeyAlgorithmProvider;
+    runtimeclass CryptographicEngine;
+    runtimeclass EccCurveNames;
+    runtimeclass HashAlgorithmNames;
+    runtimeclass HashAlgorithmProvider;
+    runtimeclass KeyDerivationAlgorithmNames;
+    runtimeclass KeyDerivationAlgorithmProvider;
+    runtimeclass KeyDerivationParameters;
+    runtimeclass MacAlgorithmNames;
+    runtimeclass MacAlgorithmProvider;
+    runtimeclass SymmetricAlgorithmNames;
+    runtimeclass SymmetricKeyAlgorithmProvider;
 }
 namespace Windows.Security.Credentials {
     runtimeclass KeyCredentialManager;

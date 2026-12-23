@@ -2763,9 +2763,10 @@ BOOL WINAPI NtUserEnableMouseInPointer( BOOL enable )
  */
 BOOL WINAPI NtUserEnableMouseInPointerForThread( void )
 {
-    FIXME( "stub!\n" );
-    RtlSetLastWin32Error( ERROR_CALL_NOT_IMPLEMENTED );
-    return FALSE;
+    struct user_thread_info *thread_info = get_user_thread_info();
+    TRACE( "()\n" );
+    thread_info->mouse_in_pointer = TRUE;
+    return TRUE;
 }
 
 /**********************************************************************
@@ -2773,14 +2774,14 @@ BOOL WINAPI NtUserEnableMouseInPointerForThread( void )
  */
 BOOL WINAPI NtUserIsMouseInPointerEnabled(void)
 {
-    BOOL ret = ReadNoFence( &enable_mouse_in_pointer ) == 1;
+    BOOL ret = ReadNoFence( &enable_mouse_in_pointer ) == 1 || get_user_thread_info()->mouse_in_pointer;
     TRACE( "-> %d.\n", ret );
     return ret;
 }
 
 BOOL is_mouse_in_pointer_enabled( HWND hwnd )
 {
-    return ReadNoFence( &enable_mouse_in_pointer ) == 1;
+    return ReadNoFence( &enable_mouse_in_pointer ) == 1 || get_user_thread_info()->mouse_in_pointer;
 }
 
 static BOOL is_captured_by_system(void)
@@ -3001,7 +3002,7 @@ static struct pointer *find_pointer( UINT32 id )
 
 static POINTER_INFO pointer_info_from_msg( const MSG *msg )
 {
-    POINT location = { LOWORD( msg->lParam ), HIWORD( msg->lParam ) };
+    POINT location = { (short)LOWORD( msg->lParam ), (short)HIWORD( msg->lParam ) };
     LARGE_INTEGER counter;
     POINTER_INFO info =
     {
@@ -3013,12 +3014,21 @@ static POINTER_INFO pointer_info_from_msg( const MSG *msg )
         .dwTime = msg->time,
     };
 
-    info.pointerFlags = HIWORD( msg->wParam );
-    switch (msg->message)
+    if (msg->message == WM_POINTERWHEEL || msg->message == WM_POINTERHWHEEL)
     {
-    case WM_POINTERUPDATE: info.pointerFlags |= POINTER_FLAG_UPDATE; break;
-    case WM_POINTERDOWN: info.pointerFlags |= POINTER_FLAG_DOWN; break;
-    case WM_POINTERUP: info.pointerFlags |= POINTER_FLAG_UP; break;
+        info.pointerFlags = POINTER_FLAG_INRANGE | POINTER_FLAG_PRIMARY |
+                            (msg->message == WM_POINTERWHEEL ? POINTER_FLAG_WHEEL : POINTER_FLAG_HWHEEL);
+        info.InputData = (INT32)(SHORT)HIWORD( msg->wParam );
+    }
+    else
+    {
+        info.pointerFlags = HIWORD( msg->wParam );
+        switch (msg->message)
+        {
+        case WM_POINTERUPDATE: info.pointerFlags |= POINTER_FLAG_UPDATE; break;
+        case WM_POINTERDOWN: info.pointerFlags |= POINTER_FLAG_DOWN; break;
+        case WM_POINTERUP: info.pointerFlags |= POINTER_FLAG_UP; break;
+        }
     }
     info.ptPixelLocation = info.ptPixelLocationRaw = location;
 
@@ -3139,10 +3149,14 @@ BOOL WINAPI NtUserGetPointerInfoList( UINT32 id, POINTER_INPUT_TYPE type, UINT_P
                                       UINT32 *entry_count, UINT32 *pointer_count, void *pointer_info )
 {
     struct pointer *pointer;
+    POINTER_INFO info;
     size_t target_size = 0;
 
-    TRACE( "id %d, type %#x, unk0 %#lx, unk1 %#lx, size %#lx, entry_count %p, pointer_count %p, pointer_info %p\n",
-            id, type, (long)unk0, (long)unk1, size, entry_count, pointer_count, pointer_info );
+    TRACE( "id %d, type %#x, unk0 %#lx, unk1 %#lx, size %#lx, entry_count %p (%u), pointer_count %p (%u), pointer_info %p\n",
+            id, type, (long)unk0, (long)unk1, size,
+            entry_count, entry_count ? *entry_count : 0,
+            pointer_count, pointer_count ? *pointer_count : 0,
+            pointer_info );
 
     /* same checks in wow64_NtUserGetPointerInfoList */
     switch (type)
@@ -3154,7 +3168,7 @@ BOOL WINAPI NtUserGetPointerInfoList( UINT32 id, POINTER_INPUT_TYPE type, UINT_P
     case PT_TOUCH: target_size = sizeof(POINTER_TOUCH_INFO); break;
     }
 
-    if (type == PT_MOUSE || size != target_size)
+    if (type == PT_MOUSE || size != target_size || !entry_count || !pointer_count)
     {
         RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
         return FALSE;
@@ -3166,14 +3180,35 @@ BOOL WINAPI NtUserGetPointerInfoList( UINT32 id, POINTER_INPUT_TYPE type, UINT_P
         RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
         return FALSE;
     }
+    info = pointer->info;
 
     if (type != PT_POINTER) FIXME( "Pointer type %#x not implemented\n", type );
+
+    if (!pointer_info)
+    {
+        if (entry_count == pointer_count)
+        {
+            RtlSetLastWin32Error( ERROR_NOACCESS );
+            return FALSE;
+        }
+        *entry_count = 1;
+        *pointer_count = 1;
+        return TRUE;
+    }
+
+    if (!*entry_count || !*pointer_count)
+    {
+        *entry_count = 1;
+        *pointer_count = 1;
+        RtlSetLastWin32Error( ERROR_INSUFFICIENT_BUFFER );
+        return FALSE;
+    }
 
     *entry_count = 1;
     *pointer_count = 1;
 
     memset( pointer_info, 0, size );
-    *(POINTER_INFO *)pointer_info = pointer->info;
+    *(POINTER_INFO *)pointer_info = info;
     return TRUE;
 }
 

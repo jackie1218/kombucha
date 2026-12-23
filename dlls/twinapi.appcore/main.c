@@ -21,13 +21,38 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(twinapi);
 
+struct app_notification_reg
+{
+    struct list entry;
+    void *routine;
+    void *context;
+};
+
+static SRWLOCK app_notif_lock = SRWLOCK_INIT;
+static struct list app_state_regs = LIST_INIT( app_state_regs );
+static struct list app_constrained_regs = LIST_INIT( app_constrained_regs );
+
 /***********************************************************************
  *           RegisterAppConstrainedChangeNotification (twinapi.appcore.@)
  */
 ULONG WINAPI RegisterAppConstrainedChangeNotification( PAPPCONSTRAIN_CHANGE_ROUTINE routine, void *context, PAPPCONSTRAIN_REGISTRATION *reg )
 {
-    FIXME( "routine %p, context %p, reg %p - stub.\n", routine, context, reg );
-    return ERROR_CALL_NOT_IMPLEMENTED;
+    struct app_notification_reg *entry;
+
+    TRACE( "routine %p, context %p, reg %p.\n", routine, context, reg );
+    if (!routine || !reg) return ERROR_INVALID_PARAMETER;
+    *reg = NULL;
+
+    if (!(entry = calloc( 1, sizeof(*entry) ))) return ERROR_NOT_ENOUGH_MEMORY;
+    entry->routine = (void *)routine;
+    entry->context = context;
+
+    AcquireSRWLockExclusive( &app_notif_lock );
+    list_add_tail( &app_constrained_regs, &entry->entry );
+    ReleaseSRWLockExclusive( &app_notif_lock );
+
+    *reg = (PAPPCONSTRAIN_REGISTRATION)entry;
+    return ERROR_SUCCESS;
 }
 
 /***********************************************************************
@@ -35,8 +60,22 @@ ULONG WINAPI RegisterAppConstrainedChangeNotification( PAPPCONSTRAIN_CHANGE_ROUT
  */
 ULONG WINAPI RegisterAppStateChangeNotification( PAPPSTATE_CHANGE_ROUTINE routine, void *context, PAPPSTATE_REGISTRATION *reg )
 {
-    FIXME( "routine %p, context %p, reg %p - stub.\n", routine, context, reg );
-    return ERROR_CALL_NOT_IMPLEMENTED;
+    struct app_notification_reg *entry;
+
+    TRACE( "routine %p, context %p, reg %p.\n", routine, context, reg );
+    if (!routine || !reg) return ERROR_INVALID_PARAMETER;
+    *reg = NULL;
+
+    if (!(entry = calloc( 1, sizeof(*entry) ))) return ERROR_NOT_ENOUGH_MEMORY;
+    entry->routine = (void *)routine;
+    entry->context = context;
+
+    AcquireSRWLockExclusive( &app_notif_lock );
+    list_add_tail( &app_state_regs, &entry->entry );
+    ReleaseSRWLockExclusive( &app_notif_lock );
+
+    *reg = (PAPPSTATE_REGISTRATION)entry;
+    return ERROR_SUCCESS;
 }
 
 /***********************************************************************
@@ -44,7 +83,23 @@ ULONG WINAPI RegisterAppStateChangeNotification( PAPPSTATE_CHANGE_ROUTINE routin
  */
 void WINAPI UnregisterAppConstrainedChangeNotification( PAPPCONSTRAIN_REGISTRATION reg )
 {
-    FIXME( "reg %p - stub.\n", reg );
+    struct app_notification_reg *e, *found = NULL;
+
+    TRACE( "reg %p.\n", reg );
+    if (!reg) return;
+
+    AcquireSRWLockExclusive( &app_notif_lock );
+    LIST_FOR_EACH_ENTRY( e, &app_constrained_regs, struct app_notification_reg, entry )
+    {
+        if (e == (struct app_notification_reg *)reg)
+        {
+            list_remove( &e->entry );
+            found = e;
+            break;
+        }
+    }
+    ReleaseSRWLockExclusive( &app_notif_lock );
+    free( found );
 }
 
 /***********************************************************************
@@ -52,7 +107,23 @@ void WINAPI UnregisterAppConstrainedChangeNotification( PAPPCONSTRAIN_REGISTRATI
  */
 void WINAPI UnregisterAppStateChangeNotification( PAPPSTATE_REGISTRATION reg )
 {
-    FIXME( "reg %p - stub.\n", reg );
+    struct app_notification_reg *e, *found = NULL;
+
+    TRACE( "reg %p.\n", reg );
+    if (!reg) return;
+
+    AcquireSRWLockExclusive( &app_notif_lock );
+    LIST_FOR_EACH_ENTRY( e, &app_state_regs, struct app_notification_reg, entry )
+    {
+        if (e == (struct app_notification_reg *)reg)
+        {
+            list_remove( &e->entry );
+            found = e;
+            break;
+        }
+    }
+    ReleaseSRWLockExclusive( &app_notif_lock );
+    free( found );
 }
 
 HRESULT WINAPI DllGetClassObject( REFCLSID clsid, REFIID riid, void **out )
@@ -84,6 +155,20 @@ HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **fa
         IActivationFactory_QueryInterface( core_application_factory, &IID_IActivationFactory, (void **)factory );
     else if (!wcscmp( buffer, RuntimeClass_Windows_ApplicationModel_DataTransfer_DataTransferManager ))
         IActivationFactory_QueryInterface( data_transfer_manager_statics_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, RuntimeClass_Windows_ApplicationModel_DataTransfer_ShareUIOptions ))
+        IActivationFactory_QueryInterface( share_ui_options_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, RuntimeClass_Windows_ApplicationModel_DataTransfer_ShareProvider ))
+        IActivationFactory_QueryInterface( share_provider_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, RuntimeClass_Windows_ApplicationModel_UserActivities_UserActivityChannel ))
+        IActivationFactory_QueryInterface( user_activity_channel_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, RuntimeClass_Windows_ApplicationModel_UserActivities_UserActivityRequestManager ))
+        IActivationFactory_QueryInterface( user_activity_request_manager_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, RuntimeClass_Windows_ApplicationModel_Preview_Holographic_HolographicApplicationPreview ))
+        IActivationFactory_QueryInterface( holographic_application_preview_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, L"Windows.UI.StartScreen.JumpList" ))
+        IActivationFactory_QueryInterface( jumplist_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, L"Windows.UI.StartScreen.JumpListItem" ))
+        IActivationFactory_QueryInterface( jumplist_item_factory, &IID_IActivationFactory, (void **)factory );
 
     if (*factory) return S_OK;
     return CLASS_E_CLASSNOTAVAILABLE;

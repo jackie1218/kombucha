@@ -4,4 +4,4 @@ IMPORTS   = rpcrt4
 SOURCES = \
 	qmgrprxy.idl
 
-dlldata_EXTRADEFS = -DWINE_REGISTER_DLL
+dlldata_EXTRADEFS = -DPROXY_CLSID=CLSID_PSFactoryBuffer

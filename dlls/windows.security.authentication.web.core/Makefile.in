@@ -1,0 +1,10 @@
+MODULE  = windows.security.authentication.web.core.dll
+IMPORTS = combase user32 gdi32 advapi32 shell32 winhttp
+
+SOURCES = \
+	classes.idl \
+	collections.c \
+	main.c \
+	manager.c \
+	oauth.c \
+	token.c

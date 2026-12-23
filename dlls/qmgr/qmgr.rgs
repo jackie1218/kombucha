@@ -7,7 +7,51 @@ HKCR
     }
     NoRemove CLSID
     {
+        '{69AD4AEE-51BE-439B-A92C-86AE490E8B30}'
+        {
+            val AppID = s '{69AD4AEE-51BE-439B-A92C-86AE490E8B30}'
+        }
         '{4991D34B-80A1-4291-83B6-3328366B9097}'
+        {
+            val AppID = s '{69AD4AEE-51BE-439B-A92C-86AE490E8B30}'
+        }
+        '{F087771F-D74F-4C1A-BB8A-E16ACA9124EA}'
+        {
+            val AppID = s '{69AD4AEE-51BE-439B-A92C-86AE490E8B30}'
+        }
+        '{6D18AD12-BDE3-4393-B311-099C346E6DF9}'
+        {
+            val AppID = s '{69AD4AEE-51BE-439B-A92C-86AE490E8B30}'
+        }
+        '{03CA98D6-FF5D-49B8-ABC6-03DD84127020}'
+        {
+            val AppID = s '{69AD4AEE-51BE-439B-A92C-86AE490E8B30}'
+        }
+        '{659CDEA7-489E-11D9-A9CD-000D56965251}'
+        {
+            val AppID = s '{69AD4AEE-51BE-439B-A92C-86AE490E8B30}'
+        }
+        '{BB6DF56B-CACE-11DC-9992-0019B93A3A84}'
+        {
+            val AppID = s '{69AD4AEE-51BE-439B-A92C-86AE490E8B30}'
+        }
+        '{1ECCA34C-E88A-44E3-8D6A-8921BDE9E452}'
+        {
+            val AppID = s '{69AD4AEE-51BE-439B-A92C-86AE490E8B30}'
+        }
+        '{4D233817-B456-4E75-83D2-B17DEC544D12}'
+        {
+            val AppID = s '{69AD4AEE-51BE-439B-A92C-86AE490E8B30}'
+        }
+        '{4BD3E4E1-7BD4-4A2B-9964-496400DE5193}'
+        {
+            val AppID = s '{69AD4AEE-51BE-439B-A92C-86AE490E8B30}'
+        }
+        '{4575438F-A6C8-4976-B0FE-2F26B80D959E}'
+        {
+            val AppID = s '{69AD4AEE-51BE-439B-A92C-86AE490E8B30}'
+        }
+        '{5FD42AD5-C04E-4D36-ADC7-E08FF15737AD}'
         {
             val AppID = s '{69AD4AEE-51BE-439B-A92C-86AE490E8B30}'
         }

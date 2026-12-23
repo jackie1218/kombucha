@@ -26,4 +26,6 @@ import "windows.foundation.idl";
 
 declare {
     interface Windows.Foundation.IReference<HSTRING>;
+    interface Windows.Foundation.Collections.MapChangedEventHandler<HSTRING, HSTRING>;
+    interface Windows.Foundation.Collections.IObservableMap<HSTRING, HSTRING>;
 }

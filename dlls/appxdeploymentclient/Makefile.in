@@ -1,8 +1,10 @@
 MODULE  = appxdeploymentclient.dll
-IMPORTS = combase
+IMPORTS = combase advapi32 ole32
 
 SOURCES = \
 	appx_ext.c \
 	classes.idl \
 	main.c \
-	package.c
+	package.c \
+	pkg_query.c \
+	volume_options.c

@@ -30,7 +30,23 @@ struct interaction_context
 {
     BOOL filter_pointers;
     BOOL ui_feedback;
+    UINT32 measurement_units;
     INTERACTION_CONFIGURATION_FLAGS config_flags[INTERACTION_ID_CROSS_SLIDE];
+    INTERACTION_CONTEXT_OUTPUT_CALLBACK callback;
+    void *callback_data;
+    INTERACTION_STATE state;
+
+    POINTER_INFO *buffer;
+    UINT32 buffer_count;
+    UINT32 buffer_cap;
+
+    BOOL down_active;
+    BOOL down_secondary;
+    BOOL moved_too_far;
+    UINT32 down_pointer_id;
+    POINTER_INPUT_TYPE down_input_type;
+    float down_x;
+    float down_y;
 };
 
 static struct interaction_context *context_from_handle(HINTERACTIONCONTEXT handle)
@@ -38,10 +54,105 @@ static struct interaction_context *context_from_handle(HINTERACTIONCONTEXT handl
     return (struct interaction_context *)handle;
 }
 
-HRESULT WINAPI BufferPointerPacketsInteractionContext(HINTERACTIONCONTEXT context,
+static void pointer_coords(const struct interaction_context *context, const POINTER_INFO *info,
+        float *x, float *y)
+{
+    *x = (float)info->ptPixelLocation.x;
+    *y = (float)info->ptPixelLocation.y;
+}
+
+static void process_pointer_packet(struct interaction_context *context, const POINTER_INFO *info)
+{
+    float x, y;
+    BOOL is_down, is_up, is_secondary;
+
+    TRACE("pkt id=%u type=%lu flags=%#x btn=%u px=(%ld,%ld) hm=(%ld,%ld) down_active=%d tap_cfg=%#x\n",
+          info->pointerId, (unsigned long)info->pointerType, info->pointerFlags, info->ButtonChangeType,
+          info->ptPixelLocation.x, info->ptPixelLocation.y,
+          info->ptHimetricLocation.x, info->ptHimetricLocation.y,
+          context->down_active, context->config_flags[INTERACTION_ID_TAP - 1]);
+
+    pointer_coords(context, info, &x, &y);
+
+    is_down = (!context->down_active && (info->pointerFlags & (POINTER_FLAG_DOWN | POINTER_FLAG_INCONTACT))) ||
+              info->ButtonChangeType == POINTER_CHANGE_FIRSTBUTTON_DOWN ||
+              info->ButtonChangeType == POINTER_CHANGE_SECONDBUTTON_DOWN;
+    is_up = (context->down_active && info->pointerId == context->down_pointer_id &&
+             !(info->pointerFlags & POINTER_FLAG_INCONTACT)) ||
+            (info->pointerFlags & POINTER_FLAG_UP) ||
+            info->ButtonChangeType == POINTER_CHANGE_FIRSTBUTTON_UP ||
+            info->ButtonChangeType == POINTER_CHANGE_SECONDBUTTON_UP;
+    is_secondary = info->ButtonChangeType == POINTER_CHANGE_SECONDBUTTON_DOWN ||
+                   info->ButtonChangeType == POINTER_CHANGE_SECONDBUTTON_UP ||
+                   (info->pointerFlags & POINTER_FLAG_SECONDBUTTON);
+
+    if (is_down)
+    {
+        context->down_active = TRUE;
+        context->down_secondary = is_secondary;
+        context->moved_too_far = FALSE;
+        context->down_pointer_id = info->pointerId;
+        context->down_input_type = info->pointerType ? info->pointerType : PT_MOUSE;
+        context->down_x = x;
+        context->down_y = y;
+        context->state = INTERACTION_STATE_IN_INTERACTION;
+        return;
+    }
+
+    if (context->down_active && info->pointerId == context->down_pointer_id)
+    {
+        float dx = x - context->down_x;
+        float dy = y - context->down_y;
+        float thresh = 24.0f;
+
+        if (dx * dx + dy * dy > thresh * thresh)
+            context->moved_too_far = TRUE;
+
+        if (is_up)
+        {
+            BOOL secondary = context->down_secondary || is_secondary;
+            BOOL moved = context->moved_too_far;
+            POINTER_INPUT_TYPE input_type = context->down_input_type;
+
+            context->down_active = FALSE;
+            context->state = INTERACTION_STATE_IDLE;
+
+            if (!moved && context->callback)
+            {
+                INTERACTION_CONTEXT_OUTPUT out;
+                memset(&out, 0, sizeof(out));
+                out.inputType = input_type;
+                out.x = x;
+                out.y = y;
+                out.interactionFlags = INTERACTION_FLAG_BEGIN | INTERACTION_FLAG_END;
+                out.arguments.tap.count = 1;
+
+                if (secondary &&
+                    (context->config_flags[INTERACTION_ID_SECONDARY_TAP - 1] & INTERACTION_CONFIGURATION_FLAG_SECONDARY_TAP))
+                {
+                    out.interactionId = INTERACTION_ID_SECONDARY_TAP;
+                    TRACE("emitting SECONDARY_TAP at (%.1f, %.1f)\n", x, y);
+                    context->callback(context->callback_data, &out);
+                }
+                else if (!secondary &&
+                         (context->config_flags[INTERACTION_ID_TAP - 1] & INTERACTION_CONFIGURATION_FLAG_TAP))
+                {
+                    out.interactionId = INTERACTION_ID_TAP;
+                    TRACE("emitting TAP at (%.1f, %.1f)\n", x, y);
+                    context->callback(context->callback_data, &out);
+                }
+            }
+        }
+    }
+}
+
+HRESULT WINAPI BufferPointerPacketsInteractionContext(HINTERACTIONCONTEXT handle,
         UINT32 entries_count, const POINTER_INFO *pointer_info)
 {
-    FIXME("context %p, entries_count %u, pointer_info %p: stub!\n", context, entries_count, pointer_info);
+    struct interaction_context *context = context_from_handle(handle);
+    UINT32 needed;
+
+    TRACE("context %p, entries_count %u, pointer_info %p.\n", context, entries_count, pointer_info);
 
     if (!context)
         return E_HANDLE;
@@ -49,6 +160,21 @@ HRESULT WINAPI BufferPointerPacketsInteractionContext(HINTERACTIONCONTEXT contex
         return E_INVALIDARG;
     if (!pointer_info)
         return E_POINTER;
+
+    needed = context->buffer_count + entries_count;
+    if (needed > context->buffer_cap)
+    {
+        UINT32 new_cap = context->buffer_cap ? context->buffer_cap * 2 : 16;
+        POINTER_INFO *new_buf;
+        while (new_cap < needed) new_cap *= 2;
+        if (!(new_buf = realloc(context->buffer, new_cap * sizeof(*new_buf))))
+            return E_OUTOFMEMORY;
+        context->buffer = new_buf;
+        context->buffer_cap = new_cap;
+    }
+
+    memcpy(&context->buffer[context->buffer_count], pointer_info, entries_count * sizeof(*pointer_info));
+    context->buffer_count += entries_count;
 
     return S_OK;
 }
@@ -84,6 +210,7 @@ HRESULT WINAPI DestroyInteractionContext(HINTERACTIONCONTEXT handle)
     if (!context)
         return E_HANDLE;
 
+    free(context->buffer);
     free(context);
     return S_OK;
 }
@@ -121,17 +248,19 @@ HRESULT WINAPI GetPropertyInteractionContext(HINTERACTIONCONTEXT handle,
     }
 }
 
-HRESULT WINAPI GetStateInteractionContext(HINTERACTIONCONTEXT context,
+HRESULT WINAPI GetStateInteractionContext(HINTERACTIONCONTEXT handle,
         const POINTER_INFO *pointer_info, INTERACTION_STATE *state)
 {
-    FIXME("context %p, pointer_info %p, state %p: stub!.\n", context, pointer_info, state);
+    struct interaction_context *context = context_from_handle(handle);
+
+    TRACE("context %p, pointer_info %p, state %p.\n", context, pointer_info, state);
 
     if (!context)
         return E_HANDLE;
     if (!state)
         return E_POINTER;
 
-    *state = INTERACTION_STATE_IDLE;
+    *state = context->state;
     return S_OK;
 }
 
@@ -234,21 +363,42 @@ HRESULT WINAPI RegisterOutputCallbackInteractionContext(HINTERACTIONCONTEXT hand
 {
     struct interaction_context *context = context_from_handle(handle);
 
-    FIXME("context %p, callback %p, data %p: stub!.\n", context, callback, data);
+    TRACE("context %p, callback %p, data %p.\n", context, callback, data);
 
     if (!context)
         return E_HANDLE;
 
+    context->callback = callback;
+    context->callback_data = data;
     return S_OK;
 }
 
-HRESULT WINAPI ProcessBufferedPacketsInteractionContext(HINTERACTIONCONTEXT context)
+HRESULT WINAPI ProcessBufferedPacketsInteractionContext(HINTERACTIONCONTEXT handle)
 {
-    FIXME("context %p: stub!\n", context);
+    struct interaction_context *context = context_from_handle(handle);
+    UINT32 count;
+    POINTER_INFO *packets;
+
+    TRACE("context %p (buffered=%u).\n", context, context ? context->buffer_count : 0);
 
     if (!context)
         return E_HANDLE;
 
+    if (!context->buffer_count)
+        return S_OK;
+
+    /* Copy out before invoking callbacks in case callback re-enters or resets context */
+    count = context->buffer_count;
+    packets = malloc(count * sizeof(*packets));
+    if (!packets)
+        return E_OUTOFMEMORY;
+    memcpy(packets, context->buffer, count * sizeof(*packets));
+    context->buffer_count = 0;
+
+    for (UINT32 i = 0; i < count; i++)
+        process_pointer_packet(context, &packets[i]);
+
+    free(packets);
     return S_OK;
 }
 
@@ -291,15 +441,25 @@ HRESULT WINAPI RemovePointerInteractionContext(HINTERACTIONCONTEXT handle, UINT3
 
 HRESULT WINAPI ResetInteractionContext(HINTERACTIONCONTEXT handle)
 {
-    FIXME("(%p): stub\n", handle);
-    if (!handle) return E_HANDLE;
+    struct interaction_context *context = context_from_handle(handle);
+
+    TRACE("(%p)\n", handle);
+    if (!context) return E_HANDLE;
+    context->buffer_count = 0;
+    context->down_active = FALSE;
+    context->state = INTERACTION_STATE_IDLE;
     return S_OK;
 }
 
 HRESULT WINAPI StopInteractionContext(HINTERACTIONCONTEXT handle)
 {
-    FIXME("(%p): stub\n", handle);
-    if (!handle) return E_HANDLE;
+    struct interaction_context *context = context_from_handle(handle);
+
+    TRACE("(%p)\n", handle);
+    if (!context) return E_HANDLE;
+    context->buffer_count = 0;
+    context->down_active = FALSE;
+    context->state = INTERACTION_STATE_IDLE;
     return S_OK;
 }
 
@@ -409,11 +569,16 @@ HRESULT WINAPI SetTranslationParameterInteractionContext(HINTERACTIONCONTEXT han
 HRESULT WINAPI ProcessPointerFramesInteractionContext(HINTERACTIONCONTEXT handle, UINT32 entries_count,
         UINT32 pointer_count, const POINTER_INFO *pointer_info)
 {
-    FIXME("(%p, %u, %u, %p): stub\n", handle, entries_count, pointer_count, pointer_info);
+    HRESULT hr;
+
+    TRACE("(%p, %u, %u, %p)\n", handle, entries_count, pointer_count, pointer_info);
     if (!handle) return E_HANDLE;
     if (!entries_count || !pointer_count) return E_INVALIDARG;
     if (!pointer_info) return E_POINTER;
-    return S_OK;
+
+    hr = BufferPointerPacketsInteractionContext(handle, entries_count * pointer_count, pointer_info);
+    if (FAILED(hr)) return hr;
+    return ProcessBufferedPacketsInteractionContext(handle);
 }
 
 HRESULT WINAPI RegisterOutputCallbackInteractionContext2(HINTERACTIONCONTEXT handle, void *callback, void *data)

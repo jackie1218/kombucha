@@ -552,6 +552,59 @@ static NTSTATUS WINAPI mountmgr_ioctl( DEVICE_OBJECT *device, IRP *irp )
     return status;
 }
 
+#define XVDD_IOCTL_IDENTIFY 0x7800000c
+
+struct xvdd_srb_io_control
+{
+    ULONG HeaderLength;
+    UCHAR Signature[8];
+    ULONG Timeout;
+    ULONG ControlCode;
+    ULONG ReturnCode;
+    ULONG Length;
+};
+
+static DEVICE_OBJECT *xvdd_scsi_device;
+
+static NTSTATUS WINAPI mountmgr_dispatch_ioctl( DEVICE_OBJECT *device, IRP *irp )
+{
+    if (device == xvdd_scsi_device)
+    {
+        IO_STACK_LOCATION *irpsp = IoGetCurrentIrpStackLocation( irp );
+        NTSTATUS status = STATUS_NOT_SUPPORTED;
+
+        if (irpsp->Parameters.DeviceIoControl.IoControlCode == IOCTL_SCSI_MINIPORT &&
+            irpsp->Parameters.DeviceIoControl.InputBufferLength >= sizeof(struct xvdd_srb_io_control) &&
+            irpsp->Parameters.DeviceIoControl.OutputBufferLength >= sizeof(struct xvdd_srb_io_control))
+        {
+            struct xvdd_srb_io_control *srb = irp->AssociatedIrp.SystemBuffer;
+            TRACE( "XVDD IOCTL_SCSI_MINIPORT code=%#lx len=%lu\n", srb->ControlCode, srb->Length );
+            if (srb->ControlCode == XVDD_IOCTL_IDENTIFY)
+            {
+                memcpy( srb->Signature, "MSFT_XVD", 8 );
+                srb->ReturnCode = 0;
+                irp->IoStatus.Information = sizeof(*srb);
+                status = STATUS_SUCCESS;
+            }
+            else
+            {
+                FIXME( "unhandled XVDD SCSI miniport control code %#lx\n", srb->ControlCode );
+                srb->ReturnCode = STATUS_NOT_SUPPORTED;
+                irp->IoStatus.Information = sizeof(*srb);
+                status = STATUS_SUCCESS;
+            }
+        }
+        else
+        {
+            FIXME( "xvdd scsi ioctl %#lx not supported\n", irpsp->Parameters.DeviceIoControl.IoControlCode );
+        }
+        irp->IoStatus.Status = status;
+        IoCompleteRequest( irp, IO_NO_INCREMENT );
+        return status;
+    }
+    return mountmgr_ioctl( device, irp );
+}
+
 static DWORD WINAPI device_op_thread( void *arg )
 {
     for (;;) SleepEx( INFINITE, TRUE );  /* wait for APCs */
@@ -593,7 +646,7 @@ NTSTATUS WINAPI DriverEntry( DRIVER_OBJECT *driver, UNICODE_STRING *path )
     if (status) return status;
 
     driver->MajorFunction[IRP_MJ_CREATE] = mountmgr_create;
-    driver->MajorFunction[IRP_MJ_DEVICE_CONTROL] = mountmgr_ioctl;
+    driver->MajorFunction[IRP_MJ_DEVICE_CONTROL] = mountmgr_dispatch_ioctl;
 
     if (!(status = IoCreateDevice( driver, 0, &device_mount_point_manager, 0, 0, FALSE, &device )))
         status = IoCreateSymbolicLink( &object_mount_point_manager, &device_mount_point_manager );
@@ -601,6 +654,13 @@ NTSTATUS WINAPI DriverEntry( DRIVER_OBJECT *driver, UNICODE_STRING *path )
     {
         FIXME( "failed to create device error %lx\n", status );
         return status;
+    }
+
+    {
+        UNICODE_STRING device_scsi = RTL_CONSTANT_STRING( L"\\Device\\ScsiPort0" );
+        UNICODE_STRING object_scsi = RTL_CONSTANT_STRING( L"\\??\\Scsi0:" );
+        if (!IoCreateDevice( driver, 0, &device_scsi, FILE_DEVICE_CONTROLLER, 0, FALSE, &xvdd_scsi_device ))
+            IoCreateSymbolicLink( &object_scsi, &device_scsi );
     }
 
     RegCreateKeyExW( HKEY_LOCAL_MACHINE, L"System\\MountedDevices", 0, NULL,

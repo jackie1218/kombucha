@@ -31,10 +31,12 @@
 
 #include "activation.h"
 #include "roapi.h"
+#include "weakreference.h"
 #include "corewindow.h"
 
 #include "wine/list.h"
 
+#define WIDL_using_Windows_Devices_Input
 #define WIDL_using_Windows_Foundation
 #define WIDL_using_Windows_Foundation_Collections
 #define WIDL_using_Windows_System
@@ -43,6 +45,7 @@
 #define WIDL_using_Windows_UI_Input
 #define WIDL_using_Windows_UI_ViewManagement
 #include "windows.foundation.h"
+#include "windows.devices.input.h"
 #include "windows.system.h"
 #include "windows.ui.h"
 #include "windows.ui.core.h"
@@ -77,6 +80,11 @@ extern IActivationFactory *uiviewsettings_factory;
 extern IActivationFactory *inputpane_factory;
 extern IActivationFactory *corewindow_factory;
 extern IActivationFactory *corecursor_factory;
+extern IActivationFactory *mouse_capabilities_factory;
+extern IActivationFactory *keyboard_capabilities_factory;
+extern IActivationFactory *touch_capabilities_factory;
+extern IActivationFactory *pointer_device_factory;
+extern IActivationFactory *mouse_device_factory;
 
 struct core_dispatcher;
 
@@ -93,6 +101,7 @@ void core_dispatcher_fire_accelerator_key( struct core_dispatcher *dispatcher,
 
 HRESULT core_cursor_create( CoreCursorType type, UINT32 id, ICoreCursor **out );
 HCURSOR core_cursor_get_hcursor( ICoreCursor *cursor );
+HRESULT pointer_device_create( PointerDeviceType type, IPointerDevice **out );
 
 BOOL corewindow_tls_init( void );
 void corewindow_tls_free( void );

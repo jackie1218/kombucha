@@ -1,0 +1,6 @@
+MODULE  = windows.ui.immersive.dll
+IMPORTS = combase user32
+
+SOURCES = \
+	classes.idl \
+	main.c

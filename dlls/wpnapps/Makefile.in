@@ -1,7 +1,9 @@
 MODULE    = wpnapps.dll
-IMPORTS   = combase
+IMPORTS   = combase ole32
 
 SOURCES = \
+	badge_tile.c \
 	classes.idl \
 	main.c \
+	startscreen.c \
 	toast_notification.c

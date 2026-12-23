@@ -25,4 +25,8 @@
 #include "bits2_0.idl"
 #include "bits2_5.idl"
 #include "bits3_0.idl"
+#include "bits4_0.idl"
 #include "bits5_0.idl"
+#include "bits10_1.idl"
+#include "bits10_2.idl"
+#include "bits10_3.idl"

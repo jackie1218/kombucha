@@ -32,8 +32,15 @@ import "windows.ui.idl";
 import "windows.devices.input.idl";
 import "windows.ui.core.idl";
 import "windows.ui.input.idl";
-import "windows.ui.windowmanagement.idl";
 import "windows.ui.viewmanagement.idl";
+
+namespace Windows.Devices.Input {
+    runtimeclass KeyboardCapabilities;
+    runtimeclass MouseCapabilities;
+    runtimeclass MouseDevice;
+    runtimeclass PointerDevice;
+    runtimeclass TouchCapabilities;
+}
 
 namespace Windows.UI.Core {
     runtimeclass CoreCursor;

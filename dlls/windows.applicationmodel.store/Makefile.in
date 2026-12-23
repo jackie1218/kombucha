@@ -1,0 +1,11 @@
+MODULE    = windows.applicationmodel.store.dll
+IMPORTS   = combase ole32 advapi32 kernelbase clipc licensemanagerapi
+
+SOURCES = \
+	async.c \
+	classes.idl \
+	configuration.c \
+	currentapp.c \
+	license_management.c \
+	main.c \
+	store_context.c

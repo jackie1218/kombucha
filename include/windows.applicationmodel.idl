@@ -27,14 +27,31 @@ import "windows.system.idl";
 import "windows.applicationmodel.activation.idl";
 import "windows.applicationmodel.core.idl";
 
+namespace Windows.ApplicationModel.Activation {
+    interface IActivatedEventArgs;
+}
+
 namespace Windows.ApplicationModel.Core {
     runtimeclass AppListEntry;
 }
 
 namespace Windows.ApplicationModel {
+    [contractversion(2.0)]
+    apicontract FullTrustAppContract
+    {};
+
+    [contractversion(3.0)]
+    apicontract StartupTaskContract
+    {};
+
+    typedef enum AddResourcePackageOptions AddResourcePackageOptions;
     typedef enum AppExecutionContext AppExecutionContext;
+    typedef enum FullTrustLaunchResult FullTrustLaunchResult;
+    typedef enum PackageContentGroupState PackageContentGroupState;
     typedef enum PackageSignatureKind PackageSignatureKind;
     typedef enum PackageUpdateAvailability PackageUpdateAvailability;
+    typedef enum StartupTaskState StartupTaskState;
+    typedef struct PackageInstallProgress PackageInstallProgress;
     typedef struct PackageVersion PackageVersion;
 
     interface IAppDisplayInfo;
@@ -43,10 +60,15 @@ namespace Windows.ApplicationModel {
     interface IAppInfo3;
     interface IAppInfo4;
     interface IAppInfoStatics;
+    interface IAppInstance;
+    interface IAppInstanceStatics;
     interface IAppInstallerInfo;
     interface IDesignModeStatics;
     interface IDesignModeStatics2;
     interface IEnteredBackgroundEventArgs;
+    interface IFullTrustProcessLaunchResult;
+    interface IFullTrustProcessLauncherStatics;
+    interface IFullTrustProcessLauncherStatics2;
     interface ILeavingBackgroundEventArgs;
     interface IPackage;
     interface IPackage2;
@@ -57,58 +79,123 @@ namespace Windows.ApplicationModel {
     interface IPackage7;
     interface IPackage8;
     interface IPackage9;
+    interface IPackageCatalog;
+    interface IPackageCatalog2;
+    interface IPackageCatalog3;
+    interface IPackageCatalog4;
+    interface IPackageCatalogAddOptionalPackageResult;
+    interface IPackageCatalogAddResourcePackageResult;
+    interface IPackageCatalogRemoveOptionalPackagesResult;
+    interface IPackageCatalogRemoveResourcePackagesResult;
+    interface IPackageCatalogStatics;
+    interface IPackageCatalogStatics2;
     interface IPackageContentGroup;
+    interface IPackageContentGroupStagingEventArgs;
+    interface IPackageInstallingEventArgs;
+    interface IPackageStagingEventArgs;
     interface IPackageStatus;
     interface IPackageStatus2;
+    interface IPackageStatusChangedEventArgs;
+    interface IPackageUninstallingEventArgs;
+    interface IPackageUpdatingEventArgs;
     interface IPackageId;
     interface IPackageIdWithMetadata;
     interface IPackageStatics;
     interface IPackageUpdateAvailabilityResult;
+    interface IStartupTask;
+    interface IStartupTaskStatics;
     interface ISuspendingDeferral;
     interface ISuspendingEventArgs;
     interface ISuspendingOperation;
 
     runtimeclass AppDisplayInfo;
     runtimeclass AppInfo;
+    runtimeclass AppInstance;
     runtimeclass AppInstallerInfo;
     runtimeclass DesignMode;
     runtimeclass EnteredBackgroundEventArgs;
+    runtimeclass FullTrustProcessLaunchResult;
+    runtimeclass FullTrustProcessLauncher;
     runtimeclass LeavingBackgroundEventArgs;
     runtimeclass Package;
+    runtimeclass PackageCatalog;
+    runtimeclass PackageCatalogAddOptionalPackageResult;
+    runtimeclass PackageCatalogAddResourcePackageResult;
+    runtimeclass PackageCatalogRemoveOptionalPackagesResult;
+    runtimeclass PackageCatalogRemoveResourcePackagesResult;
     runtimeclass PackageContentGroup;
+    runtimeclass PackageContentGroupStagingEventArgs;
     runtimeclass PackageId;
+    runtimeclass PackageInstallingEventArgs;
+    runtimeclass PackageStagingEventArgs;
     runtimeclass PackageStatus;
+    runtimeclass PackageStatusChangedEventArgs;
+    runtimeclass PackageUninstallingEventArgs;
     runtimeclass PackageUpdateAvailabilityResult;
+    runtimeclass PackageUpdatingEventArgs;
+    runtimeclass StartupTask;
     runtimeclass SuspendingDeferral;
     runtimeclass SuspendingEventArgs;
     runtimeclass SuspendingOperation;
 
     declare {
         interface Windows.Foundation.Collections.IIterable<Windows.ApplicationModel.AppInfo *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.ApplicationModel.AppInstance *>;
         interface Windows.Foundation.Collections.IIterable<Windows.ApplicationModel.Package *>;
         interface Windows.Foundation.Collections.IIterable<Windows.ApplicationModel.PackageContentGroup *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.ApplicationModel.StartupTask *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.ApplicationModel.Core.AppListEntry *>;
         interface Windows.Foundation.Collections.IIterator<Windows.ApplicationModel.AppInfo *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.ApplicationModel.AppInstance *>;
         interface Windows.Foundation.Collections.IIterator<Windows.ApplicationModel.Package *>;
         interface Windows.Foundation.Collections.IIterator<Windows.ApplicationModel.PackageContentGroup *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.ApplicationModel.StartupTask *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.ApplicationModel.Core.AppListEntry *>;
+        interface Windows.Foundation.Collections.IVector<Windows.ApplicationModel.AppInstance *>;
         interface Windows.Foundation.Collections.IVector<Windows.ApplicationModel.Package *>;
         interface Windows.Foundation.Collections.IVector<Windows.ApplicationModel.PackageContentGroup *>;
         interface Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.AppInfo *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.AppInstance *>;
         interface Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Package *>;
         interface Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.PackageContentGroup *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.StartupTask *>;
         interface Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Core.AppListEntry *>;
         interface Windows.Foundation.EventHandler<Windows.ApplicationModel.EnteredBackgroundEventArgs *>;
         interface Windows.Foundation.EventHandler<Windows.ApplicationModel.LeavingBackgroundEventArgs *>;
         interface Windows.Foundation.EventHandler<Windows.ApplicationModel.SuspendingEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.ApplicationModel.PackageCatalog *, Windows.ApplicationModel.PackageContentGroupStagingEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.ApplicationModel.PackageCatalog *, Windows.ApplicationModel.PackageInstallingEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.ApplicationModel.PackageCatalog *, Windows.ApplicationModel.PackageStagingEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.ApplicationModel.PackageCatalog *, Windows.ApplicationModel.PackageStatusChangedEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.ApplicationModel.PackageCatalog *, Windows.ApplicationModel.PackageUninstallingEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.ApplicationModel.PackageCatalog *, Windows.ApplicationModel.PackageUpdatingEventArgs *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.FullTrustProcessLaunchResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.PackageCatalogAddOptionalPackageResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.PackageCatalogRemoveOptionalPackagesResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.PackageCatalogRemoveResourcePackagesResult *>;
         interface Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.PackageContentGroup *>;
         interface Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.PackageUpdateAvailabilityResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.StartupTask *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.StartupTaskState>;
         interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVector<Windows.ApplicationModel.PackageContentGroup *> *>;
         interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.AppInfo *> *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.StartupTask *> *>;
         interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Core.AppListEntry *> *>;
+        interface Windows.Foundation.IAsyncOperationWithProgress<Windows.ApplicationModel.PackageCatalogAddResourcePackageResult *, Windows.ApplicationModel.PackageInstallProgress>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.ApplicationModel.FullTrustProcessLaunchResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.ApplicationModel.PackageCatalogAddOptionalPackageResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.ApplicationModel.PackageCatalogRemoveOptionalPackagesResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.ApplicationModel.PackageCatalogRemoveResourcePackagesResult *>;
         interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.ApplicationModel.PackageContentGroup *>;
         interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.ApplicationModel.PackageUpdateAvailabilityResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.ApplicationModel.StartupTask *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.ApplicationModel.StartupTaskState>;
         interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVector<Windows.ApplicationModel.PackageContentGroup *> *>;
         interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.AppInfo *> *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.StartupTask *> *>;
         interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Core.AppListEntry *> *>;
+        interface Windows.Foundation.AsyncOperationProgressHandler<Windows.ApplicationModel.PackageCatalogAddResourcePackageResult *, Windows.ApplicationModel.PackageInstallProgress>;
+        interface Windows.Foundation.AsyncOperationWithProgressCompletedHandler<Windows.ApplicationModel.PackageCatalogAddResourcePackageResult *, Windows.ApplicationModel.PackageInstallProgress>;
     }
 
     [
@@ -154,6 +241,47 @@ namespace Windows.ApplicationModel {
         UINT16 Minor;
         UINT16 Build;
         UINT16 Revision;
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        flags
+    ]
+    enum AddResourcePackageOptions
+    {
+        None                   = 0x0,
+        ForceTargetAppShutdown = 0x1,
+        ApplyUpdateIfAvailable = 0x2,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0)
+    ]
+    enum PackageContentGroupState
+    {
+        NotStaged = 0,
+        Queued    = 1,
+        Staging   = 2,
+        Staged    = 3,
+    };
+
+    [
+        contract(Windows.ApplicationModel.FullTrustAppContract, 2.0)
+    ]
+    enum FullTrustLaunchResult
+    {
+        Success      = 0,
+        AccessDenied = 1,
+        FileNotFound = 2,
+        Unknown      = 3,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0)
+    ]
+    struct PackageInstallProgress
+    {
+        UINT32 PercentComplete;
     };
 
     [
@@ -663,5 +791,465 @@ namespace Windows.ApplicationModel {
     runtimeclass SuspendingOperation
     {
         [default] interface Windows.ApplicationModel.ISuspendingOperation;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.ApplicationModel.PackageInstallingEventArgs),
+        uuid(97741eb7-ab7a-401a-8b61-eb0e7faff237)
+    ]
+    interface IPackageInstallingEventArgs : IInspectable
+    {
+        [propget] HRESULT ActivityId([out, retval] GUID *value);
+        [propget] HRESULT Package([out, retval] Windows.ApplicationModel.Package **value);
+        [propget] HRESULT Progress([out, retval] DOUBLE *value);
+        [propget] HRESULT IsComplete([out, retval] boolean *value);
+        [propget] HRESULT ErrorCode([out, retval] HRESULT *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.ApplicationModel.PackageUpdatingEventArgs),
+        uuid(cd7b4228-fd74-443e-b114-23e677b0e86f)
+    ]
+    interface IPackageUpdatingEventArgs : IInspectable
+    {
+        [propget] HRESULT ActivityId([out, retval] GUID *value);
+        [propget] HRESULT SourcePackage([out, retval] Windows.ApplicationModel.Package **value);
+        [propget] HRESULT TargetPackage([out, retval] Windows.ApplicationModel.Package **value);
+        [propget] HRESULT Progress([out, retval] DOUBLE *value);
+        [propget] HRESULT IsComplete([out, retval] boolean *value);
+        [propget] HRESULT ErrorCode([out, retval] HRESULT *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.ApplicationModel.PackageUninstallingEventArgs),
+        uuid(4443aa52-ab22-44cd-82bb-4ec9b827367a)
+    ]
+    interface IPackageUninstallingEventArgs : IInspectable
+    {
+        [propget] HRESULT ActivityId([out, retval] GUID *value);
+        [propget] HRESULT Package([out, retval] Windows.ApplicationModel.Package **value);
+        [propget] HRESULT Progress([out, retval] DOUBLE *value);
+        [propget] HRESULT IsComplete([out, retval] boolean *value);
+        [propget] HRESULT ErrorCode([out, retval] HRESULT *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.ApplicationModel.PackageStatusChangedEventArgs),
+        uuid(437d714d-bd80-4a70-bc50-f6e796509575)
+    ]
+    interface IPackageStatusChangedEventArgs : IInspectable
+    {
+        [propget] HRESULT Package([out, retval] Windows.ApplicationModel.Package **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.ApplicationModel.PackageStagingEventArgs),
+        uuid(1041682d-54e2-4f51-b828-9ef7046c210f)
+    ]
+    interface IPackageStagingEventArgs : IInspectable
+    {
+        [propget] HRESULT ActivityId([out, retval] GUID *value);
+        [propget] HRESULT Package([out, retval] Windows.ApplicationModel.Package **value);
+        [propget] HRESULT Progress([out, retval] DOUBLE *value);
+        [propget] HRESULT IsComplete([out, retval] boolean *value);
+        [propget] HRESULT ErrorCode([out, retval] HRESULT *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0),
+        exclusiveto(Windows.ApplicationModel.PackageContentGroupStagingEventArgs),
+        uuid(3d7bc27e-6f27-446c-986e-d4733d4d9113)
+    ]
+    interface IPackageContentGroupStagingEventArgs : IInspectable
+    {
+        [propget] HRESULT ActivityId([out, retval] GUID *value);
+        [propget] HRESULT Package([out, retval] Windows.ApplicationModel.Package **value);
+        [propget] HRESULT Progress([out, retval] DOUBLE *value);
+        [propget] HRESULT IsComplete([out, retval] boolean *value);
+        [propget] HRESULT ErrorCode([out, retval] HRESULT *value);
+        [propget] HRESULT ContentGroupName([out, retval] HSTRING *value);
+        [propget] HRESULT IsContentGroupRequired([out, retval] boolean *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0),
+        exclusiveto(Windows.ApplicationModel.PackageCatalogAddOptionalPackageResult),
+        uuid(3bf10cd4-b4df-47b3-a963-e2fa832f7dd3)
+    ]
+    interface IPackageCatalogAddOptionalPackageResult : IInspectable
+    {
+        [propget] HRESULT Package([out, retval] Windows.ApplicationModel.Package **value);
+        [propget] HRESULT ExtendedError([out, retval] HRESULT *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.ApplicationModel.PackageCatalogRemoveOptionalPackagesResult),
+        uuid(29d2f97b-d974-4e64-9359-22cadfd79828)
+    ]
+    interface IPackageCatalogRemoveOptionalPackagesResult : IInspectable
+    {
+        [propget] HRESULT PackagesRemoved([out, retval] Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Package *> **value);
+        [propget] HRESULT ExtendedError([out, retval] HRESULT *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.ApplicationModel.PackageCatalogAddResourcePackageResult),
+        uuid(9636ce0d-3e17-493f-aa08-ccec6fdef699)
+    ]
+    interface IPackageCatalogAddResourcePackageResult : IInspectable
+    {
+        [propget] HRESULT Package([out, retval] Windows.ApplicationModel.Package **value);
+        [propget] HRESULT IsComplete([out, retval] boolean *value);
+        [propget] HRESULT ExtendedError([out, retval] HRESULT *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.ApplicationModel.PackageCatalogRemoveResourcePackagesResult),
+        uuid(ae719709-1a52-4321-87b3-e5a1a17981a7)
+    ]
+    interface IPackageCatalogRemoveResourcePackagesResult : IInspectable
+    {
+        [propget] HRESULT PackagesRemoved([out, retval] Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Package *> **value);
+        [propget] HRESULT ExtendedError([out, retval] HRESULT *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.ApplicationModel.PackageCatalog),
+        uuid(230a3751-9de3-4445-be74-91fb325abefe)
+    ]
+    interface IPackageCatalog : IInspectable
+    {
+        [eventadd] HRESULT PackageStaging([in] Windows.Foundation.TypedEventHandler<Windows.ApplicationModel.PackageCatalog *, Windows.ApplicationModel.PackageStagingEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT PackageStaging([in] EventRegistrationToken token);
+        [eventadd] HRESULT PackageInstalling([in] Windows.Foundation.TypedEventHandler<Windows.ApplicationModel.PackageCatalog *, Windows.ApplicationModel.PackageInstallingEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT PackageInstalling([in] EventRegistrationToken token);
+        [eventadd] HRESULT PackageUpdating([in] Windows.Foundation.TypedEventHandler<Windows.ApplicationModel.PackageCatalog *, Windows.ApplicationModel.PackageUpdatingEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT PackageUpdating([in] EventRegistrationToken token);
+        [eventadd] HRESULT PackageUninstalling([in] Windows.Foundation.TypedEventHandler<Windows.ApplicationModel.PackageCatalog *, Windows.ApplicationModel.PackageUninstallingEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT PackageUninstalling([in] EventRegistrationToken token);
+        [eventadd] HRESULT PackageStatusChanged([in] Windows.Foundation.TypedEventHandler<Windows.ApplicationModel.PackageCatalog *, Windows.ApplicationModel.PackageStatusChangedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT PackageStatusChanged([in] EventRegistrationToken token);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0),
+        exclusiveto(Windows.ApplicationModel.PackageCatalog),
+        uuid(96a60c36-8ff7-4344-b6bf-ee64c2207ed2)
+    ]
+    interface IPackageCatalog2 : IInspectable
+    {
+        [eventadd] HRESULT PackageContentGroupStaging([in] Windows.Foundation.TypedEventHandler<Windows.ApplicationModel.PackageCatalog *, Windows.ApplicationModel.PackageContentGroupStagingEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT PackageContentGroupStaging([in] EventRegistrationToken token);
+        HRESULT AddOptionalPackageAsync([in] HSTRING optional_package_family_name, [out, retval] Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.PackageCatalogAddOptionalPackageResult *> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.ApplicationModel.PackageCatalog),
+        uuid(96dd5c88-8837-43f9-9015-033434ba14f3)
+    ]
+    interface IPackageCatalog3 : IInspectable
+    {
+        HRESULT RemoveOptionalPackagesAsync([in] Windows.Foundation.Collections.IIterable<HSTRING> *optional_package_family_names, [out, retval] Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.PackageCatalogRemoveOptionalPackagesResult *> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.ApplicationModel.PackageCatalog),
+        uuid(c37c399b-44cc-4b7b-8baf-796c04ead3b9)
+    ]
+    interface IPackageCatalog4 : IInspectable
+    {
+        HRESULT AddResourcePackageAsync([in] HSTRING resource_package_family_name, [in] HSTRING resource_id, [in] Windows.ApplicationModel.AddResourcePackageOptions options, [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.ApplicationModel.PackageCatalogAddResourcePackageResult *, Windows.ApplicationModel.PackageInstallProgress> **operation);
+        HRESULT RemoveResourcePackagesAsync([in] Windows.Foundation.Collections.IIterable<Windows.ApplicationModel.Package *> *resource_packages, [out, retval] Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.PackageCatalogRemoveResourcePackagesResult *> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.ApplicationModel.PackageCatalog),
+        uuid(a18c9696-e65b-4634-ba21-5e63eb7244a7)
+    ]
+    interface IPackageCatalogStatics : IInspectable
+    {
+        HRESULT OpenForCurrentPackage([out, retval] Windows.ApplicationModel.PackageCatalog **value);
+        HRESULT OpenForCurrentUser([out, retval] Windows.ApplicationModel.PackageCatalog **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 10.0),
+        exclusiveto(Windows.ApplicationModel.PackageCatalog),
+        uuid(4c11c159-9a28-598c-b185-55e1899b2be4)
+    ]
+    interface IPackageCatalogStatics2 : IInspectable
+    {
+        HRESULT OpenForPackage([in] Windows.ApplicationModel.Package *package, [out, retval] Windows.ApplicationModel.PackageCatalog **value);
+    }
+
+    [
+        contract(Windows.ApplicationModel.FullTrustAppContract, 2.0),
+        exclusiveto(Windows.ApplicationModel.FullTrustProcessLaunchResult),
+        uuid(8917d888-edfb-515f-8e22-5ebceb69dfd9)
+    ]
+    interface IFullTrustProcessLaunchResult : IInspectable
+    {
+        [propget] HRESULT LaunchResult([out, retval] Windows.ApplicationModel.FullTrustLaunchResult *value);
+        [propget] HRESULT ExtendedError([out, retval] HRESULT *value);
+    }
+
+    [
+        contract(Windows.ApplicationModel.FullTrustAppContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.FullTrustProcessLauncher),
+        uuid(d784837f-1100-3c6b-a455-f6262cc331b6)
+    ]
+    interface IFullTrustProcessLauncherStatics : IInspectable
+    {
+        [overload("LaunchFullTrustProcessForCurrentAppAsync")]
+        HRESULT LaunchFullTrustProcessForCurrentAppAsync([out, retval] Windows.Foundation.IAsyncAction **async_action);
+        [overload("LaunchFullTrustProcessForCurrentAppAsync")]
+        HRESULT LaunchFullTrustProcessForCurrentAppWithParametersAsync([in] HSTRING parameter_group_id, [out, retval] Windows.Foundation.IAsyncAction **async_action);
+        [overload("LaunchFullTrustProcessForAppAsync")]
+        HRESULT LaunchFullTrustProcessForAppAsync([in] HSTRING full_trust_package_relative_app_id, [out, retval] Windows.Foundation.IAsyncAction **async_action);
+        [overload("LaunchFullTrustProcessForAppAsync")]
+        HRESULT LaunchFullTrustProcessForAppWithParametersAsync([in] HSTRING full_trust_package_relative_app_id, [in] HSTRING parameter_group_id, [out, retval] Windows.Foundation.IAsyncAction **async_action);
+    }
+
+    [
+        contract(Windows.ApplicationModel.FullTrustAppContract, 2.0),
+        exclusiveto(Windows.ApplicationModel.FullTrustProcessLauncher),
+        uuid(8b8ed72f-b65c-56cf-a1a7-2bf77cbc6ea8)
+    ]
+    interface IFullTrustProcessLauncherStatics2 : IInspectable
+    {
+        HRESULT LaunchFullTrustProcessForCurrentAppWithArgumentsAsync([in] HSTRING command_line, [out, retval] Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.FullTrustProcessLaunchResult *> **operation);
+        HRESULT LaunchFullTrustProcessForAppWithArgumentsAsync([in] HSTRING full_trust_package_relative_app_id, [in] HSTRING command_line, [out, retval] Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.FullTrustProcessLaunchResult *> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        marshaling_behavior(agile),
+        static(Windows.ApplicationModel.IPackageCatalogStatics, Windows.Foundation.UniversalApiContract, 3.0),
+        static(Windows.ApplicationModel.IPackageCatalogStatics2, Windows.Foundation.UniversalApiContract, 10.0),
+        threading(both)
+    ]
+    runtimeclass PackageCatalog
+    {
+        [default] interface Windows.ApplicationModel.IPackageCatalog;
+        [contract(Windows.Foundation.UniversalApiContract, 4.0)] interface Windows.ApplicationModel.IPackageCatalog2;
+        [contract(Windows.Foundation.UniversalApiContract, 5.0)] interface Windows.ApplicationModel.IPackageCatalog3;
+        [contract(Windows.Foundation.UniversalApiContract, 5.0)] interface Windows.ApplicationModel.IPackageCatalog4;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass PackageInstallingEventArgs
+    {
+        [default] interface Windows.ApplicationModel.IPackageInstallingEventArgs;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass PackageUpdatingEventArgs
+    {
+        [default] interface Windows.ApplicationModel.IPackageUpdatingEventArgs;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass PackageUninstallingEventArgs
+    {
+        [default] interface Windows.ApplicationModel.IPackageUninstallingEventArgs;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass PackageStatusChangedEventArgs
+    {
+        [default] interface Windows.ApplicationModel.IPackageStatusChangedEventArgs;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass PackageStagingEventArgs
+    {
+        [default] interface Windows.ApplicationModel.IPackageStagingEventArgs;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass PackageContentGroupStagingEventArgs
+    {
+        [default] interface Windows.ApplicationModel.IPackageContentGroupStagingEventArgs;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass PackageCatalogAddOptionalPackageResult
+    {
+        [default] interface Windows.ApplicationModel.IPackageCatalogAddOptionalPackageResult;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass PackageCatalogRemoveOptionalPackagesResult
+    {
+        [default] interface Windows.ApplicationModel.IPackageCatalogRemoveOptionalPackagesResult;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass PackageCatalogAddResourcePackageResult
+    {
+        [default] interface Windows.ApplicationModel.IPackageCatalogAddResourcePackageResult;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass PackageCatalogRemoveResourcePackagesResult
+    {
+        [default] interface Windows.ApplicationModel.IPackageCatalogRemoveResourcePackagesResult;
+    }
+
+    [
+        contract(Windows.ApplicationModel.FullTrustAppContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.ApplicationModel.IFullTrustProcessLauncherStatics, Windows.ApplicationModel.FullTrustAppContract, 1.0),
+        static(Windows.ApplicationModel.IFullTrustProcessLauncherStatics2, Windows.ApplicationModel.FullTrustAppContract, 2.0),
+        threading(both)
+    ]
+    runtimeclass FullTrustProcessLauncher
+    {
+    }
+
+    [
+        contract(Windows.ApplicationModel.FullTrustAppContract, 2.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass FullTrustProcessLaunchResult
+    {
+        [default] interface Windows.ApplicationModel.IFullTrustProcessLaunchResult;
+    }
+
+    [
+        contract(Windows.ApplicationModel.StartupTaskContract, 1.0)
+    ]
+    enum StartupTaskState
+    {
+        Disabled         = 0,
+        DisabledByUser   = 1,
+        Enabled          = 2,
+        DisabledByPolicy = 3,
+        EnabledByPolicy  = 4
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 6.0),
+        exclusiveto(Windows.ApplicationModel.AppInstance),
+        uuid(675f2b47-f25f-4532-9fd6-3633e0634d01)
+    ]
+    interface IAppInstance : IInspectable
+    {
+        [propget] HRESULT Key([out, retval] HSTRING *value);
+        [propget] HRESULT IsCurrentInstance([out, retval] boolean *value);
+        HRESULT RedirectActivationTo();
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 6.0),
+        exclusiveto(Windows.ApplicationModel.AppInstance),
+        uuid(9d11e77f-9ea6-47af-a6ec-46784c5ba254)
+    ]
+    interface IAppInstanceStatics : IInspectable
+    {
+        [propget] HRESULT RecommendedInstance([out, retval] Windows.ApplicationModel.AppInstance **value);
+        HRESULT GetActivatedEventArgs([out, retval] Windows.ApplicationModel.Activation.IActivatedEventArgs **result);
+        HRESULT FindOrRegisterInstanceForKey([in] HSTRING key, [out, retval] Windows.ApplicationModel.AppInstance **result);
+        HRESULT Unregister();
+        HRESULT GetInstances([out, retval] Windows.Foundation.Collections.IVector<Windows.ApplicationModel.AppInstance *> **result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 6.0),
+        marshaling_behavior(agile),
+        static(Windows.ApplicationModel.IAppInstanceStatics, Windows.Foundation.UniversalApiContract, 6.0),
+        threading(both)
+    ]
+    runtimeclass AppInstance
+    {
+        [default] interface Windows.ApplicationModel.IAppInstance;
+    }
+
+    [
+        contract(Windows.ApplicationModel.StartupTaskContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.StartupTask),
+        uuid(f75c23c8-b5f2-4f6c-88dd-36cb1d599d17)
+    ]
+    interface IStartupTask : IInspectable
+    {
+        HRESULT RequestEnableAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.StartupTaskState> **operation);
+        HRESULT Disable();
+        [propget] HRESULT State([out, retval] Windows.ApplicationModel.StartupTaskState *value);
+        [propget] HRESULT TaskId([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.ApplicationModel.StartupTaskContract, 1.0),
+        exclusiveto(Windows.ApplicationModel.StartupTask),
+        uuid(ee5b60bd-a148-41a7-b26e-e8b88a1e62f8)
+    ]
+    interface IStartupTaskStatics : IInspectable
+    {
+        HRESULT GetForCurrentPackageAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.StartupTask *> *> **operation);
+        HRESULT GetAsync([in] HSTRING task_id, [out, retval] Windows.Foundation.IAsyncOperation<Windows.ApplicationModel.StartupTask *> **operation);
+    }
+
+    [
+        contract(Windows.ApplicationModel.StartupTaskContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.ApplicationModel.IStartupTaskStatics, Windows.ApplicationModel.StartupTaskContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass StartupTask
+    {
+        [default] interface Windows.ApplicationModel.IStartupTask;
     }
 }

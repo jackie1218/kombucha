@@ -11,7 +11,7 @@
 111 stub -noname @
 112 stub -noname @
 113 stub -noname @
-114 stub -noname @
+114 stdcall -noname @(ptr ptr ptr ptr) profapi_ord114
 115 stub -noname @
 116 stub -noname @
 117 stub -noname @

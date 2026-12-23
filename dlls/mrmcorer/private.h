@@ -116,6 +116,8 @@ struct pri_resource_map
     struct pri_named_resource *items;
     UINT32 num_items;
     UINT32 cap_items;
+    UINT32 *item_buckets;
+    UINT32 item_bucket_cap;
 };
 
 struct pri_loaded_file
@@ -163,12 +165,22 @@ struct mrm_eval_candidate
     UINT32 num_quals;
 };
 
+struct mrm_package_root
+{
+    WCHAR *name;
+    WCHAR *full_name;
+    WCHAR *root_dir;
+};
+
 struct mrm_store
 {
     SRWLOCK lock;
     struct pri_loaded_file **files;
     UINT32 num_files;
     UINT32 cap_files;
+    struct mrm_package_root *pkg_roots;
+    UINT32 num_pkg_roots;
+    UINT32 cap_pkg_roots;
     WCHAR *primary_map_name;
 };
 
@@ -186,6 +198,10 @@ void mrm_store_init(struct mrm_store *store);
 void mrm_store_destroy(struct mrm_store *store);
 HRESULT mrm_store_load_file(struct mrm_store *store, const WCHAR *file_path);
 HRESULT mrm_store_unload_file(struct mrm_store *store, const WCHAR *file_path);
+HRESULT mrm_store_register_package_root(struct mrm_store *store, const WCHAR *name,
+                                        const WCHAR *full_name, const WCHAR *root_dir);
+BOOL mrm_store_find_package_root(struct mrm_store *store, const WCHAR *map_name,
+                                 WCHAR *out_dir, UINT32 cap);
 
 void mrm_context_snapshot_init(struct mrm_context_snapshot *snap);
 void mrm_context_snapshot_free(struct mrm_context_snapshot *snap);

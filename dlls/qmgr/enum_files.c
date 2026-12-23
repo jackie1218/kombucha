@@ -27,7 +27,7 @@ typedef struct
 {
     IEnumBackgroundCopyFiles IEnumBackgroundCopyFiles_iface;
     LONG ref;
-    IBackgroundCopyFile2 **files;
+    IBackgroundCopyFile6 **files;
     ULONG numFiles;
     ULONG indexFiles;
 } EnumBackgroundCopyFilesImpl;
@@ -75,7 +75,7 @@ static ULONG WINAPI EnumBackgroundCopyFiles_Release(IEnumBackgroundCopyFiles *if
     if (ref == 0)
     {
         for(i = 0; i < This->numFiles; i++)
-            IBackgroundCopyFile2_Release(This->files[i]);
+            IBackgroundCopyFile6_Release(This->files[i]);
         free(This->files);
         free(This);
     }
@@ -90,7 +90,7 @@ static HRESULT WINAPI EnumBackgroundCopyFiles_Next(IEnumBackgroundCopyFiles *ifa
     EnumBackgroundCopyFilesImpl *This = impl_from_IEnumBackgroundCopyFiles(iface);
     ULONG fetched;
     ULONG i;
-    IBackgroundCopyFile2 *file;
+    IBackgroundCopyFile6 *file;
 
     TRACE("(%p)->(%ld %p %p)\n", This, celt, rgelt, pceltFetched);
 
@@ -116,7 +116,7 @@ static HRESULT WINAPI EnumBackgroundCopyFiles_Next(IEnumBackgroundCopyFiles *ifa
     for (i = 0; i < fetched; i++)
     {
         file = This->files[This->indexFiles++];
-        IBackgroundCopyFile2_AddRef(file);
+        IBackgroundCopyFile6_AddRef(file);
         rgelt[i] = (IBackgroundCopyFile *)file;
     }
 
@@ -214,8 +214,8 @@ HRESULT EnumBackgroundCopyFilesConstructor(BackgroundCopyJobImpl *job, IEnumBack
     i = 0;
     LIST_FOR_EACH_ENTRY(file, &job->files, BackgroundCopyFileImpl, entryFromJob)
     {
-        IBackgroundCopyFile2_AddRef(&file->IBackgroundCopyFile2_iface);
-        This->files[i] = &file->IBackgroundCopyFile2_iface;
+        IBackgroundCopyFile6_AddRef(&file->IBackgroundCopyFile6_iface);
+        This->files[i] = &file->IBackgroundCopyFile6_iface;
         ++i;
     }
     LeaveCriticalSection(&job->cs);

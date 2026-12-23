@@ -29,22 +29,63 @@ import "windows.devices.input.idl";
 import "windows.system.idl";
 import "windows.ui.core.idl";
 
+namespace Windows.System {
+    interface IDispatcherQueue;
+}
+
+namespace Windows.UI.WindowManagement {
+    interface IAppWindow;
+}
+
 namespace Windows.UI.Input {
+    typedef enum InputActivationState InputActivationState;
     typedef enum PointerUpdateKind PointerUpdateKind;
 
+    interface IAttachableInputObject;
+    interface IAttachableInputObjectFactory;
+    interface IInputActivationListener;
+    interface IInputActivationListenerActivationChangedEventArgs;
     interface IPointerPoint;
+    interface IPointerPointPhysicalPosition;
     interface IPointerPointProperties;
     interface IPointerPointProperties2;
     interface IPointerPointStatics;
     interface IPointerPointTransform;
+    interface ISystemButtonEventController;
+    interface ISystemButtonEventControllerStatics;
+    interface ISystemFunctionButtonEventArgs;
+    interface ISystemFunctionLockChangedEventArgs;
+    interface ISystemFunctionLockIndicatorChangedEventArgs;
 
+    runtimeclass AttachableInputObject;
+    runtimeclass InputActivationListener;
+    runtimeclass InputActivationListenerActivationChangedEventArgs;
     runtimeclass PointerPoint;
     runtimeclass PointerPointProperties;
+    runtimeclass SystemButtonEventController;
+    runtimeclass SystemFunctionButtonEventArgs;
+    runtimeclass SystemFunctionLockChangedEventArgs;
+    runtimeclass SystemFunctionLockIndicatorChangedEventArgs;
 
     declare {
         interface Windows.Foundation.Collections.IVectorView<Windows.UI.Input.PointerPoint *>;
         interface Windows.Foundation.Collections.IVector<Windows.UI.Input.PointerPoint *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Input.InputActivationListener *, Windows.UI.Input.InputActivationListenerActivationChangedEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Input.SystemButtonEventController *, Windows.UI.Input.SystemFunctionButtonEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Input.SystemButtonEventController *, Windows.UI.Input.SystemFunctionLockChangedEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Input.SystemButtonEventController *, Windows.UI.Input.SystemFunctionLockIndicatorChangedEventArgs *>;
     }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0)
+    ]
+    enum InputActivationState
+    {
+        None                   = 0,
+        Deactivated            = 1,
+        ActivatedNotForeground = 2,
+        ActivatedInForeground  = 3
+    };
 
     [
         contract(Windows.Foundation.UniversalApiContract, 1.0)
@@ -65,6 +106,46 @@ namespace Windows.UI.Input {
     };
 
     [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.Input.AttachableInputObject),
+        uuid(9b822734-a3c1-542a-b2f4-0e32b773fb07)
+    ]
+    interface IAttachableInputObject : IInspectable
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.Input.AttachableInputObject),
+        uuid(a4c54c4e-42bc-58fa-a640-ea1516f4c06b)
+    ]
+    interface IAttachableInputObjectFactory : IInspectable
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.Input.InputActivationListenerActivationChangedEventArgs),
+        uuid(7699b465-1dcf-5791-b4b9-6cafbeed2056)
+    ]
+    interface IInputActivationListenerActivationChangedEventArgs : IInspectable
+    {
+        [propget] HRESULT State([out, retval] Windows.UI.Input.InputActivationState *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.Input.InputActivationListener),
+        uuid(5d6d4ed2-28c7-5ae3-aa74-c918a9f243ca)
+    ]
+    interface IInputActivationListener : IInspectable
+    {
+        [propget] HRESULT State([out, retval] Windows.UI.Input.InputActivationState *value);
+        [eventadd] HRESULT InputActivationChanged([in] Windows.Foundation.TypedEventHandler<Windows.UI.Input.InputActivationListener *, Windows.UI.Input.InputActivationListenerActivationChangedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT InputActivationChanged([in] EventRegistrationToken token);
+    }
+
+    [
         contract(Windows.Foundation.UniversalApiContract, 1.0),
         exclusiveto(Windows.UI.Input.PointerPoint),
         uuid(e995317d-7296-42d9-8233-c5be73b74a4a)
@@ -79,6 +160,17 @@ namespace Windows.UI.Input {
         [propget] HRESULT Timestamp([out, retval] UINT64 *value);
         [propget] HRESULT IsInContact([out, retval] boolean *value);
         [propget] HRESULT Properties([out, retval] Windows.UI.Input.PointerPointProperties **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 14.0),
+        exclusiveto(Windows.UI.Input.PointerPoint),
+        uuid(003185a3-a5e7-4859-9c0b-89340204806c)
+    ]
+    interface IPointerPointPhysicalPosition : IInspectable
+    {
+        [propget] HRESULT IsPhysicalPositionSupported([out, retval] boolean *value);
+        [propget] HRESULT PhysicalPosition([out, retval] Windows.Foundation.Point *value);
     }
 
     [
@@ -149,6 +241,102 @@ namespace Windows.UI.Input {
     }
 
     [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.Input.SystemFunctionButtonEventArgs),
+        uuid(4833896f-80d1-5dd6-92a7-62a508ffef5a)
+    ]
+    interface ISystemFunctionButtonEventArgs : IInspectable
+    {
+        [propget] HRESULT Timestamp([out, retval] UINT64 *value);
+        [propget] HRESULT Handled([out, retval] boolean *value);
+        [propput] HRESULT Handled([in] boolean value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.Input.SystemFunctionLockChangedEventArgs),
+        uuid(cd040608-fcf9-585c-beab-f1d2eaf364ab)
+    ]
+    interface ISystemFunctionLockChangedEventArgs : IInspectable
+    {
+        [propget] HRESULT Timestamp([out, retval] UINT64 *value);
+        [propget] HRESULT IsLocked([out, retval] boolean *value);
+        [propget] HRESULT Handled([out, retval] boolean *value);
+        [propput] HRESULT Handled([in] boolean value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.Input.SystemFunctionLockIndicatorChangedEventArgs),
+        uuid(b212b94e-7a6f-58ae-b304-bae61d0371b9)
+    ]
+    interface ISystemFunctionLockIndicatorChangedEventArgs : IInspectable
+    {
+        [propget] HRESULT Timestamp([out, retval] UINT64 *value);
+        [propget] HRESULT IsIndicatorOn([out, retval] boolean *value);
+        [propget] HRESULT Handled([out, retval] boolean *value);
+        [propput] HRESULT Handled([in] boolean value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.Input.SystemButtonEventController),
+        uuid(59b893a9-73bc-52b5-ba41-82511b2cb46c)
+    ]
+    interface ISystemButtonEventController : IInspectable
+    {
+        [eventadd] HRESULT SystemFunctionButtonPressed([in] Windows.Foundation.TypedEventHandler<Windows.UI.Input.SystemButtonEventController *, Windows.UI.Input.SystemFunctionButtonEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT SystemFunctionButtonPressed([in] EventRegistrationToken token);
+        [eventadd] HRESULT SystemFunctionButtonReleased([in] Windows.Foundation.TypedEventHandler<Windows.UI.Input.SystemButtonEventController *, Windows.UI.Input.SystemFunctionButtonEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT SystemFunctionButtonReleased([in] EventRegistrationToken token);
+        [eventadd] HRESULT SystemFunctionLockChanged([in] Windows.Foundation.TypedEventHandler<Windows.UI.Input.SystemButtonEventController *, Windows.UI.Input.SystemFunctionLockChangedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT SystemFunctionLockChanged([in] EventRegistrationToken token);
+        [eventadd] HRESULT SystemFunctionLockIndicatorChanged([in] Windows.Foundation.TypedEventHandler<Windows.UI.Input.SystemButtonEventController *, Windows.UI.Input.SystemFunctionLockIndicatorChangedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT SystemFunctionLockIndicatorChanged([in] EventRegistrationToken token);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.Input.SystemButtonEventController),
+        uuid(632fb07b-20bd-5e15-af4a-00dbf2064ffa)
+    ]
+    interface ISystemButtonEventControllerStatics : IInspectable
+    {
+        HRESULT CreateForDispatcherQueue([in] Windows.System.IDispatcherQueue *queue, [out, retval] Windows.UI.Input.SystemButtonEventController **result);
+    }
+
+    [
+        composable(Windows.UI.Input.IAttachableInputObjectFactory, public, Windows.Foundation.UniversalApiContract, 8.0),
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass AttachableInputObject
+    {
+        [default] interface Windows.UI.Input.IAttachableInputObject;
+        interface Windows.Foundation.IClosable;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass InputActivationListenerActivationChangedEventArgs
+    {
+        [default] interface Windows.UI.Input.IInputActivationListenerActivationChangedEventArgs;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass InputActivationListener : Windows.UI.Input.AttachableInputObject
+    {
+        [default] interface Windows.UI.Input.IInputActivationListener;
+    }
+
+    [
         contract(Windows.Foundation.UniversalApiContract, 1.0),
         marshaling_behavior(none),
         static(Windows.UI.Input.IPointerPointStatics, Windows.Foundation.UniversalApiContract, 1.0)
@@ -156,6 +344,7 @@ namespace Windows.UI.Input {
     runtimeclass PointerPoint
     {
         [default] interface Windows.UI.Input.IPointerPoint;
+        [contract(Windows.Foundation.UniversalApiContract, 14.0)] interface Windows.UI.Input.IPointerPointPhysicalPosition;
     }
 
     [
@@ -166,5 +355,69 @@ namespace Windows.UI.Input {
     {
         [default] interface Windows.UI.Input.IPointerPointProperties;
         [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.UI.Input.IPointerPointProperties2;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass SystemFunctionButtonEventArgs
+    {
+        [default] interface Windows.UI.Input.ISystemFunctionButtonEventArgs;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass SystemFunctionLockChangedEventArgs
+    {
+        [default] interface Windows.UI.Input.ISystemFunctionLockChangedEventArgs;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass SystemFunctionLockIndicatorChangedEventArgs
+    {
+        [default] interface Windows.UI.Input.ISystemFunctionLockIndicatorChangedEventArgs;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile),
+        static(Windows.UI.Input.ISystemButtonEventControllerStatics, Windows.Foundation.UniversalApiContract, 8.0),
+        threading(both)
+    ]
+    runtimeclass SystemButtonEventController : Windows.UI.Input.AttachableInputObject
+    {
+        [default] interface Windows.UI.Input.ISystemButtonEventController;
+    }
+}
+
+namespace Windows.UI.Input.Preview {
+    interface IInputActivationListenerPreviewStatics;
+
+    runtimeclass InputActivationListenerPreview;
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.UI.Input.Preview.InputActivationListenerPreview),
+        uuid(f0551ce5-0de6-5be0-a589-f737201a4582)
+    ]
+    interface IInputActivationListenerPreviewStatics : IInspectable
+    {
+        HRESULT CreateForApplicationWindow([in] Windows.UI.WindowManagement.IAppWindow *window, [out, retval] Windows.UI.Input.InputActivationListener **result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        marshaling_behavior(agile),
+        static(Windows.UI.Input.Preview.IInputActivationListenerPreviewStatics, Windows.Foundation.UniversalApiContract, 8.0),
+        threading(both)
+    ]
+    runtimeclass InputActivationListenerPreview
+    {
     }
 }

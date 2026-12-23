@@ -5559,6 +5559,36 @@ static void test_MapCharacters(void)
     IDWriteFontCollectionLoader_Release(resource_collection_loader);
     IDWriteFontFileLoader_Release(resource_loader);
 
+    /* Test IDWriteFontFallback1::MapCharacters with font axis values. */
+    {
+        static const DWRITE_FONT_AXIS_VALUE axes[] =
+        {
+            { DWRITE_FONT_AXIS_TAG_WEIGHT, 700.0f },
+            { DWRITE_FONT_AXIS_TAG_WIDTH, 100.0f },
+            { DWRITE_FONT_AXIS_TAG_ITALIC, 0.0f },
+        };
+        IDWriteFontFallback1 *fallback1;
+        IDWriteFontFace5 *fontface5;
+
+        hr = IDWriteFontFallback_QueryInterface(fallback, &IID_IDWriteFontFallback1, (void **)&fallback1);
+        if (SUCCEEDED(hr))
+        {
+            g_source = L"abc";
+            fontface5 = (void *)0xdeadbeef;
+            mappedlength = 0;
+            scale = 0.0f;
+            hr = IDWriteFontFallback1_MapCharacters(fallback1, &analysissource, 0, 3, NULL, L"Arial",
+                    axes, ARRAY_SIZE(axes), &mappedlength, &scale, &fontface5);
+            ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+            ok(mappedlength == 3, "Unexpected mapped length %u.\n", mappedlength);
+            ok(fontface5 != NULL && fontface5 != (void *)0xdeadbeef, "Unexpected fontface5 %p.\n", fontface5);
+            ok(scale > 0.0f, "Unexpected scale %f.\n", scale);
+            if (fontface5 && fontface5 != (void *)0xdeadbeef)
+                IDWriteFontFace5_Release(fontface5);
+            IDWriteFontFallback1_Release(fallback1);
+        }
+    }
+
     IDWriteFontFallback_Release(fallback);
     IDWriteFactory2_Release(factory2);
 }

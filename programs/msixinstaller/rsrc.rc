@@ -1,0 +1,55 @@
+/*
+ * Resources for msixinstaller
+ *
+ * Copyright 2026 Kombucha Project
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#include <windows.h>
+#include <commctrl.h>
+#include "resource.h"
+
+LANGUAGE LANG_NEUTRAL, SUBLANG_NEUTRAL
+
+/* @makedep: msixinstaller.ico */
+IDI_MSIXINSTALLER ICON msixinstaller.ico
+
+/* @makedep: msixinstaller.manifest */
+1 RT_MANIFEST msixinstaller.manifest
+
+LANGUAGE LANG_ENGLISH, SUBLANG_DEFAULT
+
+IDD_INSTALL_DIALOG DIALOGEX 0, 0, 310, 182
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Kombucha MSIX Package Installer"
+FONT 9, "Segoe UI"
+BEGIN
+    ICON            IDI_MSIXINSTALLER, -1, 12, 12, 24, 24
+    LTEXT           "", IDC_APP_TITLE, 44, 14, 254, 18, SS_NOPREFIX | SS_ENDELLIPSIS
+    LTEXT           "Publisher:", -1, 14, 44, 54, 10
+    LTEXT           "", IDC_PUBLISHER_VALUE, 72, 44, 226, 10, SS_NOPREFIX | SS_ENDELLIPSIS
+    LTEXT           "Version:", -1, 14, 58, 54, 10
+    LTEXT           "", IDC_VERSION_VALUE, 72, 58, 226, 10, SS_NOPREFIX | SS_ENDELLIPSIS
+    LTEXT           "Package:", -1, 14, 72, 54, 10
+    LTEXT           "", IDC_TYPE_VALUE, 72, 72, 226, 10, SS_NOPREFIX | SS_ENDELLIPSIS
+    LTEXT           "Location:", -1, 14, 86, 54, 10
+    LTEXT           "", IDC_LOCATION_VALUE, 72, 86, 226, 20, SS_NOPREFIX | SS_PATHELLIPSIS
+    LTEXT           "Ready to install.", IDC_STATUS_TEXT, 14, 114, 284, 12, SS_NOPREFIX | SS_ENDELLIPSIS
+    CONTROL         "", IDC_PROGRESS_BAR, "msctls_progress32", PBS_SMOOTH, 14, 130, 282, 14
+    PUSHBUTTON      "Install", IDC_BTN_INSTALL, 118, 156, 56, 16
+    PUSHBUTTON      "Launch", IDC_BTN_LAUNCH, 180, 156, 56, 16, WS_DISABLED
+    PUSHBUTTON      "Close", IDC_BTN_CLOSE, 242, 156, 54, 16
+END

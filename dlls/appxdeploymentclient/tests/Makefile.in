@@ -1,0 +1,5 @@
+TESTDLL = appxdeploymentclient.dll
+IMPORTS = combase advapi32 ole32
+
+SOURCES = \
+	deployment.c

@@ -1,5 +1,6 @@
 apiset api-ms-win-appmodel-runtime-internal-l1-1-11 = kernelbase.dll
 apiset api-ms-win-appmodel-runtime-l1-1-7 = kernelbase.dll
+apiset api-ms-win-appmodel-unlock-l1-1-0 = kernelbase.dll
 apiset api-ms-win-audiocore-spatial-config-l1-1-0 = windows.media.devices.dll
 apiset api-ms-win-base-bootconfig-l1-1-0 = advapi32.dll
 apiset api-ms-win-base-util-l1-1-0 = advapi32.dll
@@ -409,6 +410,8 @@ apiset ext-ms-win-core-container-init-l1-1-0 =
 apiset ext-ms-win-core-dhcp6client-l1-1-0 = 
 apiset ext-ms-win-core-iuri-l1-1-0 = urlmon.dll
 apiset ext-ms-win-core-licensemanager-l1-1-2 = 
+apiset ext-ms-win-core-storelicensing-l1-1-0 = licensemanagerapi.dll
+apiset ext-ms-win-core-storelicensing-l1-2-1 = licensemanagerapi.dll
 apiset ext-ms-win-core-marshal-l2-1-0 = ole32.dll
 apiset ext-ms-win-core-psm-extendedresourcemode-l1-1-0 = 
 apiset ext-ms-win-core-stateseparationext-l1-1-0 = 

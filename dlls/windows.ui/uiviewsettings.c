@@ -18,6 +18,7 @@
  */
 
 #include "private.h"
+#include "weakref.h"
 #include "initguid.h"
 #include "uiviewsettingsinterop.h"
 
@@ -28,7 +29,7 @@ WINE_DEFAULT_DEBUG_CHANNEL(ui);
 struct uiviewsettings
 {
     IUIViewSettings IUIViewSettings_iface;
-    LONG ref;
+    struct weak_reference_source weak_reference_source;
 };
 
 static inline struct uiviewsettings *impl_from_IUIViewSettings( IUIViewSettings *iface )
@@ -51,6 +52,10 @@ static HRESULT WINAPI uiviewsettings_QueryInterface( IUIViewSettings *iface, REF
     {
         *out = &impl->IUIViewSettings_iface;
     }
+    else if (IsEqualGUID( iid, &IID_IWeakReferenceSource ))
+    {
+        *out = &impl->weak_reference_source.IWeakReferenceSource_iface;
+    }
 
     if (!*out)
     {
@@ -65,7 +70,7 @@ static HRESULT WINAPI uiviewsettings_QueryInterface( IUIViewSettings *iface, REF
 static ULONG WINAPI uiviewsettings_AddRef( IUIViewSettings *iface )
 {
     struct uiviewsettings *impl = impl_from_IUIViewSettings( iface );
-    ULONG ref = InterlockedIncrement( &impl->ref );
+    ULONG ref = weak_reference_strong_add_ref( &impl->weak_reference_source );
     TRACE( "iface %p, ref %lu.\n", iface, ref );
     return ref;
 }
@@ -73,7 +78,7 @@ static ULONG WINAPI uiviewsettings_AddRef( IUIViewSettings *iface )
 static ULONG WINAPI uiviewsettings_Release( IUIViewSettings *iface )
 {
     struct uiviewsettings *impl = impl_from_IUIViewSettings( iface );
-    ULONG ref = InterlockedDecrement( &impl->ref );
+    ULONG ref = weak_reference_strong_release( &impl->weak_reference_source );
 
     TRACE( "iface %p, ref %lu.\n", iface, ref );
 
@@ -83,26 +88,36 @@ static ULONG WINAPI uiviewsettings_Release( IUIViewSettings *iface )
 
 static HRESULT WINAPI uiviewsettings_GetIids( IUIViewSettings *iface, ULONG *iid_count, IID **iids )
 {
-    FIXME( "iface %p, iid_count %p, iids %p stub!\n", iface, iid_count, iids );
-    return E_NOTIMPL;
+    IID *arr;
+    if (!iid_count || !iids) return E_INVALIDARG;
+    if (!(arr = CoTaskMemAlloc( sizeof(*arr) ))) return E_OUTOFMEMORY;
+    arr[0] = IID_IUIViewSettings;
+    *iid_count = 1;
+    *iids = arr;
+    return S_OK;
 }
 
 static HRESULT WINAPI uiviewsettings_GetRuntimeClassName( IUIViewSettings *iface, HSTRING *class_name )
 {
-    FIXME( "iface %p, class_name %p stub!\n", iface, class_name );
-    return E_NOTIMPL;
+    if (!class_name) return E_INVALIDARG;
+    return WindowsCreateString( RuntimeClass_Windows_UI_ViewManagement_UIViewSettings,
+                                wcslen( RuntimeClass_Windows_UI_ViewManagement_UIViewSettings ),
+                                class_name );
 }
 
 static HRESULT WINAPI uiviewsettings_GetTrustLevel( IUIViewSettings *iface, TrustLevel *trust_level )
 {
-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
-    return E_NOTIMPL;
+    if (!trust_level) return E_INVALIDARG;
+    *trust_level = BaseTrust;
+    return S_OK;
 }
 
 static HRESULT WINAPI uiviewsettings_get_UserInteractionMode( IUIViewSettings *iface, enum UserInteractionMode *value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    TRACE( "iface %p, value %p.\n", iface, value );
+    if (!value) return E_INVALIDARG;
+    *value = UserInteractionMode_Mouse;
+    return S_OK;
 }
 
 static const struct IUIViewSettingsVtbl uiviewsettings_vtbl =
@@ -183,14 +198,23 @@ static ULONG WINAPI factory_Release( IActivationFactory *iface )
 
 static HRESULT WINAPI factory_GetIids( IActivationFactory *iface, ULONG *iid_count, IID **iids )
 {
-    FIXME( "iface %p, iid_count %p, iids %p stub!\n", iface, iid_count, iids );
-    return E_NOTIMPL;
+    IID *arr;
+    if (!iid_count || !iids) return E_INVALIDARG;
+    if (!(arr = CoTaskMemAlloc( 3 * sizeof(*arr) ))) return E_OUTOFMEMORY;
+    arr[0] = IID_IActivationFactory;
+    arr[1] = IID_IUIViewSettingsStatics;
+    arr[2] = IID_IUIViewSettingsInterop;
+    *iid_count = 3;
+    *iids = arr;
+    return S_OK;
 }
 
 static HRESULT WINAPI factory_GetRuntimeClassName( IActivationFactory *iface, HSTRING *class_name )
 {
-    FIXME( "iface %p, class_name %p stub!\n", iface, class_name );
-    return E_NOTIMPL;
+    if (!class_name) return E_INVALIDARG;
+    return WindowsCreateString( RuntimeClass_Windows_UI_ViewManagement_UIViewSettings,
+                                wcslen( RuntimeClass_Windows_UI_ViewManagement_UIViewSettings ),
+                                class_name );
 }
 
 static HRESULT WINAPI factory_GetTrustLevel( IActivationFactory *iface, TrustLevel *trust_level )
@@ -213,7 +237,12 @@ static HRESULT WINAPI factory_ActivateInstance( IActivationFactory *iface, IInsp
     }
 
     impl->IUIViewSettings_iface.lpVtbl = &uiviewsettings_vtbl;
-    impl->ref = 1;
+    if (FAILED(weak_reference_source_init( &impl->weak_reference_source, (IUnknown *)&impl->IUIViewSettings_iface )))
+    {
+        free( impl );
+        *instance = NULL;
+        return E_OUTOFMEMORY;
+    }
 
     *instance = (IInspectable *)&impl->IUIViewSettings_iface;
     return S_OK;
@@ -237,11 +266,18 @@ DEFINE_IINSPECTABLE( ui_viewsettings_interop, IUIViewSettingsInterop, struct uiv
 static HRESULT WINAPI ui_viewsettings_interop_GetForWindow( IUIViewSettingsInterop *iface, HWND window, REFIID riid, void **uiviewsettings )
 {
     struct uiviewsettings_statics *impl = impl_from_IUIViewSettingsInterop( iface );
+    IInspectable *inst = NULL;
+    HRESULT hr;
 
     TRACE( "(window %p, riid %s, uiviewsettings %p)\n", window, debugstr_guid( riid ), uiviewsettings );
+    if (!uiviewsettings) return E_INVALIDARG;
+    *uiviewsettings = NULL;
 
-    factory_ActivateInstance( &impl->IActivationFactory_iface, (IInspectable **)uiviewsettings );
-    return S_OK;
+    hr = factory_ActivateInstance( &impl->IActivationFactory_iface, &inst );
+    if (FAILED(hr)) return hr;
+    hr = IInspectable_QueryInterface( inst, riid, uiviewsettings );
+    IInspectable_Release( inst );
+    return hr;
 }
 
 static const struct IUIViewSettingsInteropVtbl ui_viewsettings_interop_vtbl =
@@ -266,9 +302,10 @@ static HRESULT WINAPI ui_viewsettings_statics_GetForCurrentView( IUIViewSettings
     struct uiviewsettings_statics *impl = impl_from_IUIViewSettingsStatics( iface );
 
     TRACE( "(uiviewsettings %p)\n", uiviewsettings );
+    if (!uiviewsettings) return E_INVALIDARG;
+    *uiviewsettings = NULL;
 
-    factory_ActivateInstance( &impl->IActivationFactory_iface, (IInspectable **)uiviewsettings );
-    return S_OK;
+    return factory_ActivateInstance( &impl->IActivationFactory_iface, (IInspectable **)uiviewsettings );
 }
 
 static const struct IUIViewSettingsStaticsVtbl ui_viewsettings_statics_vtbl =

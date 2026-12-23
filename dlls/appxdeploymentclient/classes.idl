@@ -2,6 +2,7 @@
  * Runtime Classes for appxdeploymentclient.dll
  *
  * Copyright (C) 2023 Mohamad Al-Jaf
+ * Copyright (C) 2026 Wine contributors
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -24,5 +25,9 @@
 import "windows.management.deployment.idl";
 
 namespace Windows.Management.Deployment {
+    runtimeclass AddPackageOptions;
     runtimeclass PackageManager;
+    runtimeclass RegisterPackageOptions;
+    runtimeclass RemovePackageOptions;
+    runtimeclass StagePackageOptions;
 }

@@ -6179,17 +6179,46 @@ CONFIGRET WINAPI CM_Uninstall_DriverW( const WCHAR *inf_path, ULONG flags )
 }
 
 /* Software Device (SwDevice*) APIs */
+typedef struct
+{
+    ULONG cbSize;
+    const WCHAR *pszInstanceId;
+    const WCHAR *pszzHardwareIds;
+    const WCHAR *pszzCompatibleIds;
+    const GUID *pContainerId;
+    ULONG CapabilityFlags;
+    const WCHAR *pszDeviceDescription;
+    const WCHAR *pszDeviceLocation;
+    const SECURITY_DESCRIPTOR *pSecurityDescriptor;
+} SW_DEVICE_CREATE_INFO_WINE;
+
+typedef void (WINAPI *SW_DEVICE_CREATE_CALLBACK_WINE)( void *hsw_device, HRESULT create_result,
+                                                       void *context, const WCHAR *device_instance_id );
+
 struct sw_device_handle
 {
     DWORD lifetime;
     DWORD attributes;
+    WCHAR device_id[MAX_DEVICE_ID_LEN];
 };
+
+static DWORD multi_sz_byte_len( const WCHAR *msz )
+{
+    const WCHAR *p = msz;
+    if (!msz) return 0;
+    while (*p) p += wcslen( p ) + 1;
+    return (DWORD)((p - msz + 1) * sizeof(WCHAR));
+}
 
 HRESULT WINAPI SwDeviceCreate( const WCHAR *enumerator, const WCHAR *parent_id, const void *create_info,
                                ULONG prop_count, const void *props, void *callback, void *context,
                                void **hsw_device )
 {
+    const SW_DEVICE_CREATE_INFO_WINE *info = create_info;
     struct sw_device_handle *dev;
+    const WCHAR *inst_id;
+    WCHAR reg_path[MAX_DEVICE_ID_LEN + 48];
+    HKEY hkey = NULL;
 
     TRACE( "(%s, %s, %p, %lu, %p, %p, %p, %p)\n", debugstr_w(enumerator), debugstr_w(parent_id),
            create_info, prop_count, props, callback, context, hsw_device );
@@ -6201,7 +6230,47 @@ HRESULT WINAPI SwDeviceCreate( const WCHAR *enumerator, const WCHAR *parent_id, 
     if (!dev)
         return E_OUTOFMEMORY;
 
+    inst_id = (info->cbSize >= offsetof(SW_DEVICE_CREATE_INFO_WINE, pszInstanceId) + sizeof(info->pszInstanceId) &&
+               info->pszInstanceId && info->pszInstanceId[0])
+              ? info->pszInstanceId : L"0";
+    swprintf( dev->device_id, ARRAY_SIZE(dev->device_id), L"SWD\\%s\\%s", enumerator, inst_id );
+
+    /* Register the software device node under HKLM\SYSTEM\CurrentControlSet\Enum so SetupDiOpenDeviceInfoW succeeds */
+    swprintf( reg_path, ARRAY_SIZE(reg_path), L"System\\CurrentControlSet\\Enum\\%s", dev->device_id );
+    if (RegCreateKeyExW( HKEY_LOCAL_MACHINE, reg_path, 0, NULL, 0, KEY_WRITE, NULL, &hkey, NULL ) == ERROR_SUCCESS)
+    {
+        DWORD zero = 0;
+        RegSetValueExW( hkey, L"ConfigFlags", 0, REG_DWORD, (const BYTE *)&zero, sizeof(zero) );
+        if (info->cbSize >= offsetof(SW_DEVICE_CREATE_INFO_WINE, pszzHardwareIds) + sizeof(info->pszzHardwareIds) &&
+            info->pszzHardwareIds)
+            RegSetValueExW( hkey, L"HardwareID", 0, REG_MULTI_SZ, (const BYTE *)info->pszzHardwareIds,
+                            multi_sz_byte_len( info->pszzHardwareIds ) );
+        if (info->cbSize >= offsetof(SW_DEVICE_CREATE_INFO_WINE, pszzCompatibleIds) + sizeof(info->pszzCompatibleIds) &&
+            info->pszzCompatibleIds)
+            RegSetValueExW( hkey, L"CompatibleIDs", 0, REG_MULTI_SZ, (const BYTE *)info->pszzCompatibleIds,
+                            multi_sz_byte_len( info->pszzCompatibleIds ) );
+        if (info->cbSize >= offsetof(SW_DEVICE_CREATE_INFO_WINE, CapabilityFlags) + sizeof(info->CapabilityFlags))
+            RegSetValueExW( hkey, L"Capabilities", 0, REG_DWORD, (const BYTE *)&info->CapabilityFlags,
+                            sizeof(info->CapabilityFlags) );
+        if (info->cbSize >= offsetof(SW_DEVICE_CREATE_INFO_WINE, pszDeviceDescription) + sizeof(info->pszDeviceDescription) &&
+            info->pszDeviceDescription)
+            RegSetValueExW( hkey, L"DeviceDesc", 0, REG_SZ, (const BYTE *)info->pszDeviceDescription,
+                            (wcslen( info->pszDeviceDescription ) + 1) * sizeof(WCHAR) );
+        if (info->cbSize >= offsetof(SW_DEVICE_CREATE_INFO_WINE, pszDeviceLocation) + sizeof(info->pszDeviceLocation) &&
+            info->pszDeviceLocation)
+            RegSetValueExW( hkey, L"LocationInformation", 0, REG_SZ, (const BYTE *)info->pszDeviceLocation,
+                            (wcslen( info->pszDeviceLocation ) + 1) * sizeof(WCHAR) );
+        RegCloseKey( hkey );
+    }
+
     *hsw_device = dev;
+
+    if (callback)
+    {
+        SW_DEVICE_CREATE_CALLBACK_WINE cb = callback;
+        cb( dev, S_OK, context, dev->device_id );
+    }
+
     return S_OK;
 }
 

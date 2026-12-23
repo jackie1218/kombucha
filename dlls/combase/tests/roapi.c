@@ -24,6 +24,7 @@
 #include "winstring.h"
 #include "winternl.h"
 
+#include "ctxtcall.h"
 #include "initguid.h"
 #include "roapi.h"
 #include "roerrorapi.h"
@@ -1307,6 +1308,216 @@ static void test_parameterized_iid(void)
     RoFreeParameterizedTypeExtra(extra);
 }
 
+static void test_clrhost_szarray_return(void)
+{
+    static const IID iid_test_array =
+        { 0x12345678, 0x9abc, 0xdef0, { 0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0 } };
+    static const char manifest_xml[] =
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+        "<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\">\n"
+        "  <Identity Name=\"WineClrHostTest\" Publisher=\"CN=Test\" Version=\"1.0.0.0\" />\n"
+        "  <Extensions>\n"
+        "    <Extension Category=\"windows.activatableClass.inProcessServer\">\n"
+        "      <InProcessServer>\n"
+        "        <Path>CLRHost.dll</Path>\n"
+        "        <ActivatableClass ActivatableClassId=\"Wine.Test.ClrArrayObj\" ThreadingModel=\"both\" />\n"
+        "      </InProcessServer>\n"
+        "    </Extension>\n"
+        "  </Extensions>\n"
+        "</Package>\n";
+    typedef HRESULT (WINAPI *get_values_fn)(void *iface, INT32 id, UINT32 *len, float **arr);
+    BYTE winmd[0x600];
+    WCHAR exe_dir[MAX_PATH], winmd_path[MAX_PATH], manifest_path[MAX_PATH], *slash;
+    IActivationFactory *factory = NULL;
+    IInspectable *inst = NULL;
+    void *arr_iface = NULL;
+    HANDLE file;
+    DWORD written = 0;
+    HSTRING cls = NULL;
+    UINT32 arr_len = 0xdeadbeef;
+    float *arr_data = (float *)(UINT_PTR)0xdeadbeef;
+    HRESULT hr;
+    BYTE *p, *md;
+    UINT32 str_off, blob_off, tbl_off;
+    UINT16 ns_meta, nm_guid, nm_ctor, ns_wine, nm_iface, nm_meth;
+    UINT16 blob_guid, blob_sig;
+
+    if (!GetModuleFileNameW(NULL, exe_dir, ARRAY_SIZE(exe_dir))) return;
+    slash = wcsrchr(exe_dir, '\\');
+    if (!slash) return;
+    *slash = 0;
+
+    lstrcpyW(winmd_path, exe_dir);
+    lstrcatW(winmd_path, L"\\wine_clrhost_szarray_test.winmd");
+    lstrcpyW(manifest_path, exe_dir);
+    lstrcatW(manifest_path, L"\\TestClrHostManifest.xml");
+
+    /* Build a minimal valid PE + ECMA-335 metadata .winmd declaring interface
+     * Wine.Test.ITestArray with [Guid(iid_test_array)] and method:
+     *   float[] GetValues(int id)  ->  HRESULT GetValues(INT32, UINT32*, float**) */
+    memset(winmd, 0, sizeof(winmd));
+    winmd[0] = 'M'; winmd[1] = 'Z';
+    *(UINT32 *)(winmd + 0x3c) = 0x40;
+    memcpy(winmd + 0x40, "PE\0\0", 4);
+    *(UINT16 *)(winmd + 0x40 + 4) = 0x014c; /* i386 */
+    *(UINT16 *)(winmd + 0x40 + 6) = 1;      /* NumberOfSections */
+    *(UINT16 *)(winmd + 0x40 + 20) = 0xe0;  /* SizeOfOptionalHeader */
+    *(UINT16 *)(winmd + 0x40 + 24) = 0x10b; /* PE32 magic */
+    *(UINT32 *)(winmd + 0x40 + 24 + 96 + 14 * 8) = 0x1000;     /* CLI RVA */
+    *(UINT32 *)(winmd + 0x40 + 24 + 96 + 14 * 8 + 4) = 0x48;   /* CLI Size */
+    /* Section header at 0x40 + 24 + 0xe0 = 0x138 */
+    memcpy(winmd + 0x138, ".text\0\0\0", 8);
+    *(UINT32 *)(winmd + 0x138 + 8) = 0x400;   /* VirtualSize */
+    *(UINT32 *)(winmd + 0x138 + 12) = 0x1000; /* VirtualAddress */
+    *(UINT32 *)(winmd + 0x138 + 16) = 0x400;  /* SizeOfRawData */
+    *(UINT32 *)(winmd + 0x138 + 20) = 0x200;  /* PointerToRawData */
+    /* CLI header at file offset 0x200 (RVA 0x1000) */
+    *(UINT32 *)(winmd + 0x200) = 0x48;
+    *(UINT32 *)(winmd + 0x208) = 0x1050; /* MetaData RVA -> file offset 0x250 */
+    *(UINT32 *)(winmd + 0x20c) = 0x300;  /* MetaData Size */
+
+    /* BSJB metadata root at file offset 0x250 */
+    md = winmd + 0x250;
+    memcpy(md, "BSJB", 4);
+    *(UINT32 *)(md + 12) = 4;
+    memcpy(md + 16, "v4.0", 4);
+    *(UINT16 *)(md + 22) = 3; /* 3 streams: #Strings, #Blob, #~ */
+
+    /* Stream headers start at md + 24:
+     *   #Strings: 8 + 12 = 20 bytes (md + 24..43)
+     *   #Blob:    8 + 8  = 16 bytes (md + 44..59)
+     *   #~:       8 + 4  = 12 bytes (md + 60..71) */
+    str_off = 0x50;
+    p = md + str_off;
+    *p++ = 0;
+    ns_meta  = (UINT16)(p - (md + str_off)); memcpy(p, "Windows.Foundation.Metadata", 28); p += 28;
+    nm_guid  = (UINT16)(p - (md + str_off)); memcpy(p, "GuidAttribute", 14); p += 14;
+    nm_ctor  = (UINT16)(p - (md + str_off)); memcpy(p, ".ctor", 6); p += 6;
+    ns_wine  = (UINT16)(p - (md + str_off)); memcpy(p, "Wine.Test", 10); p += 10;
+    nm_iface = (UINT16)(p - (md + str_off)); memcpy(p, "ITestArray", 11); p += 11;
+    nm_meth  = (UINT16)(p - (md + str_off)); memcpy(p, "GetValues", 10); p += 10;
+
+    blob_off = 0xc0;
+    p = md + blob_off;
+    *p++ = 0;
+    blob_guid = (UINT16)(p - (md + blob_off));
+    *p++ = 18;
+    *p++ = 0x01; *p++ = 0x00;
+    *(UINT32 *)p = iid_test_array.Data1; p += 4;
+    *(UINT16 *)p = iid_test_array.Data2; p += 2;
+    *(UINT16 *)p = iid_test_array.Data3; p += 2;
+    memcpy(p, iid_test_array.Data4, 8); p += 8;
+    blob_sig = (UINT16)(p - (md + blob_off));
+    *p++ = 5;
+    *p++ = 0x20; /* HASTHIS */
+    *p++ = 0x01; /* 1 param */
+    *p++ = 0x1d; /* SZARRAY */
+    *p++ = 0x0c; /* R4 (float) */
+    *p++ = 0x08; /* I4 (INT32 id) */
+
+    tbl_off = 0x100;
+    p = md + tbl_off;
+    /* #~ header (24 bytes): valid = TypeRef(1) | TypeDef(2) | MethodDef(6) | MemberRef(10) | CustomAttribute(12) */
+    *(UINT64 *)(p + 8) = ((UINT64)1 << 0x01) | ((UINT64)1 << 0x02) | ((UINT64)1 << 0x06) |
+                         ((UINT64)1 << 0x0a) | ((UINT64)1 << 0x0c);
+    p += 24;
+    *(UINT32 *)p = 1; p += 4; /* TypeRef */
+    *(UINT32 *)p = 1; p += 4; /* TypeDef */
+    *(UINT32 *)p = 1; p += 4; /* MethodDef */
+    *(UINT32 *)p = 1; p += 4; /* MemberRef */
+    *(UINT32 *)p = 1; p += 4; /* CustomAttribute */
+    /* TypeRef[1]: res_scope(2), name(2), ns(2) */
+    *(UINT16 *)p = 0; p += 2;
+    *(UINT16 *)p = nm_guid; p += 2;
+    *(UINT16 *)p = ns_meta; p += 2;
+    /* TypeDef[1]: flags(4), name(2), ns(2), extends(2), field_list(2), method_list(2) */
+    *(UINT32 *)p = 0x000000a1; p += 4; /* Public | Interface | Abstract */
+    *(UINT16 *)p = nm_iface; p += 2;
+    *(UINT16 *)p = ns_wine; p += 2;
+    *(UINT16 *)p = 0; p += 2;
+    *(UINT16 *)p = 1; p += 2;
+    *(UINT16 *)p = 1; p += 2;
+    /* MethodDef[1]: rva(4), implflags(2), flags(2), name(2), sig(2), param_list(2) */
+    *(UINT32 *)p = 0; p += 4;
+    *(UINT16 *)p = 0; p += 2;
+    *(UINT16 *)p = 0; p += 2;
+    *(UINT16 *)p = nm_meth; p += 2;
+    *(UINT16 *)p = blob_sig; p += 2;
+    *(UINT16 *)p = 1; p += 2;
+    /* MemberRef[1]: parent(2) = (1<<3)|1 (TypeRef 1), name(2), sig(2) */
+    *(UINT16 *)p = (1 << 3) | 1; p += 2;
+    *(UINT16 *)p = nm_ctor; p += 2;
+    *(UINT16 *)p = 0; p += 2;
+    /* CustomAttribute[1]: parent(2) = (1<<5)|3 (TypeDef 1), type(2) = (1<<3)|3 (MemberRef 1), val(2) */
+    *(UINT16 *)p = (1 << 5) | 3; p += 2;
+    *(UINT16 *)p = (1 << 3) | 3; p += 2;
+    *(UINT16 *)p = blob_guid; p += 2;
+
+    /* Fill stream headers */
+    *(UINT32 *)(md + 24) = str_off; *(UINT32 *)(md + 28) = 0x70; strcpy((char *)(md + 32), "#Strings");
+    *(UINT32 *)(md + 44) = blob_off; *(UINT32 *)(md + 48) = 0x40; strcpy((char *)(md + 52), "#Blob");
+    *(UINT32 *)(md + 60) = tbl_off; *(UINT32 *)(md + 64) = 0x100; strcpy((char *)(md + 68), "#~");
+
+    file = CreateFileW(winmd_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+    {
+        skip("Could not write temporary winmd at %s (err %lu)\n", wine_dbgstr_w(winmd_path), GetLastError());
+        return;
+    }
+    WriteFile(file, winmd, sizeof(winmd), &written, NULL);
+    CloseHandle(file);
+
+    file = CreateFileW(manifest_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    ok(file != INVALID_HANDLE_VALUE, "CreateFileW manifest failed %lu\n", GetLastError());
+    WriteFile(file, manifest_xml, sizeof(manifest_xml) - 1, &written, NULL);
+    CloseHandle(file);
+
+    SetEnvironmentVariableW(L"WINE_APPX_MANIFEST", manifest_path);
+
+    hr = RoInitialize(RO_INIT_MULTITHREADED);
+    ok(hr == S_OK, "RoInitialize failed: %#lx\n", hr);
+
+    hr = WindowsCreateString(L"Wine.Test.ClrArrayObj", 21, &cls);
+    ok(hr == S_OK, "WindowsCreateString failed: %#lx\n", hr);
+
+    hr = RoGetActivationFactory(cls, &IID_IActivationFactory, (void **)&factory);
+    ok(hr == S_OK && factory != NULL, "CLRHost RoGetActivationFactory failed: %#lx\n", hr);
+    if (factory)
+    {
+        hr = IActivationFactory_ActivateInstance(factory, &inst);
+        ok(hr == S_OK && inst != NULL, "CLRHost ActivateInstance failed: %#lx\n", hr);
+        if (inst)
+        {
+            hr = IInspectable_QueryInterface(inst, &iid_test_array, &arr_iface);
+            ok(hr == S_OK && arr_iface != NULL, "CLRHost QI(ITestArray) failed: %#lx\n", hr);
+            if (arr_iface)
+            {
+                get_values_fn get_values = (get_values_fn)(*(void ***)arr_iface)[6];
+                hr = get_values(arr_iface, 42, &arr_len, &arr_data);
+                ok(hr == S_OK, "ITestArray::GetValues failed: %#lx\n", hr);
+                ok(arr_len == 4, "expected array length 4, got %u\n", arr_len);
+                ok(arr_data != NULL, "expected non-NULL CoTaskMemAlloc array\n");
+                if (arr_data && arr_len >= 4)
+                {
+                    ok(arr_data[0] == 0.0f && arr_data[1] == 0.0f &&
+                       arr_data[2] == 0.0f && arr_data[3] == 0.0f,
+                       "expected zeroed float elements\n");
+                    CoTaskMemFree(arr_data);
+                }
+                IUnknown_Release((IUnknown *)arr_iface);
+            }
+            IInspectable_Release(inst);
+        }
+        IActivationFactory_Release(factory);
+    }
+
+    WindowsDeleteString(cls);
+    RoUninitialize();
+    SetEnvironmentVariableW(L"WINE_APPX_MANIFEST", NULL);
+    DeleteFileW(manifest_path);
+    DeleteFileW(winmd_path);
+}
+
 static void test_appx_manifest_activation(void)
 {
     static const char manifest_xml[] =
@@ -1474,6 +1685,211 @@ static void test_appx_manifest_activation(void)
     DeleteFileW(manifest_path);
 }
 
+static void test_context_switcher_and_calling_process_info(void)
+{
+    static const CLSID clsid_context_switcher = {0x0000034e, 0x0000, 0x0000, {0xc0,0x00,0x00,0x00,0x00,0x00,0x00,0x46}};
+    static const IID iid_context_callback = {0x000001da, 0x0000, 0x0000, {0xc0,0x00,0x00,0x00,0x00,0x00,0x00,0x46}};
+    static const IID iid_calling_process_info = {0x68c6a1b9, 0xde39, 0x42c3, {0x8d,0x28,0xbf,0x40,0xa5,0x12,0x65,0x41}};
+    typedef struct ICallingProcessInfoTest ICallingProcessInfoTest;
+    typedef struct
+    {
+        HRESULT (WINAPI *QueryInterface)(ICallingProcessInfoTest *iface, REFIID riid, void **ppv);
+        ULONG   (WINAPI *AddRef)(ICallingProcessInfoTest *iface);
+        ULONG   (WINAPI *Release)(ICallingProcessInfoTest *iface);
+        HRESULT (WINAPI *OpenCallerProcessHandle)(ICallingProcessInfoTest *iface, DWORD access, HANDLE *hp);
+    } ICallingProcessInfoTestVtbl;
+    struct ICallingProcessInfoTest { const ICallingProcessInfoTestVtbl *lpVtbl; };
+    HRESULT (WINAPI *pCoGetCallContextOfObject)(IUnknown *, REFIID, void **);
+    HMODULE hcombase;
+    IUnknown *cb = NULL;
+    ICallingProcessInfoTest *info = NULL;
+    HANDLE hp = NULL;
+    HRESULT hr;
+
+    hr = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    ok(hr == S_OK, "CoInitializeEx failed: %#lx\n", hr);
+
+    hr = CoCreateInstance(&clsid_context_switcher, NULL, CLSCTX_INPROC_SERVER, &iid_context_callback, (void **)&cb);
+    ok(hr == S_OK && cb != NULL, "CLSID_ContextSwitcher failed: hr %#lx cb %p\n", hr, cb);
+    if (cb) IUnknown_Release(cb);
+
+    hr = CoGetCallContext(&iid_calling_process_info, (void **)&info);
+    ok(hr == RPC_E_CALL_COMPLETE && info == NULL,
+       "CoGetCallContext outside call got hr %#lx info %p\n", hr, info);
+
+    hcombase = GetModuleHandleW(L"combase.dll");
+    ok(hcombase != NULL, "GetModuleHandleW(combase.dll) failed\n");
+    pCoGetCallContextOfObject = (void *)GetProcAddress(hcombase, (LPCSTR)(ULONG_PTR)167);
+    ok(pCoGetCallContextOfObject != NULL, "combase!167 not exported\n");
+    if (pCoGetCallContextOfObject)
+    {
+        hr = pCoGetCallContextOfObject(NULL, &iid_calling_process_info, (void **)&info);
+        ok(hr == S_OK && info != NULL, "CoGetCallContextOfObject failed: hr %#lx info %p\n", hr, info);
+        if (info)
+        {
+            hr = info->lpVtbl->OpenCallerProcessHandle(info, PROCESS_QUERY_LIMITED_INFORMATION, &hp);
+            ok(hr == S_OK && hp != NULL, "OpenCallerProcessHandle failed: hr %#lx hp %p\n", hr, hp);
+            if (hp)
+            {
+                ok(GetProcessId(hp) == GetCurrentProcessId(), "got pid %lu expected %lu\n",
+                   GetProcessId(hp), GetCurrentProcessId());
+                CloseHandle(hp);
+            }
+            info->lpVtbl->Release(info);
+        }
+    }
+
+    CoUninitialize();
+}
+
+struct sta_ctx_test
+{
+    HANDLE ready_ev;
+    HANDLE done_ev;
+    IContextCallback *ctx;
+    DWORD sta_tid;
+    DWORD cb_tid;
+    LONG cb_called;
+};
+
+static HRESULT WINAPI sta_ctx_callback(ComCallData *data)
+{
+    struct sta_ctx_test *t = (struct sta_ctx_test *)data->pUserDefined;
+    t->cb_tid = GetCurrentThreadId();
+    InterlockedIncrement(&t->cb_called);
+    return S_OK;
+}
+
+static DWORD WINAPI sta_ctx_thread_proc(void *param)
+{
+    struct sta_ctx_test *t = param;
+    HRESULT hr;
+    MSG msg;
+
+    t->sta_tid = GetCurrentThreadId();
+    hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    ok(hr == S_OK, "STA CoInitializeEx failed: %#lx\n", hr);
+
+    /* Capture IContextCallback without ever calling ContextCallback on this STA first */
+    hr = CoGetObjectContext(&IID_IContextCallback, (void **)&t->ctx);
+    ok(hr == S_OK && t->ctx != NULL, "CoGetObjectContext(IID_IContextCallback) failed: %#lx\n", hr);
+
+    SetEvent(t->ready_ev);
+
+    while (MsgWaitForMultipleObjects(1, &t->done_ev, FALSE, 5000, QS_ALLINPUT) == WAIT_OBJECT_0 + 1)
+    {
+        while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE))
+        {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+
+    if (t->ctx) IContextCallback_Release(t->ctx);
+    CoUninitialize();
+    return 0;
+}
+
+static void test_cross_thread_sta_context_callback(void)
+{
+    struct sta_ctx_test t;
+    HANDLE thread;
+    ComCallData data;
+    HRESULT hr;
+
+    memset(&t, 0, sizeof(t));
+    t.ready_ev = CreateEventW(NULL, TRUE, FALSE, NULL);
+    t.done_ev = CreateEventW(NULL, TRUE, FALSE, NULL);
+
+    hr = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    ok(hr == S_OK, "MTA CoInitializeEx failed: %#lx\n", hr);
+
+    thread = CreateThread(NULL, 0, sta_ctx_thread_proc, &t, 0, NULL);
+    ok(thread != NULL, "CreateThread failed\n");
+    ok(WaitForSingleObject(t.ready_ev, 5000) == WAIT_OBJECT_0, "STA ready wait failed\n");
+
+    if (t.ctx)
+    {
+        memset(&data, 0, sizeof(data));
+        data.pUserDefined = &t;
+        hr = IContextCallback_ContextCallback(t.ctx, sta_ctx_callback, &data, &IID_ICallbackWithNoReentrancyToApplicationSTA, 5, NULL);
+        ok(hr == S_OK, "Cross-thread STA ContextCallback failed: %#lx\n", hr);
+        ok(t.cb_called == 1, "Expected callback called once, got %ld\n", t.cb_called);
+        ok(t.cb_tid == t.sta_tid, "Expected callback on STA tid %lu, got %lu\n", t.sta_tid, t.cb_tid);
+    }
+
+    SetEvent(t.done_ev);
+    ok(WaitForSingleObject(thread, 5000) == WAIT_OBJECT_0, "STA thread exit wait failed\n");
+    CloseHandle(thread);
+    CloseHandle(t.ready_ev);
+    CloseHandle(t.done_ev);
+    CoUninitialize();
+}
+
+static void test_server_security_and_ordinals(void)
+{
+    typedef HRESULT (WINAPI *pCoCreateInstanceAsUser)(REFCLSID, LPUNKNOWN, DWORD, UINT64, REFIID, void **);
+    typedef HRESULT (WINAPI *pCoGetCallContextOfObject)(IUnknown *, REFIID, void **);
+    typedef HRESULT (WINAPI *pCoImpersonateClientOfObject)(IUnknown *, BOOL *);
+    pCoCreateInstanceAsUser fn_create_as_user;
+    pCoGetCallContextOfObject fn_get_call_ctx;
+    pCoImpersonateClientOfObject fn_impersonate;
+    IServerSecurity *sec = (void *)0xdeadbeef;
+    IUnknown *unk = NULL;
+    HMODULE combase;
+    BOOL found_call = TRUE;
+    HRESULT hr;
+
+    hr = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    ok(hr == S_OK, "CoInitializeEx failed: %#lx\n", hr);
+
+    hr = CoGetCallContext(&IID_IServerSecurity, NULL);
+    ok(hr == E_INVALIDARG, "CoGetCallContext NULL out got %#lx\n", hr);
+
+    hr = CoGetCallContext(&IID_IServerSecurity, (void **)&sec);
+    ok(hr == RPC_E_CALL_COMPLETE && sec == NULL, "CoGetCallContext outside RPC got %#lx, %p\n", hr, sec);
+
+    combase = GetModuleHandleW(L"combase.dll");
+    ok(combase != NULL, "GetModuleHandleW(combase.dll) failed\n");
+    if (combase)
+    {
+        fn_create_as_user = (pCoCreateInstanceAsUser)GetProcAddress(combase, MAKEINTRESOURCEA(154));
+        ok(fn_create_as_user != NULL, "combase ordinal 154 (CoCreateInstanceAsUser) missing\n");
+        if (fn_create_as_user)
+        {
+            hr = fn_create_as_user(&CLSID_GlobalOptions, NULL, CLSCTX_INPROC_SERVER, 0, &IID_IGlobalOptions, (void **)&unk);
+            ok(hr == S_OK && unk != NULL, "CoCreateInstanceAsUser(CLSID_GlobalOptions) got %#lx, %p\n", hr, unk);
+            if (unk) IUnknown_Release(unk);
+        }
+
+        fn_get_call_ctx = (pCoGetCallContextOfObject)GetProcAddress(combase, MAKEINTRESOURCEA(167));
+        ok(fn_get_call_ctx != NULL, "combase ordinal 167 (CoGetCallContextOfObject) missing\n");
+        if (fn_get_call_ctx)
+        {
+            hr = fn_get_call_ctx(NULL, &IID_IServerSecurity, NULL);
+            ok(hr == E_INVALIDARG, "CoGetCallContextOfObject NULL out got %#lx\n", hr);
+
+            sec = (void *)0xdeadbeef;
+            hr = fn_get_call_ctx(NULL, &IID_IServerSecurity, (void **)&sec);
+            ok(hr == RPC_E_CALL_COMPLETE && sec == NULL, "CoGetCallContextOfObject outside RPC got %#lx, %p\n", hr, sec);
+        }
+
+        fn_impersonate = (pCoImpersonateClientOfObject)GetProcAddress(combase, MAKEINTRESOURCEA(168));
+        ok(fn_impersonate != NULL, "combase ordinal 168 (CoImpersonateClientOfObject) missing\n");
+        if (fn_impersonate)
+        {
+            hr = fn_impersonate(NULL, NULL);
+            ok(hr == E_INVALIDARG, "CoImpersonateClientOfObject NULL found_call got %#lx\n", hr);
+
+            found_call = TRUE;
+            hr = fn_impersonate(NULL, &found_call);
+            ok(hr == S_OK && !found_call, "CoImpersonateClientOfObject outside RPC got %#lx, found_call=%d\n", hr, found_call);
+        }
+    }
+
+    CoUninitialize();
+}
+
 START_TEST(roapi)
 {
     BOOL ret;
@@ -1488,7 +1904,11 @@ START_TEST(roapi)
     test_winrt_errors();
     test_apartment_shutdown();
     test_parameterized_iid();
+    test_clrhost_szarray_return();
     test_appx_manifest_activation();
+    test_context_switcher_and_calling_process_info();
+    test_cross_thread_sta_context_callback();
+    test_server_security_and_ordinals();
 
     SetLastError(0xdeadbeef);
     ret = DeleteFileW(L"wine.combase.test.dll");

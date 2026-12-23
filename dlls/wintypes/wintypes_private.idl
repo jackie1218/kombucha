@@ -27,6 +27,8 @@ import "windows.storage.streams.idl";
 
 declare {
     interface Windows.Foundation.IReference<HSTRING>;
+    interface Windows.Foundation.Collections.MapChangedEventHandler<HSTRING, HSTRING>;
+    interface Windows.Foundation.Collections.IObservableMap<HSTRING, HSTRING>;
 }
 
 [
@@ -50,4 +52,419 @@ interface IPropertySetSerializer : IInspectable
                       [out, retval] Windows.Storage.Streams.IBuffer **result);
     HRESULT Deserialize([in] Windows.Foundation.Collections.IPropertySet *property_set,
                         [in] Windows.Storage.Streams.IBuffer *buffer);
+}
+
+[
+    object,
+    uuid(59c7966b-ae52-5283-ad7f-a1b9e9678add),
+    local
+]
+interface IGuidHelperStatics : IInspectable
+{
+    HRESULT CreateNewGuid([out, retval] GUID *result);
+    [propget] HRESULT Empty([out, retval] GUID *value);
+    HRESULT Equals([in] const GUID *target, [in] const GUID *value, [out, retval] boolean *result);
+}
+
+interface IProcessDiagnosticInfo;
+
+[
+    object,
+    uuid(8a6d9cac-3987-4e2f-a119-6b5fa214f1b4),
+    local
+]
+interface IProcessCpuUsageReport : IInspectable
+{
+    [propget] HRESULT KernelTime([out, retval] Windows.Foundation.TimeSpan *value);
+    [propget] HRESULT UserTime([out, retval] Windows.Foundation.TimeSpan *value);
+}
+
+[
+    object,
+    uuid(0bbb2472-c8bf-423a-a810-b559ae4354e2),
+    local
+]
+interface IProcessCpuUsage : IInspectable
+{
+    HRESULT GetReport([out, retval] IProcessCpuUsageReport **value);
+}
+
+[
+    object,
+    uuid(401627fd-535d-4c1f-81b8-da54e1be635e),
+    local
+]
+interface IProcessDiskUsageReport : IInspectable
+{
+    [propget] HRESULT ReadOperationCount([out, retval] INT64 *value);
+    [propget] HRESULT WriteOperationCount([out, retval] INT64 *value);
+    [propget] HRESULT OtherOperationCount([out, retval] INT64 *value);
+    [propget] HRESULT BytesReadCount([out, retval] INT64 *value);
+    [propget] HRESULT BytesWrittenCount([out, retval] INT64 *value);
+    [propget] HRESULT OtherBytesCount([out, retval] INT64 *value);
+}
+
+[
+    object,
+    uuid(5ad78bfd-7e51-4e53-bfaa-5a6ee1aabbf8),
+    local
+]
+interface IProcessDiskUsage : IInspectable
+{
+    HRESULT GetReport([out, retval] IProcessDiskUsageReport **value);
+}
+
+[
+    object,
+    uuid(c2c77cba-1951-4685-8532-7e749ecf8eeb),
+    local
+]
+interface IProcessMemoryUsageReport : IInspectable
+{
+    [propget] HRESULT NonPagedPoolSizeInBytes([out, retval] UINT64 *value);
+    [propget] HRESULT PageFaultCount([out, retval] UINT32 *value);
+    [propget] HRESULT PageFileSizeInBytes([out, retval] UINT64 *value);
+    [propget] HRESULT PagedPoolSizeInBytes([out, retval] UINT64 *value);
+    [propget] HRESULT PeakNonPagedPoolSizeInBytes([out, retval] UINT64 *value);
+    [propget] HRESULT PeakPageFileSizeInBytes([out, retval] UINT64 *value);
+    [propget] HRESULT PeakPagedPoolSizeInBytes([out, retval] UINT64 *value);
+    [propget] HRESULT PeakVirtualMemorySizeInBytes([out, retval] UINT64 *value);
+    [propget] HRESULT PeakWorkingSetSizeInBytes([out, retval] UINT64 *value);
+    [propget] HRESULT PrivatePageCount([out, retval] UINT64 *value);
+    [propget] HRESULT VirtualMemorySizeInBytes([out, retval] UINT64 *value);
+    [propget] HRESULT WorkingSetSizeInBytes([out, retval] UINT64 *value);
+}
+
+[
+    object,
+    uuid(f50b229b-827c-42b7-b07c-0e32627e6b3e),
+    local
+]
+interface IProcessMemoryUsage : IInspectable
+{
+    HRESULT GetReport([out, retval] IProcessMemoryUsageReport **value);
+}
+
+[
+    object,
+    uuid(a89b4418-4c3b-5f49-b957-785697c99abf),
+    local
+]
+interface IIterator_IProcessDiagnosticInfo : IInspectable
+{
+    [propget] HRESULT Current([out, retval] IProcessDiagnosticInfo **value);
+    [propget] HRESULT HasCurrent([out, retval] boolean *value);
+    HRESULT MoveNext([out, retval] boolean *value);
+    HRESULT GetMany([in] UINT32 items_size, [out, size_is(items_size)] IProcessDiagnosticInfo **items, [out, retval] UINT32 *count);
+}
+
+[
+    object,
+    uuid(97b73627-b296-5076-b8cd-6bd8a240e966),
+    local
+]
+interface IIterable_IProcessDiagnosticInfo : IInspectable
+{
+    HRESULT First([out, retval] IIterator_IProcessDiagnosticInfo **first);
+}
+
+[
+    object,
+    uuid(74ab2473-9624-5a06-9025-6d91e622bf8e),
+    local
+]
+interface IVectorView_IProcessDiagnosticInfo : IInspectable
+{
+    HRESULT GetAt([in] UINT32 index, [out, retval] IProcessDiagnosticInfo **value);
+    [propget] HRESULT Size([out, retval] UINT32 *value);
+    HRESULT IndexOf([in] IProcessDiagnosticInfo *element, [out] UINT32 *index, [out, retval] boolean *value);
+    HRESULT GetMany([in] UINT32 start_index, [in] UINT32 items_size, [out, size_is(items_size)] IProcessDiagnosticInfo **items, [out, retval] UINT32 *count);
+}
+
+[
+    object,
+    uuid(e830b04b-300e-4ee6-a0ab-5b5f5231b434),
+    local
+]
+interface IProcessDiagnosticInfo : IInspectable
+{
+    [propget] HRESULT ProcessId([out, retval] UINT32 *value);
+    [propget] HRESULT ExecutableFileName([out, retval] HSTRING *value);
+    [propget] HRESULT Parent([out, retval] IProcessDiagnosticInfo **value);
+    [propget] HRESULT ProcessStartTime([out, retval] Windows.Foundation.DateTime *value);
+    [propget] HRESULT DiskUsage([out, retval] IProcessDiskUsage **value);
+    [propget] HRESULT MemoryUsage([out, retval] IProcessMemoryUsage **value);
+    [propget] HRESULT CpuUsage([out, retval] IProcessCpuUsage **value);
+}
+
+[
+    object,
+    uuid(9558cb1a-3d0b-49ec-ab70-4f7a112805de),
+    local
+]
+interface IProcessDiagnosticInfo2 : IInspectable
+{
+    HRESULT GetAppDiagnosticInfos([out, retval] IInspectable **result);
+    [propget] HRESULT IsPackaged([out, retval] boolean *value);
+}
+
+[
+    object,
+    uuid(2f41b260-b49f-428c-aa0e-84744f49ca95),
+    local
+]
+interface IProcessDiagnosticInfoStatics : IInspectable
+{
+    HRESULT GetForProcesses([out, retval] IVectorView_IProcessDiagnosticInfo **processes);
+    HRESULT GetForCurrentProcess([out, retval] IProcessDiagnosticInfo **processes);
+}
+
+[
+    object,
+    uuid(4a869897-9899-4a44-a29b-091663be09b6),
+    local
+]
+interface IProcessDiagnosticInfoStatics2 : IInspectable
+{
+    HRESULT TryGetForProcessId([in] UINT32 process_id, [out, retval] IProcessDiagnosticInfo **result);
+}
+
+[
+    object,
+    uuid(b08fecf0-b946-45c8-a5e3-71f5aa78f861),
+    local
+]
+interface IApplicationViewScalingStatics : IInspectable
+{
+    [propget] HRESULT DisableLayoutScaling([out, retval] boolean *value);
+    HRESULT TrySetDisableLayoutScaling([in] boolean disable_layout_scaling, [out, retval] boolean *succeeded);
+}
+
+[
+    object,
+    uuid(1394825d-62ce-4364-98d5-aa28c7fbd15b),
+    local
+]
+interface IPowerManagerStatics : IInspectable
+{
+    [propget] HRESULT EnergySaverStatus([out, retval] INT32 *value);
+    HRESULT add_EnergySaverStatusChanged([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+    HRESULT remove_EnergySaverStatusChanged([in] EventRegistrationToken token);
+    [propget] HRESULT BatteryStatus([out, retval] INT32 *value);
+    HRESULT add_BatteryStatusChanged([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+    HRESULT remove_BatteryStatusChanged([in] EventRegistrationToken token);
+    [propget] HRESULT PowerSupplyStatus([out, retval] INT32 *value);
+    HRESULT add_PowerSupplyStatusChanged([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+    HRESULT remove_PowerSupplyStatusChanged([in] EventRegistrationToken token);
+    [propget] HRESULT RemainingChargePercent([out, retval] INT32 *value);
+    HRESULT add_RemainingChargePercentChanged([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+    HRESULT remove_RemainingChargePercentChanged([in] EventRegistrationToken token);
+    [propget] HRESULT RemainingDischargeTime([out, retval] Windows.Foundation.TimeSpan *value);
+    HRESULT add_RemainingDischargeTimeChanged([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+    HRESULT remove_RemainingDischargeTimeChanged([in] EventRegistrationToken token);
+}
+
+[
+    object,
+    uuid(67a446c3-4f2e-5d56-b2e8-7707c264745b),
+    local
+]
+interface IPowerManagerStatics2 : IInspectable
+{
+    [propget] HRESULT EnergySaverStatus2([out, retval] INT32 *value);
+    [propget] HRESULT IsEnergySaverStatus2Supported([out, retval] boolean *value);
+    HRESULT add_EnergySaverStatus2Changed([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+    HRESULT remove_EnergySaverStatus2Changed([in] EventRegistrationToken token);
+}
+
+[
+    object,
+    uuid(72ed066f-70aa-40c6-9b1b-3433f7459b4e),
+    local
+]
+interface ISimpleOrientationSensorStatics : IInspectable
+{
+    HRESULT GetDefault([out, retval] IInspectable **result);
+}
+
+[
+    object,
+    uuid(a5e28b74-5a87-4a2d-becc-0f906ea061dd),
+    local
+]
+interface IAccelerometerStatics : IInspectable
+{
+    HRESULT GetDefault([out, retval] IInspectable **result);
+}
+
+[
+    object,
+    uuid(c4c4842f-d86b-4685-b2d7-3396f798d57b),
+    local
+]
+interface IAccelerometerStatics2 : IInspectable
+{
+    HRESULT GetDefaultWithReadingType([in] INT32 reading_type, [out, retval] IInspectable **result);
+}
+
+[
+    object,
+    uuid(83b6e7c9-e49d-4b39-86e6-cd554be4c5c1),
+    local
+]
+interface IGyrometerStatics : IInspectable
+{
+    HRESULT GetDefault([out, retval] IInspectable **result);
+}
+
+[
+    object,
+    uuid(c9858c3a-4e13-420a-a8d0-24f18f395401),
+    local
+]
+interface IBatteryReport : IInspectable
+{
+    [propget] HRESULT ChargeRateInMilliwatts([out, retval] IInspectable **value);
+    [propget] HRESULT DesignCapacityInMilliwattHours([out, retval] IInspectable **value);
+    [propget] HRESULT FullChargeCapacityInMilliwattHours([out, retval] IInspectable **value);
+    [propget] HRESULT RemainingCapacityInMilliwattHours([out, retval] IInspectable **value);
+    [propget] HRESULT Status([out, retval] INT32 *value);
+}
+
+[
+    object,
+    uuid(bc894fc6-0072-47c8-8b5d-614aaa7a437e),
+    local
+]
+interface IBattery : IInspectable
+{
+    [propget] HRESULT DeviceId([out, retval] HSTRING *value);
+    HRESULT GetReport([out, retval] IBatteryReport **result);
+    HRESULT add_ReportUpdated([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+    HRESULT remove_ReportUpdated([in] EventRegistrationToken token);
+}
+
+[
+    object,
+    uuid(79cd72b6-9e5e-4452-bea6-dfcd541e597f),
+    local
+]
+interface IBatteryStatics : IInspectable
+{
+    [propget] HRESULT AggregateBattery([out, retval] IBattery **result);
+    HRESULT FromIdAsync([in] HSTRING device_id, [out, retval] IInspectable **result);
+    HRESULT GetDeviceSelector([out, retval] HSTRING *result);
+}
+
+[
+    object,
+    uuid(e5732044-f49f-4b60-8dd4-5e7e3a632ac0),
+    local
+]
+interface IDisplayRequest : IInspectable
+{
+    HRESULT RequestActive();
+    HRESULT RequestRelease();
+}
+
+[
+    object,
+    uuid(819a8582-ca19-415e-bb79-9c224bfa3a73),
+    local
+]
+interface IPlatformTelemetryRegistrationSettings : IInspectable
+{
+    [propget] HRESULT StorageSize([out, retval] UINT32 *value);
+    [propput] HRESULT StorageSize([in] UINT32 value);
+    [propget] HRESULT UploadQuotaSize([out, retval] UINT32 *value);
+    [propput] HRESULT UploadQuotaSize([in] UINT32 value);
+}
+
+[
+    object,
+    uuid(4d8518ab-2292-49bd-a15a-3d71d2145112),
+    local
+]
+interface IPlatformTelemetryRegistrationResult : IInspectable
+{
+    [propget] HRESULT Status([out, retval] INT32 *value);
+}
+
+[
+    object,
+    uuid(9bf3f25d-d5c3-4eea-8dbe-9c8dbb0d9d8f),
+    local
+]
+interface IPlatformTelemetryClientStatics : IInspectable
+{
+    HRESULT Register([in] HSTRING id, [out, retval] IPlatformTelemetryRegistrationResult **result);
+    HRESULT RegisterWithSettings([in] HSTRING id, [in] IPlatformTelemetryRegistrationSettings *settings,
+                                 [out, retval] IPlatformTelemetryRegistrationResult **result);
+}
+
+[
+    object,
+    uuid(8ceddab4-7998-46d5-8dd3-184f1c5f9ab9),
+    local
+]
+interface IUserProfilePersonalizationSettings : IInspectable
+{
+    HRESULT TrySetLockScreenImageAsync([in] IInspectable *image_file, [out, retval] IInspectable **operation);
+    HRESULT TrySetWallpaperImageAsync([in] IInspectable *image_file, [out, retval] IInspectable **operation);
+}
+
+[
+    object,
+    uuid(91acb841-5037-454b-9883-bb772d08dd16),
+    local
+]
+interface IUserProfilePersonalizationSettingsStatics : IInspectable
+{
+    [propget] HRESULT Current([out, retval] IUserProfilePersonalizationSettings **value);
+    HRESULT IsSupported([out, retval] boolean *result);
+}
+
+[
+    object,
+    uuid(1ac9afce-8dd5-5c2d-b420-767d1f3b7d03),
+    local
+]
+interface IPlatformAutomaticAppSignInManagerStatics : IInspectable
+{
+    [propget] HRESULT Policy([out, retval] INT32 *value);
+}
+
+[
+    object,
+    uuid(60884631-dd3a-4576-9c8d-e8027618bdce),
+    local
+]
+interface IInteractiveSessionStatics : IInspectable
+{
+    [propget] HRESULT IsRemote([out, retval] boolean *value);
+}
+
+[
+    object,
+    uuid(87490a19-1ad9-49f4-b2e8-86738dc5ac40),
+    local
+]
+interface ITaskbarManager : IInspectable
+{
+    [propget] HRESULT IsSupported([out, retval] boolean *value);
+    [propget] HRESULT IsPinningAllowed([out, retval] boolean *value);
+    HRESULT IsCurrentAppPinnedAsync([out, retval] IInspectable **operation);
+    HRESULT IsAppListEntryPinnedAsync([in] IInspectable *entry, [out, retval] IInspectable **operation);
+    HRESULT RequestPinCurrentAppAsync([out, retval] IInspectable **operation);
+    HRESULT RequestPinAppListEntryAsync([in] IInspectable *entry, [out, retval] IInspectable **operation);
+}
+
+[
+    object,
+    uuid(db32ab74-de52-4fe6-b7b6-95ff9f8395df),
+    local
+]
+interface ITaskbarManagerStatics : IInspectable
+{
+    HRESULT GetDefault([out, retval] ITaskbarManager **result);
 }

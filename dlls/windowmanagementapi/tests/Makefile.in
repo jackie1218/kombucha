@@ -1,0 +1,5 @@
+TESTDLL = windowmanagementapi.dll
+IMPORTS = combase
+
+SOURCES = \
+	windowmanagement.c

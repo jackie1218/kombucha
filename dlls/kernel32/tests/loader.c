@@ -3068,6 +3068,40 @@ static void test_export_forwarder_dep_chain(void)
     winetest_push_context( "dynamic import of dll already loaded with DONT_RESOLVE_DLL_REFERENCES" );
     subtest_export_forwarder_dep_chain( 2, 1, FALSE, DONT_RESOLVE_DLL_REFERENCES );
     winetest_pop_context();
+
+    /* Unmatched FreeLibrary on a statically imported dependency must not unload it
+     * while the importing module is still loaded. */
+    winetest_push_context( "extra FreeLibrary on static dependency" );
+    {
+        char dep_path[MAX_PATH], imp_path[MAX_PATH];
+        HANDLE dep_file, imp_file;
+        HMODULE imp_mod, dep_mod;
+        BOOL res;
+
+        dep_file = gen_forward_chain_testdll( dep_path, NULL, TRUE, FALSE, NULL, NULL );
+        imp_file = gen_forward_chain_testdll( imp_path, dep_path, FALSE, TRUE, NULL, NULL );
+
+        imp_mod = LoadLibraryExA( imp_path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH );
+        ok( !!imp_mod, "LoadLibraryA(%s) failed, err=%lu\n", wine_dbgstr_a( imp_path ), GetLastError() );
+        dep_mod = GetModuleHandleA( dep_path );
+        ok( !!dep_mod, "expected static dependency %s to be loaded\n", wine_dbgstr_a( dep_path ) );
+
+        /* Extra unmatched FreeLibrary calls on dep_mod must keep dep_mod loaded */
+        FreeLibrary( dep_mod );
+        ok( GetModuleHandleA( dep_path ) == dep_mod, "static dependency was prematurely unloaded (1)\n" );
+        FreeLibrary( dep_mod );
+        ok( GetModuleHandleA( dep_path ) == dep_mod, "static dependency was prematurely unloaded (2)\n" );
+
+        /* Unloading the importer must cleanly unload both */
+        res = FreeLibrary( imp_mod );
+        ok( res, "FreeLibrary(imp_mod) failed, err=%lu\n", GetLastError() );
+        ok( !GetModuleHandleA( imp_path ), "importer should be unloaded\n" );
+        ok( !GetModuleHandleA( dep_path ), "static dependency should be unloaded after importer\n" );
+
+        CloseHandle( imp_file );
+        CloseHandle( dep_file );
+    }
+    winetest_pop_context();
 }
 
 static void test_export_forwarder_loop(void)

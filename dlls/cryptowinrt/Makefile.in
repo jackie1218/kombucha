@@ -1,10 +1,11 @@
 MODULE = cryptowinrt.dll
-IMPORTS = combase bcrypt uuid
+IMPORTS = combase ole32 bcrypt uuid
 DELAYIMPORTS = crypt32
 
 SOURCES = \
 	async.c \
 	async_private.idl \
 	classes.idl \
+	core.c \
 	credentials.c \
 	main.c

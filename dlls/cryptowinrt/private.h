@@ -1,6 +1,7 @@
 /* CryptoWinRT Implementation
  *
  * Copyright (C) 2022 Mohamad Al-Jaf
+ * Copyright 2026 Kombucha contributors
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -31,18 +32,40 @@
 
 #define WIDL_using_Windows_Foundation
 #define WIDL_using_Windows_Foundation_Collections
-#include "windows.foundation.h"
 #define WIDL_using_Windows_Storage_Streams
-#include "windows.storage.streams.h"
 #define WIDL_using_Windows_Security_Credentials
+#define WIDL_using_Windows_Security_Cryptography
+#define WIDL_using_Windows_Security_Cryptography_Core
+#include "windows.foundation.h"
+#include "windows.storage.streams.h"
 #include "windows.security.credentials.h"
+#include "windows.security.cryptography.h"
+#include "windows.security.cryptography.core.h"
 
 #include "async_private.h"
 
 extern IActivationFactory *credentials_activation_factory;
+extern IActivationFactory *hash_algorithm_names_factory;
+extern IActivationFactory *hash_algorithm_provider_factory;
+extern IActivationFactory *mac_algorithm_names_factory;
+extern IActivationFactory *mac_algorithm_provider_factory;
+extern IActivationFactory *symmetric_algorithm_names_factory;
+extern IActivationFactory *symmetric_key_provider_factory;
+extern IActivationFactory *asymmetric_algorithm_names_factory;
+extern IActivationFactory *asymmetric_key_provider_factory;
+extern IActivationFactory *kdf_algorithm_names_factory;
+extern IActivationFactory *kdf_algorithm_provider_factory;
+extern IActivationFactory *kdf_parameters_factory;
+extern IActivationFactory *ecc_curve_names_factory;
+extern IActivationFactory *cryptographic_engine_factory;
+
+extern HRESULT crypto_buffer_create( UINT32 capacity, UINT32 length, const BYTE *data, IBuffer **out );
+extern HRESULT crypto_buffer_get_bytes( IBuffer *buffer, const BYTE **data, UINT32 *length );
 
 extern HRESULT async_operation_boolean_create( IUnknown *invoker, IUnknown *param, async_operation_callback callback,
                                                IAsyncOperation_boolean **out );
+extern HRESULT async_operation_buffer_create( IBuffer *result_buffer, HRESULT result_hr,
+                                              IAsyncOperation_IBuffer **out );
 
 #define DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from, iface_mem, expr )             \
     static inline impl_type *impl_from( iface_type *iface )                                        \

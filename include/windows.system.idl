@@ -28,9 +28,22 @@ import "windowscontracts.idl";
 import "windows.foundation.idl";
 import "windows.storage.idl";
 import "windows.storage.streams.idl";
+import "windows.ui.popups.idl";
 
 namespace Windows.Foundation.Collections {
     interface IPropertySet;
+    runtimeclass ValueSet;
+}
+
+namespace Windows.Storage {
+    interface IStorageFile;
+    interface IStorageFolder;
+    interface IStorageItem;
+    runtimeclass StorageFile;
+}
+
+namespace Windows.Storage.Search {
+    interface IStorageFileQueryResult;
 }
 
 namespace Windows.Storage.Streams {
@@ -39,14 +52,27 @@ namespace Windows.Storage.Streams {
 
 namespace Windows.System
 {
+    typedef enum AppMemoryUsageLevel AppMemoryUsageLevel;
     typedef enum DispatcherQueuePriority DispatcherQueuePriority;
+    typedef enum LaunchFileStatus LaunchFileStatus;
+    typedef enum LaunchQuerySupportStatus LaunchQuerySupportStatus;
+    typedef enum LaunchQuerySupportType LaunchQuerySupportType;
+    typedef enum LaunchUriStatus LaunchUriStatus;
     typedef enum ProcessorArchitecture ProcessorArchitecture;
+    typedef enum UserAgeConsentGroup UserAgeConsentGroup;
+    typedef enum UserAgeConsentResult UserAgeConsentResult;
+    typedef enum UserAgeVerificationStatus UserAgeVerificationStatus;
     typedef enum UserAuthenticationStatus UserAuthenticationStatus;
     typedef enum UserPictureSize UserPictureSize;
     typedef enum UserType UserType;
+    typedef enum UserWatcherStatus UserWatcherStatus;
+    typedef enum UserWatcherUpdateKind UserWatcherUpdateKind;
     typedef enum VirtualKey VirtualKey;
     typedef enum VirtualKeyModifiers VirtualKeyModifiers;
 
+    interface IAppMemoryReport;
+    interface IAppMemoryReport2;
+    interface IAppMemoryUsageLimitChangingEventArgs;
     interface IDispatcherQueue;
     interface IDispatcherQueue2;
     interface IDispatcherQueueController;
@@ -54,28 +80,215 @@ namespace Windows.System
     interface IDispatcherQueueShutdownStartingEventArgs;
     interface IDispatcherQueueStatics;
     interface IDispatcherQueueTimer;
+    interface IFolderLauncherOptions;
+    interface IKnownUserPropertiesStatics;
+    interface IKnownUserPropertiesStatics2;
+    interface ILaunchUriResult;
+    interface ILauncherOptions;
+    interface ILauncherOptions2;
+    interface ILauncherOptions3;
+    interface ILauncherOptions4;
+    interface ILauncherStatics;
+    interface ILauncherStatics2;
+    interface ILauncherStatics3;
+    interface ILauncherStatics4;
+    interface ILauncherStatics5;
+    interface ILauncherUIOptions;
+    interface ILauncherViewOptions;
+    interface IMemoryManagerStatics;
+    interface IMemoryManagerStatics2;
+    interface IMemoryManagerStatics3;
+    interface IMemoryManagerStatics4;
+    interface IProcessMemoryReport;
     interface IUser;
-    interface IUserStatics;
+    interface IUser2;
+    interface IUser3;
+    interface IUser4;
+    interface IUserAgeRange;
+    interface IUserAuthenticationStatusChangeDeferral;
+    interface IUserAuthenticationStatusChangingEventArgs;
     interface IUserChangedEventArgs;
     interface IUserChangedEventArgs2;
+    interface IUserPicker;
+    interface IUserPickerStatics;
+    interface IUserStatics;
+    interface IUserStatics2;
+    interface IUserWatcher;
 
+    runtimeclass AppMemoryReport;
+    runtimeclass AppMemoryUsageLimitChangingEventArgs;
     runtimeclass DispatcherQueue;
     runtimeclass DispatcherQueueController;
     runtimeclass DispatcherQueueShutdownStartingEventArgs;
     runtimeclass DispatcherQueueTimer;
+    runtimeclass FolderLauncherOptions;
+    runtimeclass KnownUserProperties;
+    runtimeclass LaunchUriResult;
+    runtimeclass Launcher;
+    runtimeclass LauncherOptions;
+    runtimeclass LauncherUIOptions;
+    runtimeclass MemoryManager;
+    runtimeclass ProcessMemoryReport;
     runtimeclass User;
+    runtimeclass UserAgeRange;
+    runtimeclass UserAuthenticationStatusChangeDeferral;
+    runtimeclass UserAuthenticationStatusChangingEventArgs;
     runtimeclass UserChangedEventArgs;
+    runtimeclass UserPicker;
+    runtimeclass UserWatcher;
 
     declare
     {
+        interface Windows.Foundation.Collections.IIterable<Windows.Storage.IStorageItem *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Storage.IStorageItem *>;
+        interface Windows.Foundation.Collections.IVector<Windows.Storage.IStorageItem *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Storage.IStorageItem *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.System.User *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.System.User *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.System.User *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.System.UserWatcherUpdateKind>;
+        interface Windows.Foundation.Collections.IIterator<Windows.System.UserWatcherUpdateKind>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.System.UserWatcherUpdateKind>;
         interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IPropertySet *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVectorView<Windows.System.User *> *>;
         interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Storage.Streams.IRandomAccessStreamReference *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.System.LaunchQuerySupportStatus>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.System.LaunchUriResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.System.LaunchUriStatus>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.System.User *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.System.UserAgeConsentResult>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.System.UserAgeRange *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.System.UserAgeVerificationStatus>;
         interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IPropertySet *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.System.User *> *>;
         interface Windows.Foundation.IAsyncOperation<Windows.Storage.Streams.IRandomAccessStreamReference *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.System.LaunchQuerySupportStatus>;
+        interface Windows.Foundation.IAsyncOperation<Windows.System.LaunchUriResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.System.LaunchUriStatus>;
+        interface Windows.Foundation.IAsyncOperation<Windows.System.User *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.System.UserAgeConsentResult>;
+        interface Windows.Foundation.IAsyncOperation<Windows.System.UserAgeRange *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.System.UserAgeVerificationStatus>;
+        interface Windows.Foundation.EventHandler<Windows.System.AppMemoryUsageLimitChangingEventArgs *>;
         interface Windows.Foundation.TypedEventHandler<Windows.System.DispatcherQueue *, IInspectable *>;
         interface Windows.Foundation.TypedEventHandler<Windows.System.DispatcherQueue *, Windows.System.DispatcherQueueShutdownStartingEventArgs *>;
         interface Windows.Foundation.TypedEventHandler<Windows.System.DispatcherQueueTimer *, IInspectable *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.System.UserWatcher *, IInspectable *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.System.UserWatcher *, Windows.System.UserAuthenticationStatusChangingEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.System.UserWatcher *, Windows.System.UserChangedEventArgs *>;
     }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum AppMemoryUsageLevel
+    {
+        Low       = 0,
+        Medium    = 1,
+        High      = 2,
+        [contract(Windows.Foundation.UniversalApiContract, 3.0)]
+        OverLimit = 3,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum LaunchFileStatus
+    {
+        Success              = 0,
+        AppUnavailable       = 1,
+        DeniedByPolicy       = 2,
+        FileTypeNotSupported = 3,
+        Unknown              = 4,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum LaunchQuerySupportStatus
+    {
+        Available       = 0,
+        AppNotInstalled = 1,
+        AppUnavailable  = 2,
+        NotSupported    = 3,
+        Unknown         = 4,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum LaunchQuerySupportType
+    {
+        Uri           = 0,
+        UriForResults = 1,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum LaunchUriStatus
+    {
+        Success             = 0,
+        AppUnavailable      = 1,
+        ProtocolUnavailable = 2,
+        Unknown             = 3,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 10.0)
+    ]
+    enum UserAgeConsentGroup
+    {
+        Child = 0,
+        Minor = 1,
+        Adult = 2,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 10.0)
+    ]
+    enum UserAgeConsentResult
+    {
+        NotEnforced = 0,
+        Included    = 1,
+        NotIncluded = 2,
+        Unknown     = 3,
+        Ambiguous   = 4,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 14.0)
+    ]
+    enum UserAgeVerificationStatus
+    {
+        NotApplicable          = 0,
+        TemporarilyUnavailable = 1,
+        Unverified             = 2,
+        OptedOut               = 3,
+        Verified               = 4,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum UserWatcherStatus
+    {
+        Created              = 0,
+        Started              = 1,
+        EnumerationCompleted = 2,
+        Stopping             = 3,
+        Stopped              = 4,
+        Aborted              = 5,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 10.0)
+    ]
+    enum UserWatcherUpdateKind
+    {
+        Properties = 0,
+        Picture    = 1,
+    };
 
     [
         contract(Windows.Foundation.UniversalApiContract, 5.0)
@@ -489,6 +702,557 @@ namespace Windows.System
     }
 
     [
+        contract(Windows.Foundation.UniversalApiContract, 10.0),
+        exclusiveto(Windows.System.UserChangedEventArgs),
+        uuid(6b2ccb44-6f01-560c-97ad-fc7f32ec581f)
+    ]
+    interface IUserChangedEventArgs2 : IInspectable
+    {
+        [propget] HRESULT ChangedPropertyKinds([out, retval] Windows.Foundation.Collections.IVectorView<Windows.System.UserWatcherUpdateKind> **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.User),
+        uuid(155eb23b-242a-45e0-a2e9-3171fc6a7fdd)
+    ]
+    interface IUserStatics : IInspectable
+    {
+        HRESULT CreateWatcher([out, retval] Windows.System.UserWatcher **result);
+        [overload("FindAllAsync")]
+        HRESULT FindAllAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.System.User *> *> **operation);
+        [overload("FindAllAsync")]
+        HRESULT FindAllAsyncByType([in] Windows.System.UserType type,
+                                   [out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.System.User *> *> **operation);
+        [overload("FindAllAsync")]
+        HRESULT FindAllAsyncByTypeAndStatus([in] Windows.System.UserType type,
+                                            [in] Windows.System.UserAuthenticationStatus status,
+                                            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.System.User *> *> **operation);
+        HRESULT GetFromId([in] HSTRING non_roamable_id, [out, retval] Windows.System.User **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 10.0),
+        exclusiveto(Windows.System.User),
+        uuid(74a37e11-2eb5-4487-b0d5-2c6790e013e9)
+    ]
+    interface IUserStatics2 : IInspectable
+    {
+        HRESULT GetDefault([out, retval] Windows.System.User **result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 10.0),
+        exclusiveto(Windows.System.User),
+        uuid(98ba5628-a6e3-518e-89d9-d3b2b1991a10)
+    ]
+    interface IUser2 : IInspectable
+    {
+        HRESULT CheckUserAgeConsentGroupAsync([in] Windows.System.UserAgeConsentGroup consent_group,
+                                              [out, retval] Windows.Foundation.IAsyncOperation<Windows.System.UserAgeConsentResult> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 14.0),
+        exclusiveto(Windows.System.User),
+        uuid(520e18e2-f00d-53d1-a9f6-88c697561dc0)
+    ]
+    interface IUser3 : IInspectable
+    {
+        HRESULT GetUserAgeRangeAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.System.UserAgeRange *> **operation);
+        HRESULT GetAgeVerificationStatusAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.System.UserAgeVerificationStatus> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 14.0),
+        exclusiveto(Windows.System.User),
+        uuid(6ea5bfa1-7433-5a5f-b15c-be429485c6b6)
+    ]
+    interface IUser4 : IInspectable
+    {
+        HRESULT CheckAgeStatusAsync([in] Windows.System.UserAgeConsentGroup consent_group,
+                                    [out, retval] Windows.Foundation.IAsyncOperation<Windows.System.UserAgeConsentResult> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 14.0),
+        exclusiveto(Windows.System.UserAgeRange),
+        uuid(d002ffca-8130-5f64-be0f-e66adb64dd12)
+    ]
+    interface IUserAgeRange : IInspectable
+    {
+        [propget] HRESULT Lower([out, retval] INT32 *value);
+        [propget] HRESULT Upper([out, retval] INT32 *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.UserAuthenticationStatusChangeDeferral),
+        uuid(88b59568-bb30-42fb-a270-e9902e40efa7)
+    ]
+    interface IUserAuthenticationStatusChangeDeferral : IInspectable
+    {
+        HRESULT Complete();
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.UserAuthenticationStatusChangingEventArgs),
+        uuid(8c030f28-a711-4c1e-ab48-04179c15938f)
+    ]
+    interface IUserAuthenticationStatusChangingEventArgs : IInspectable
+    {
+        HRESULT GetDeferral([out, retval] Windows.System.UserAuthenticationStatusChangeDeferral **result);
+        [propget] HRESULT User([out, retval] Windows.System.User **value);
+        [propget] HRESULT NewStatus([out, retval] Windows.System.UserAuthenticationStatus *value);
+        [propget] HRESULT CurrentStatus([out, retval] Windows.System.UserAuthenticationStatus *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.UserWatcher),
+        uuid(155eb23b-242a-45e0-a2e9-3171fc6a7fbb)
+    ]
+    interface IUserWatcher : IInspectable
+    {
+        [propget] HRESULT Status([out, retval] Windows.System.UserWatcherStatus *value);
+        HRESULT Start();
+        HRESULT Stop();
+        [eventadd] HRESULT Added([in] Windows.Foundation.TypedEventHandler<Windows.System.UserWatcher *, Windows.System.UserChangedEventArgs *> *handler,
+                                 [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Added([in] EventRegistrationToken token);
+        [eventadd] HRESULT Removed([in] Windows.Foundation.TypedEventHandler<Windows.System.UserWatcher *, Windows.System.UserChangedEventArgs *> *handler,
+                                   [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Removed([in] EventRegistrationToken token);
+        [eventadd] HRESULT Updated([in] Windows.Foundation.TypedEventHandler<Windows.System.UserWatcher *, Windows.System.UserChangedEventArgs *> *handler,
+                                   [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Updated([in] EventRegistrationToken token);
+        [eventadd] HRESULT AuthenticationStatusChanged([in] Windows.Foundation.TypedEventHandler<Windows.System.UserWatcher *, Windows.System.UserChangedEventArgs *> *handler,
+                                                       [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT AuthenticationStatusChanged([in] EventRegistrationToken token);
+        [eventadd] HRESULT AuthenticationStatusChanging([in] Windows.Foundation.TypedEventHandler<Windows.System.UserWatcher *, Windows.System.UserAuthenticationStatusChangingEventArgs *> *handler,
+                                                        [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT AuthenticationStatusChanging([in] EventRegistrationToken token);
+        [eventadd] HRESULT EnumerationCompleted([in] Windows.Foundation.TypedEventHandler<Windows.System.UserWatcher *, IInspectable *> *handler,
+                                                [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT EnumerationCompleted([in] EventRegistrationToken token);
+        [eventadd] HRESULT Stopped([in] Windows.Foundation.TypedEventHandler<Windows.System.UserWatcher *, IInspectable *> *handler,
+                                   [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Stopped([in] EventRegistrationToken token);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.KnownUserProperties),
+        uuid(7755911a-70c5-48e5-b637-5ba3441e4ee4)
+    ]
+    interface IKnownUserPropertiesStatics : IInspectable
+    {
+        [propget] HRESULT DisplayName([out, retval] HSTRING *value);
+        [propget] HRESULT FirstName([out, retval] HSTRING *value);
+        [propget] HRESULT LastName([out, retval] HSTRING *value);
+        [propget] HRESULT ProviderName([out, retval] HSTRING *value);
+        [propget] HRESULT AccountName([out, retval] HSTRING *value);
+        [propget] HRESULT GuestHost([out, retval] HSTRING *value);
+        [propget] HRESULT PrincipalName([out, retval] HSTRING *value);
+        [propget] HRESULT DomainName([out, retval] HSTRING *value);
+        [propget] HRESULT SessionInitiationProtocolUri([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 10.0),
+        exclusiveto(Windows.System.KnownUserProperties),
+        uuid(5b450782-f620-577e-b1b3-dd56644d79b1)
+    ]
+    interface IKnownUserPropertiesStatics2 : IInspectable
+    {
+        [propget] HRESULT AgeEnforcementRegion([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.UserPicker),
+        uuid(de3290dc-7e73-4df6-a1ae-4d7eca82b40d)
+    ]
+    interface IUserPickerStatics : IInspectable
+    {
+        HRESULT IsSupported([out, retval] boolean *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.UserPicker),
+        uuid(7d548008-f1e3-4a6c-8ddc-a9bb0f488aed)
+    ]
+    interface IUserPicker : IInspectable
+    {
+        [propget] HRESULT AllowGuestAccounts([out, retval] boolean *value);
+        [propput] HRESULT AllowGuestAccounts([in] boolean value);
+        [propget] HRESULT SuggestedSelectedUser([out, retval] Windows.System.User **value);
+        [propput] HRESULT SuggestedSelectedUser([in] Windows.System.User *value);
+        HRESULT PickSingleUserAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.System.User *> **pick_single_user_operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(8a9b29f1-7ca7-49de-9bd3-3c5b7184f616)
+    ]
+    interface ILauncherViewOptions : IInspectable
+    {
+        /* Windows.UI.ViewManagement.ViewSizePreference (INT32 ABI; avoids circular import with windows.ui.viewmanagement.idl) */
+        [propget] HRESULT DesiredRemainingView([out, retval] INT32 *value);
+        [propput] HRESULT DesiredRemainingView([in] INT32 value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.LauncherUIOptions),
+        uuid(1b25da6e-8aa6-41e9-8251-4165f5985f49)
+    ]
+    interface ILauncherUIOptions : IInspectable
+    {
+        [propget] HRESULT InvocationPoint([out, retval] Windows.Foundation.IReference<Windows.Foundation.Point> **value);
+        [propput] HRESULT InvocationPoint([in] Windows.Foundation.IReference<Windows.Foundation.Point> *value);
+        [propget] HRESULT SelectionRect([out, retval] Windows.Foundation.IReference<Windows.Foundation.Rect> **value);
+        [propput] HRESULT SelectionRect([in] Windows.Foundation.IReference<Windows.Foundation.Rect> *value);
+        [propget] HRESULT PreferredPlacement([out, retval] Windows.UI.Popups.Placement *value);
+        [propput] HRESULT PreferredPlacement([in] Windows.UI.Popups.Placement value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.LauncherOptions),
+        uuid(bafa21d8-b071-4cd8-853e-341203e557d3)
+    ]
+    interface ILauncherOptions : IInspectable
+    {
+        [propget] HRESULT TreatAsUntrusted([out, retval] boolean *value);
+        [propput] HRESULT TreatAsUntrusted([in] boolean value);
+        [propget] HRESULT DisplayApplicationPicker([out, retval] boolean *value);
+        [propput] HRESULT DisplayApplicationPicker([in] boolean value);
+        [propget] HRESULT UI([out, retval] Windows.System.LauncherUIOptions **value);
+        [propget] HRESULT PreferredApplicationPackageFamilyName([out, retval] HSTRING *value);
+        [propput] HRESULT PreferredApplicationPackageFamilyName([in] HSTRING value);
+        [propget] HRESULT PreferredApplicationDisplayName([out, retval] HSTRING *value);
+        [propput] HRESULT PreferredApplicationDisplayName([in] HSTRING value);
+        [propget] HRESULT FallbackUri([out, retval] Windows.Foundation.Uri **value);
+        [propput] HRESULT FallbackUri([in] Windows.Foundation.Uri *value);
+        [propget] HRESULT ContentType([out, retval] HSTRING *value);
+        [propput] HRESULT ContentType([in] HSTRING value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.LauncherOptions),
+        uuid(3ba08eb4-6e40-4dce-a1a3-2f53950afb49)
+    ]
+    interface ILauncherOptions2 : IInspectable
+    {
+        [propget] HRESULT TargetApplicationPackageFamilyName([out, retval] HSTRING *value);
+        [propput] HRESULT TargetApplicationPackageFamilyName([in] HSTRING value);
+        [propget] HRESULT NeighboringFilesQuery([out, retval] Windows.Storage.Search.IStorageFileQueryResult **value);
+        [propput] HRESULT NeighboringFilesQuery([in] Windows.Storage.Search.IStorageFileQueryResult *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.System.LauncherOptions),
+        uuid(f0770655-4b63-4e3a-9107-4e687841923a)
+    ]
+    interface ILauncherOptions3 : IInspectable
+    {
+        [propget] HRESULT IgnoreAppUriHandlers([out, retval] boolean *value);
+        [propput] HRESULT IgnoreAppUriHandlers([in] boolean value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0),
+        exclusiveto(Windows.System.LauncherOptions),
+        uuid(ef6fd10e-e6fb-4814-a44e-57e8b9d9a01b)
+    ]
+    interface ILauncherOptions4 : IInspectable
+    {
+        [propget] HRESULT LimitPickerToCurrentAppAndAppUriHandlers([out, retval] boolean *value);
+        [propput] HRESULT LimitPickerToCurrentAppAndAppUriHandlers([in] boolean value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.LaunchUriResult),
+        uuid(ec27a8df-f6d5-45ca-913a-70a40c5c8221)
+    ]
+    interface ILaunchUriResult : IInspectable
+    {
+        [propget] HRESULT Status([out, retval] Windows.System.LaunchUriStatus *value);
+        [propget] HRESULT Result([out, retval] Windows.Foundation.Collections.ValueSet **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.FolderLauncherOptions),
+        uuid(bb91c27d-6b87-432a-bd04-776c6f5fb2ab)
+    ]
+    interface IFolderLauncherOptions : IInspectable
+    {
+        [propget] HRESULT ItemsToSelect([out, retval] Windows.Foundation.Collections.IVector<Windows.Storage.IStorageItem *> **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.Launcher),
+        uuid(277151c3-9e3e-42f6-91a4-5dfdeb232451)
+    ]
+    interface ILauncherStatics : IInspectable
+    {
+        [overload("LaunchFileAsync")]
+        HRESULT LaunchFileAsync([in] Windows.Storage.IStorageFile *file,
+                                [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        [overload("LaunchFileAsync")]
+        HRESULT LaunchFileWithOptionsAsync([in] Windows.Storage.IStorageFile *file,
+                                           [in] Windows.System.LauncherOptions *options,
+                                           [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        [overload("LaunchUriAsync")]
+        HRESULT LaunchUriAsync([in] Windows.Foundation.Uri *uri,
+                               [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        [overload("LaunchUriAsync")]
+        HRESULT LaunchUriWithOptionsAsync([in] Windows.Foundation.Uri *uri,
+                                          [in] Windows.System.LauncherOptions *options,
+                                          [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.Launcher),
+        uuid(59ba2fbb-24cb-4c02-a4c4-8294569d54f1)
+    ]
+    interface ILauncherStatics2 : IInspectable
+    {
+        [overload("LaunchUriForResultsAsync")]
+        HRESULT LaunchUriForResultsAsync([in] Windows.Foundation.Uri *uri,
+                                         [in] Windows.System.LauncherOptions *options,
+                                         [out, retval] Windows.Foundation.IAsyncOperation<Windows.System.LaunchUriResult *> **operation);
+        [overload("LaunchUriForResultsAsync")]
+        HRESULT LaunchUriForResultsWithDataAsync([in] Windows.Foundation.Uri *uri,
+                                                 [in] Windows.System.LauncherOptions *options,
+                                                 [in] Windows.Foundation.Collections.ValueSet *input_data,
+                                                 [out, retval] Windows.Foundation.IAsyncOperation<Windows.System.LaunchUriResult *> **operation);
+        [overload("LaunchUriAsync")]
+        HRESULT LaunchUriWithDataAsync([in] Windows.Foundation.Uri *uri,
+                                       [in] Windows.System.LauncherOptions *options,
+                                       [in] Windows.Foundation.Collections.ValueSet *input_data,
+                                       [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        [overload("QueryUriSupportAsync")]
+        HRESULT QueryUriSupportAsync([in] Windows.Foundation.Uri *uri,
+                                     [in] Windows.System.LaunchQuerySupportType launch_query_support_type,
+                                     [out, retval] Windows.Foundation.IAsyncOperation<Windows.System.LaunchQuerySupportStatus> **operation);
+        [overload("QueryUriSupportAsync")]
+        HRESULT QueryUriSupportWithPackageFamilyNameAsync([in] Windows.Foundation.Uri *uri,
+                                                          [in] Windows.System.LaunchQuerySupportType launch_query_support_type,
+                                                          [in] HSTRING package_family_name,
+                                                          [out, retval] Windows.Foundation.IAsyncOperation<Windows.System.LaunchQuerySupportStatus> **operation);
+        [overload("QueryFileSupportAsync")]
+        HRESULT QueryFileSupportAsync([in] Windows.Storage.StorageFile *file,
+                                      [out, retval] Windows.Foundation.IAsyncOperation<Windows.System.LaunchQuerySupportStatus> **operation);
+        [overload("QueryFileSupportAsync")]
+        HRESULT QueryFileSupportWithPackageFamilyNameAsync([in] Windows.Storage.StorageFile *file,
+                                                           [in] HSTRING package_family_name,
+                                                           [out, retval] Windows.Foundation.IAsyncOperation<Windows.System.LaunchQuerySupportStatus> **operation);
+        /* IAsyncOperation<IVectorView<Windows.ApplicationModel.AppInfo *> *> (avoid circular import with windows.applicationmodel.idl) */
+        [overload("FindUriSchemeHandlersAsync")]
+        HRESULT FindUriSchemeHandlersAsync([in] HSTRING scheme,
+                                           [out, retval] IInspectable **operation);
+        [overload("FindUriSchemeHandlersAsync")]
+        HRESULT FindUriSchemeHandlersWithLaunchUriTypeAsync([in] HSTRING scheme,
+                                                            [in] Windows.System.LaunchQuerySupportType launch_query_support_type,
+                                                            [out, retval] IInspectable **operation);
+        HRESULT FindFileHandlersAsync([in] HSTRING extension,
+                                      [out, retval] IInspectable **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.Launcher),
+        uuid(234261a8-9db3-4683-aa42-dc6f51d33847)
+    ]
+    interface ILauncherStatics3 : IInspectable
+    {
+        [overload("LaunchFolderAsync")]
+        HRESULT LaunchFolderAsync([in] Windows.Storage.IStorageFolder *folder,
+                                  [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        [overload("LaunchFolderAsync")]
+        HRESULT LaunchFolderWithOptionsAsync([in] Windows.Storage.IStorageFolder *folder,
+                                             [in] Windows.System.FolderLauncherOptions *options,
+                                             [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.System.Launcher),
+        uuid(b9ec819f-b5a5-41c6-b3b3-dd1b3178bcf2)
+    ]
+    interface ILauncherStatics4 : IInspectable
+    {
+        [overload("QueryAppUriSupportAsync")]
+        HRESULT QueryAppUriSupportAsync([in] Windows.Foundation.Uri *uri,
+                                        [out, retval] Windows.Foundation.IAsyncOperation<Windows.System.LaunchQuerySupportStatus> **operation);
+        [overload("QueryAppUriSupportAsync")]
+        HRESULT QueryAppUriSupportWithPackageFamilyNameAsync([in] Windows.Foundation.Uri *uri,
+                                                             [in] HSTRING package_family_name,
+                                                             [out, retval] Windows.Foundation.IAsyncOperation<Windows.System.LaunchQuerySupportStatus> **operation);
+        /* IAsyncOperation<IVectorView<Windows.ApplicationModel.AppInfo *> *> */
+        HRESULT FindAppUriHandlersAsync([in] Windows.Foundation.Uri *uri,
+                                        [out, retval] IInspectable **operation);
+        [overload("LaunchUriForUserAsync")]
+        HRESULT LaunchUriForUserAsync([in] Windows.System.User *user,
+                                      [in] Windows.Foundation.Uri *uri,
+                                      [out, retval] Windows.Foundation.IAsyncOperation<Windows.System.LaunchUriStatus> **operation);
+        [overload("LaunchUriForUserAsync")]
+        HRESULT LaunchUriWithOptionsForUserAsync([in] Windows.System.User *user,
+                                                 [in] Windows.Foundation.Uri *uri,
+                                                 [in] Windows.System.LauncherOptions *options,
+                                                 [out, retval] Windows.Foundation.IAsyncOperation<Windows.System.LaunchUriStatus> **operation);
+        [overload("LaunchUriForUserAsync")]
+        HRESULT LaunchUriWithDataForUserAsync([in] Windows.System.User *user,
+                                              [in] Windows.Foundation.Uri *uri,
+                                              [in] Windows.System.LauncherOptions *options,
+                                              [in] Windows.Foundation.Collections.ValueSet *input_data,
+                                              [out, retval] Windows.Foundation.IAsyncOperation<Windows.System.LaunchUriStatus> **operation);
+        [overload("LaunchUriForResultsForUserAsync")]
+        HRESULT LaunchUriForResultsForUserAsync([in] Windows.System.User *user,
+                                                [in] Windows.Foundation.Uri *uri,
+                                                [in] Windows.System.LauncherOptions *options,
+                                                [out, retval] Windows.Foundation.IAsyncOperation<Windows.System.LaunchUriResult *> **operation);
+        [overload("LaunchUriForResultsForUserAsync")]
+        HRESULT LaunchUriForResultsWithDataForUserAsync([in] Windows.System.User *user,
+                                                        [in] Windows.Foundation.Uri *uri,
+                                                        [in] Windows.System.LauncherOptions *options,
+                                                        [in] Windows.Foundation.Collections.ValueSet *input_data,
+                                                        [out, retval] Windows.Foundation.IAsyncOperation<Windows.System.LaunchUriResult *> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 8.0),
+        exclusiveto(Windows.System.Launcher),
+        uuid(5b24ef84-d895-5fea-9153-1ac49aed9ba9)
+    ]
+    interface ILauncherStatics5 : IInspectable
+    {
+        [overload("LaunchFolderPathAsync")]
+        HRESULT LaunchFolderPathAsync([in] HSTRING path,
+                                      [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        [overload("LaunchFolderPathAsync")]
+        HRESULT LaunchFolderPathWithOptionsAsync([in] HSTRING path,
+                                                 [in] Windows.System.FolderLauncherOptions *options,
+                                                 [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        [overload("LaunchFolderPathForUserAsync")]
+        HRESULT LaunchFolderPathForUserAsync([in] Windows.System.User *user,
+                                             [in] HSTRING path,
+                                             [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        [overload("LaunchFolderPathForUserAsync")]
+        HRESULT LaunchFolderPathWithOptionsForUserAsync([in] Windows.System.User *user,
+                                                        [in] HSTRING path,
+                                                        [in] Windows.System.FolderLauncherOptions *options,
+                                                        [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.AppMemoryReport),
+        uuid(6d65339b-4d6f-45bc-9c5e-e49b3ff2758d)
+    ]
+    interface IAppMemoryReport : IInspectable
+    {
+        [propget] HRESULT PrivateCommitUsage([out, retval] UINT64 *value);
+        [propget] HRESULT PeakPrivateCommitUsage([out, retval] UINT64 *value);
+        [propget] HRESULT TotalCommitUsage([out, retval] UINT64 *value);
+        [propget] HRESULT TotalCommitLimit([out, retval] UINT64 *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.System.AppMemoryReport),
+        uuid(5f7f3738-51b7-42dc-b7ed-79ba46d28857)
+    ]
+    interface IAppMemoryReport2 : IInspectable
+    {
+        [propget] HRESULT ExpectedTotalCommitLimit([out, retval] UINT64 *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.ProcessMemoryReport),
+        uuid(087305a8-9b70-4782-8741-3a982b6ce5e4)
+    ]
+    interface IProcessMemoryReport : IInspectable
+    {
+        [propget] HRESULT PrivateWorkingSetUsage([out, retval] UINT64 *value);
+        [propget] HRESULT TotalWorkingSetUsage([out, retval] UINT64 *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.AppMemoryUsageLimitChangingEventArgs),
+        uuid(79f86664-feca-4da5-9e40-2bc63efdc979)
+    ]
+    interface IAppMemoryUsageLimitChangingEventArgs : IInspectable
+    {
+        [propget] HRESULT OldLimit([out, retval] UINT64 *value);
+        [propget] HRESULT NewLimit([out, retval] UINT64 *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.MemoryManager),
+        uuid(5c6c279c-d7ca-4779-9188-4057219ce64c)
+    ]
+    interface IMemoryManagerStatics : IInspectable
+    {
+        [propget] HRESULT AppMemoryUsage([out, retval] UINT64 *value);
+        [propget] HRESULT AppMemoryUsageLimit([out, retval] UINT64 *value);
+        [propget] HRESULT AppMemoryUsageLevel([out, retval] Windows.System.AppMemoryUsageLevel *value);
+        [eventadd] HRESULT AppMemoryUsageIncreased([in] Windows.Foundation.EventHandler<IInspectable *> *handler,
+                                                   [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT AppMemoryUsageIncreased([in] EventRegistrationToken token);
+        [eventadd] HRESULT AppMemoryUsageDecreased([in] Windows.Foundation.EventHandler<IInspectable *> *handler,
+                                                   [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT AppMemoryUsageDecreased([in] EventRegistrationToken token);
+        [eventadd] HRESULT AppMemoryUsageLimitChanging([in] Windows.Foundation.EventHandler<Windows.System.AppMemoryUsageLimitChangingEventArgs *> *handler,
+                                                       [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT AppMemoryUsageLimitChanging([in] EventRegistrationToken token);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.MemoryManager),
+        uuid(6eee351f-6d62-423f-9479-b01f9c9f7669)
+    ]
+    interface IMemoryManagerStatics2 : IInspectable
+    {
+        HRESULT GetAppMemoryReport([out, retval] Windows.System.AppMemoryReport **memory_report);
+        HRESULT GetProcessMemoryReport([out, retval] Windows.System.ProcessMemoryReport **memory_report);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 2.0),
+        exclusiveto(Windows.System.MemoryManager),
+        uuid(149b59ce-92ad-4e35-89eb-50dfb4c0d91c)
+    ]
+    interface IMemoryManagerStatics3 : IInspectable
+    {
+        HRESULT TrySetAppMemoryUsageLimit([in] UINT64 value, [out, retval] boolean *result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.System.MemoryManager),
+        uuid(c5a94828-e84e-4886-8a0d-44b3190e3b72)
+    ]
+    interface IMemoryManagerStatics4 : IInspectable
+    {
+        [propget] HRESULT ExpectedAppMemoryUsageLimit([out, retval] UINT64 *value);
+    }
+
+    [
         contract(Windows.Foundation.UniversalApiContract, 5.0),
         marshaling_behavior(agile),
         static(Windows.System.IDispatcherQueueStatics, Windows.Foundation.UniversalApiContract, 5.0),
@@ -532,12 +1296,43 @@ namespace Windows.System
     [
         contract(Windows.Foundation.UniversalApiContract, 1.0),
         marshaling_behavior(agile),
-        /* static(Windows.System.IUserStatics, Windows.Foundation.UniversalApiContract, 1.0), */
+        static(Windows.System.IUserStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.System.IUserStatics2, Windows.Foundation.UniversalApiContract, 10.0),
         threading(both),
     ]
     runtimeclass User
     {
         [default] interface Windows.System.IUser;
+        [contract(Windows.Foundation.UniversalApiContract, 10.0)] interface Windows.System.IUser2;
+        [contract(Windows.Foundation.UniversalApiContract, 14.0)] interface Windows.System.IUser3;
+        [contract(Windows.Foundation.UniversalApiContract, 14.0)] interface Windows.System.IUser4;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 14.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass UserAgeRange
+    {
+        [default] interface Windows.System.IUserAgeRange;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass UserAuthenticationStatusChangeDeferral
+    {
+        [default] interface Windows.System.IUserAuthenticationStatusChangeDeferral;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass UserAuthenticationStatusChangingEventArgs
+    {
+        [default] interface Windows.System.IUserAuthenticationStatusChangingEventArgs;
     }
 
     [
@@ -547,6 +1342,141 @@ namespace Windows.System
     runtimeclass UserChangedEventArgs
     {
         [default] interface Windows.System.IUserChangedEventArgs;
-        /* [contract(Windows.Foundation.UniversalApiContract, 10.0)] interface Windows.System.IUserChangedEventArgs2; */
+        [contract(Windows.Foundation.UniversalApiContract, 10.0)] interface Windows.System.IUserChangedEventArgs2;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass UserWatcher
+    {
+        [default] interface Windows.System.IUserWatcher;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.System.IKnownUserPropertiesStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.System.IKnownUserPropertiesStatics2, Windows.Foundation.UniversalApiContract, 10.0),
+        threading(both)
+    ]
+    runtimeclass KnownUserProperties
+    {
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.System.IUserPickerStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass UserPicker
+    {
+        [default] interface Windows.System.IUserPicker;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.System.ILauncherStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.System.ILauncherStatics2, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.System.ILauncherStatics3, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.System.ILauncherStatics4, Windows.Foundation.UniversalApiContract, 3.0),
+        static(Windows.System.ILauncherStatics5, Windows.Foundation.UniversalApiContract, 8.0),
+        threading(both)
+    ]
+    runtimeclass Launcher
+    {
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass LauncherOptions
+    {
+        [default] interface Windows.System.ILauncherOptions;
+        [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.System.ILauncherViewOptions;
+        [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.System.ILauncherOptions2;
+        [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.System.ILauncherOptions3;
+        [contract(Windows.Foundation.UniversalApiContract, 4.0)] interface Windows.System.ILauncherOptions4;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass LauncherUIOptions
+    {
+        [default] interface Windows.System.ILauncherUIOptions;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass LaunchUriResult
+    {
+        [default] interface Windows.System.ILaunchUriResult;
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass FolderLauncherOptions
+    {
+        [default] interface Windows.System.IFolderLauncherOptions;
+        [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.System.ILauncherViewOptions;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.System.IMemoryManagerStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.System.IMemoryManagerStatics2, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.System.IMemoryManagerStatics3, Windows.Foundation.UniversalApiContract, 2.0),
+        static(Windows.System.IMemoryManagerStatics4, Windows.Foundation.UniversalApiContract, 5.0),
+        threading(both)
+    ]
+    runtimeclass MemoryManager
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass AppMemoryReport
+    {
+        [default] interface Windows.System.IAppMemoryReport;
+        [contract(Windows.Foundation.UniversalApiContract, 5.0)] interface Windows.System.IAppMemoryReport2;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass ProcessMemoryReport
+    {
+        [default] interface Windows.System.IProcessMemoryReport;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass AppMemoryUsageLimitChangingEventArgs
+    {
+        [default] interface Windows.System.IAppMemoryUsageLimitChangingEventArgs;
     }
 }

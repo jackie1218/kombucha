@@ -19,10 +19,13 @@
  */
 
 #include <stdarg.h>
+#include <stdio.h>
+#include <wchar.h>
 
 #include "windef.h"
 #include "winerror.h"
 #include "winbase.h"
+#include "winsvc.h"
 #include "winnls.h"
 #include "winuser.h"
 #include "winreg.h"
@@ -162,7 +165,47 @@ BOOL WINAPI DiInstallDriverA(HWND parent, const char *inf_path, DWORD flags, BOO
  */
 BOOL WINAPI DiInstallDriverW(HWND parent, const WCHAR *inf_path, DWORD flags, BOOL *reboot)
 {
-    FIXME("parent %p, inf_path %s, flags %#lx, reboot %p, stub!\n", parent, debugstr_w(inf_path), flags, reboot);
+    const WCHAR *base;
+
+    FIXME("parent %p, inf_path %s, flags %#lx, reboot %p, semi-stub!\n", parent, debugstr_w(inf_path), flags, reboot);
+
+    if (reboot)
+        *reboot = FALSE;
+
+    if (!inf_path || !inf_path[0])
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    base = wcsrchr(inf_path, '\\');
+    if (!base) base = wcsrchr(inf_path, '/');
+    base = base ? base + 1 : inf_path;
+
+    /* For gameflt.inf, register the gameflt filesystem filter service backed by
+     * Wine's builtin fltmgr.sys so GamingServices can start it cleanly. */
+    if (!wcsicmp(base, L"gameflt.inf"))
+    {
+        SC_HANDLE scm = OpenSCManagerW(NULL, NULL, SC_MANAGER_CREATE_SERVICE | SC_MANAGER_CONNECT);
+        if (scm)
+        {
+            WCHAR sysdir[MAX_PATH], bin_path[MAX_PATH + 32];
+            SC_HANDLE hsvc;
+
+            if (!GetSystemDirectoryW(sysdir, ARRAY_SIZE(sysdir)))
+                wcscpy(sysdir, L"C:\\windows\\system32");
+            swprintf(bin_path, ARRAY_SIZE(bin_path), L"%s\\drivers\\fltmgr.sys", sysdir);
+
+            hsvc = CreateServiceW(scm, L"gameflt", L"Game mini-filter driver",
+                                  SERVICE_ALL_ACCESS, SERVICE_FILE_SYSTEM_DRIVER,
+                                  SERVICE_DEMAND_START, SERVICE_ERROR_NORMAL,
+                                  bin_path, L"FSFilter Activity Monitor", NULL, NULL, NULL, NULL);
+            if (hsvc)
+                CloseServiceHandle(hsvc);
+            CloseServiceHandle(scm);
+        }
+    }
+
     return TRUE;
 }
 

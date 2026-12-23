@@ -16,26 +16,30 @@
  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
  */
 
+#define COBJMACROS
 #include <stdarg.h>
 
 #include "windef.h"
 #include "winbase.h"
 #include "winerror.h"
+#include "winstring.h"
+#include "objbase.h"
+#include "activation.h"
 #include "wine/debug.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(msxml);
 
-HRESULT WINAPI DllGetActivationFactory(void *classid, void **factory)
+extern HRESULT msxml6_winrt_get_activation_factory( HSTRING classid, IActivationFactory **factory );
+
+HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **factory )
 {
-    FIXME("(%p, %p): stub\n", classid, factory);
-    if (!factory) return E_POINTER;
-    *factory = NULL;
-    return CLASS_E_CLASSNOTAVAILABLE;
+    TRACE( "(%s, %p)\n", debugstr_hstring( classid ), factory );
+    return msxml6_winrt_get_activation_factory( classid, factory );
 }
 
-HRESULT WINAPI DllSetProperty(ULONG property, ULONG_PTR value)
+HRESULT WINAPI DllSetProperty( ULONG property, ULONG_PTR value )
 {
-    FIXME("(%lu, %Ix): stub\n", property, value);
+    FIXME( "(%lu, %Ix): stub\n", property, value );
     if (property == 1)
         return S_OK;
     return E_INVALIDARG;

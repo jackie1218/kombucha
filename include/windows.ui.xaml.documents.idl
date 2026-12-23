@@ -1,0 +1,566 @@
+/*
+ * Copyright 2026 Kombucha contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.ui.text.idl";
+import "windows.ui.xaml.idl";
+import "windows.ui.xaml.media.idl";
+import "windows.ui.xaml.input.idl";
+
+namespace Windows.UI.Xaml.Documents {
+    typedef enum LogicalDirection LogicalDirection;
+    typedef enum UnderlineStyle UnderlineStyle;
+    typedef struct TextRange TextRange;
+
+    interface IBlock;
+    interface IBlock2;
+    interface IBlockFactory;
+    interface IBlockStatics;
+    interface IBlockStatics2;
+    interface IBold;
+    interface IHyperlink;
+    interface IHyperlink2;
+    interface IHyperlink3;
+    interface IHyperlink4;
+    interface IHyperlink5;
+    interface IHyperlinkClickEventArgs;
+    interface IHyperlinkStatics;
+    interface IHyperlinkStatics2;
+    interface IHyperlinkStatics3;
+    interface IHyperlinkStatics4;
+    interface IHyperlinkStatics5;
+    interface IInline;
+    interface IInlineFactory;
+    interface IInlineUIContainer;
+    interface IItalic;
+    interface ILineBreak;
+    interface IParagraph;
+    interface IParagraphStatics;
+    interface IRun;
+    interface IRunStatics;
+    interface ISpan;
+    interface ISpanFactory;
+    interface ITextElement;
+    interface ITextElement2;
+    interface ITextElement3;
+    interface ITextElement4;
+    interface ITextElement5;
+    interface ITextElementFactory;
+    interface ITextElementOverrides;
+    interface ITextElementStatics;
+    interface ITextElementStatics2;
+    interface ITextElementStatics3;
+    interface ITextElementStatics4;
+    interface ITextHighlighter;
+    interface ITextPointer;
+    interface IUnderline;
+
+    runtimeclass Block;
+    runtimeclass BlockCollection;
+    runtimeclass Bold;
+    runtimeclass Hyperlink;
+    runtimeclass HyperlinkClickEventArgs;
+    runtimeclass Inline;
+    runtimeclass InlineCollection;
+    runtimeclass InlineUIContainer;
+    runtimeclass Italic;
+    runtimeclass LineBreak;
+    runtimeclass Paragraph;
+    runtimeclass Run;
+    runtimeclass Span;
+    runtimeclass TextElement;
+    runtimeclass TextHighlighter;
+    runtimeclass TextPointer;
+    runtimeclass Underline;
+
+    declare {
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.Documents.Inline *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Documents.Inline *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.Documents.Inline *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Documents.Inline *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.Documents.Block *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Documents.Block *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.Documents.Block *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Documents.Block *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.Documents.TextHighlighter *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Documents.TextHighlighter *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.Documents.TextHighlighter *>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Documents.TextHighlighter *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.UI.Xaml.Documents.TextRange>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Documents.TextRange>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.UI.Xaml.Documents.TextRange>;
+        interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Documents.TextRange>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.Documents.Hyperlink *, Windows.UI.Xaml.Documents.HyperlinkClickEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.Documents.TextElement *, Windows.UI.Xaml.Input.IAccessKeyDisplayRequestedEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.Documents.TextElement *, Windows.UI.Xaml.Input.IAccessKeyDisplayDismissedEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.Documents.TextElement *, Windows.UI.Xaml.Input.IAccessKeyInvokedEventArgs *>;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum LogicalDirection { Backward = 0, Forward = 1 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum UnderlineStyle { None = 0, Single = 1 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0)]
+    struct TextRange
+    {
+        INT32 StartIndex;
+        INT32 Length;
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.TextPointer), uuid(31f25236-62e2-4034-9053-6230d45136d4)]
+    interface ITextPointer : IInspectable
+    {
+        [propget] HRESULT Parent([out, retval] Windows.UI.Xaml.DependencyObject **value);
+        [propget] HRESULT VisualParent([out, retval] Windows.UI.Xaml.FrameworkElement **value);
+        [propget] HRESULT LogicalDirection([out, retval] Windows.UI.Xaml.Documents.LogicalDirection *value);
+        [propget] HRESULT Offset([out, retval] INT32 *value);
+        HRESULT GetCharacterRect([in] Windows.UI.Xaml.Documents.LogicalDirection direction, [out, retval] Windows.Foundation.Rect *result);
+        HRESULT GetPositionAtOffset([in] INT32 offset, [in] Windows.UI.Xaml.Documents.LogicalDirection direction, [out, retval] Windows.UI.Xaml.Documents.TextPointer **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0), exclusiveto(Windows.UI.Xaml.Documents.TextHighlighter), uuid(a5d0b1a6-57f6-4c0c-9a5d-0e47e6d687b5)]
+    interface ITextHighlighter : IInspectable
+    {
+        [propget] HRESULT Ranges([out, retval] Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Documents.TextRange> **value);
+        [propget] HRESULT Foreground([out, retval] Windows.UI.Xaml.Media.Brush **value);
+        [propput] HRESULT Foreground([in] Windows.UI.Xaml.Media.Brush *value);
+        [propget] HRESULT Background([out, retval] Windows.UI.Xaml.Media.Brush **value);
+        [propput] HRESULT Background([in] Windows.UI.Xaml.Media.Brush *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.TextElement), uuid(e83b0062-d776-4f92-baea-40e77d4791d5)]
+    interface ITextElement : IInspectable
+    {
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+        [propget] HRESULT FontSize([out, retval] DOUBLE *value);
+        [propput] HRESULT FontSize([in] DOUBLE value);
+        [propget] HRESULT FontFamily([out, retval] Windows.UI.Xaml.Media.FontFamily **value);
+        [propput] HRESULT FontFamily([in] Windows.UI.Xaml.Media.FontFamily *value);
+        [propget] HRESULT FontWeight([out, retval] Windows.UI.Text.FontWeight *value);
+        [propput] HRESULT FontWeight([in] Windows.UI.Text.FontWeight value);
+        [propget] HRESULT FontStyle([out, retval] Windows.UI.Text.FontStyle *value);
+        [propput] HRESULT FontStyle([in] Windows.UI.Text.FontStyle value);
+        [propget] HRESULT FontStretch([out, retval] Windows.UI.Text.FontStretch *value);
+        [propput] HRESULT FontStretch([in] Windows.UI.Text.FontStretch value);
+        [propget] HRESULT CharacterSpacing([out, retval] INT32 *value);
+        [propput] HRESULT CharacterSpacing([in] INT32 value);
+        [propget] HRESULT Foreground([out, retval] Windows.UI.Xaml.Media.Brush **value);
+        [propput] HRESULT Foreground([in] Windows.UI.Xaml.Media.Brush *value);
+        [propget] HRESULT Language([out, retval] HSTRING *value);
+        [propput] HRESULT Language([in] HSTRING value);
+        [propget] HRESULT ContentStart([out, retval] Windows.UI.Xaml.Documents.TextPointer **value);
+        [propget] HRESULT ContentEnd([out, retval] Windows.UI.Xaml.Documents.TextPointer **value);
+        [propget] HRESULT ElementStart([out, retval] Windows.UI.Xaml.Documents.TextPointer **value);
+        [propget] HRESULT ElementEnd([out, retval] Windows.UI.Xaml.Documents.TextPointer **value);
+        HRESULT FindName([in] HSTRING name, [out, retval] IInspectable **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.TextElement), uuid(a8076aa8-f892-49f6-8cd2-89addaf06d2d)]
+    interface ITextElement2 : IInspectable
+    {
+        [propget] HRESULT IsTextScaleFactorEnabled([out, retval] boolean *value);
+        [propput] HRESULT IsTextScaleFactorEnabled([in] boolean value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.Documents.TextElement), uuid(d1db340f-1bc4-4ca8-bcf7-770bff9b27ab)]
+    interface ITextElement3 : IInspectable
+    {
+        [propget] HRESULT AllowFocusOnInteraction([out, retval] boolean *value);
+        [propput] HRESULT AllowFocusOnInteraction([in] boolean value);
+        [propget] HRESULT AccessKey([out, retval] HSTRING *value);
+        [propput] HRESULT AccessKey([in] HSTRING value);
+        [propget] HRESULT ExitDisplayModeOnAccessKeyInvoked([out, retval] boolean *value);
+        [propput] HRESULT ExitDisplayModeOnAccessKeyInvoked([in] boolean value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Documents.TextElement), uuid(b196e222-ca0e-48a9-83bc-36ce50566ac7)]
+    interface ITextElement4 : IInspectable
+    {
+        [propget] HRESULT TextDecorations([out, retval] Windows.UI.Text.TextDecorations *value);
+        [propput] HRESULT TextDecorations([in] Windows.UI.Text.TextDecorations value);
+        [propget] HRESULT IsAccessKeyScope([out, retval] boolean *value);
+        [propput] HRESULT IsAccessKeyScope([in] boolean value);
+        [propget] HRESULT AccessKeyScopeOwner([out, retval] Windows.UI.Xaml.DependencyObject **value);
+        [propput] HRESULT AccessKeyScopeOwner([in] Windows.UI.Xaml.DependencyObject *value);
+        [propget] HRESULT KeyTipPlacementMode([out, retval] Windows.UI.Xaml.Input.KeyTipPlacementMode *value);
+        [propput] HRESULT KeyTipPlacementMode([in] Windows.UI.Xaml.Input.KeyTipPlacementMode value);
+        [propget] HRESULT KeyTipHorizontalOffset([out, retval] DOUBLE *value);
+        [propput] HRESULT KeyTipHorizontalOffset([in] DOUBLE value);
+        [propget] HRESULT KeyTipVerticalOffset([out, retval] DOUBLE *value);
+        [propput] HRESULT KeyTipVerticalOffset([in] DOUBLE value);
+        HRESULT add_AccessKeyDisplayRequested([in] IInspectable *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_AccessKeyDisplayRequested([in] EventRegistrationToken token);
+        HRESULT add_AccessKeyDisplayDismissed([in] IInspectable *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_AccessKeyDisplayDismissed([in] EventRegistrationToken token);
+        HRESULT add_AccessKeyInvoked([in] IInspectable *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_AccessKeyInvoked([in] EventRegistrationToken token);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 8.0), exclusiveto(Windows.UI.Xaml.Documents.TextElement), uuid(bd9552f3-540d-58bf-b6a8-07556aeda2ea)]
+    interface ITextElement5 : IInspectable
+    {
+        [propget] HRESULT XamlRoot([out, retval] Windows.UI.Xaml.XamlRoot **value);
+        [propput] HRESULT XamlRoot([in] Windows.UI.Xaml.XamlRoot *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.TextElement), uuid(35007285-cf47-4bfe-b1bc-39c93af4ae80)]
+    interface ITextElementFactory : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.TextElement), uuid(0a2f9b98-6c03-4470-a79b-3298a10482ce)]
+    interface ITextElementStatics : IInspectable
+    {
+        [propget] HRESULT FontSizeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT FontFamilyProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT FontWeightProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT FontStyleProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT FontStretchProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT CharacterSpacingProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ForegroundProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT LanguageProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.TextElement), uuid(164297b2-982b-49e1-8c03-ca43bc4d5b6d)]
+    interface ITextElementStatics2 : IInspectable
+    {
+        [propget] HRESULT IsTextScaleFactorEnabledProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.Documents.TextElement), uuid(cfefcfaf-0fa1-45ec-9a4e-9b33664dc8b1)]
+    interface ITextElementStatics3 : IInspectable
+    {
+        [propget] HRESULT AllowFocusOnInteractionProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT AccessKeyProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ExitDisplayModeOnAccessKeyInvokedProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Documents.TextElement), uuid(fd8f641e-6b12-40d5-b6ef-d1bd12ac9066)]
+    interface ITextElementStatics4 : IInspectable
+    {
+        [propget] HRESULT TextDecorationsProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT IsAccessKeyScopeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT AccessKeyScopeOwnerProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT KeyTipPlacementModeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT KeyTipHorizontalOffsetProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT KeyTipVerticalOffsetProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.TextElement), uuid(0ce21ee7-4f76-4dd9-bf91-163beccf84bc)]
+    interface ITextElementOverrides : IInspectable
+    {
+        HRESULT OnDisconnectVisualChildren();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.Inline), uuid(0c92712d-1bc9-4931-8cb1-1aeadf1cc685)]
+    interface IInline : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.Inline), uuid(4058acd1-2f90-4b8f-99dd-4218ef5f03de)]
+    interface IInlineFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Documents.Inline **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.Run), uuid(59553c83-0e14-49bd-b84b-c526f3034349)]
+    interface IRun : IInspectable
+    {
+        [propget] HRESULT Text([out, retval] HSTRING *value);
+        [propput] HRESULT Text([in] HSTRING value);
+        [propget] HRESULT FlowDirection([out, retval] Windows.UI.Xaml.FlowDirection *value);
+        [propput] HRESULT FlowDirection([in] Windows.UI.Xaml.FlowDirection value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.Run), uuid(e9303cef-65a0-4b8d-a7f7-8fdb287b46f3)]
+    interface IRunStatics : IInspectable
+    {
+        [propget] HRESULT FlowDirectionProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.LineBreak), uuid(21077242-3a9b-4191-a9c4-31d198a82303)]
+    interface ILineBreak : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.InlineUIContainer), uuid(1416ce81-28ee-452e-b121-5fc4f60b86a6)]
+    interface IInlineUIContainer : IInspectable
+    {
+        [propget] HRESULT Child([out, retval] Windows.UI.Xaml.UIElement **value);
+        [propput] HRESULT Child([in] Windows.UI.Xaml.UIElement *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.Span), uuid(9839d4a9-02af-4811-aa15-6bef3acac97a)]
+    interface ISpan : IInspectable
+    {
+        [propget] HRESULT Inlines([out, retval] Windows.UI.Xaml.Documents.InlineCollection **value);
+        [propput] HRESULT Inlines([in] Windows.UI.Xaml.Documents.InlineCollection *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.Span), uuid(5b916f5c-cd2d-40c0-956a-386448322f79)]
+    interface ISpanFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Documents.Span **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.Bold), uuid(21077242-3a9b-4191-a9c4-31d198a82304)]
+    interface IBold : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.Italic), uuid(21077242-3a9b-4191-a9c4-31d198a82305)]
+    interface IItalic : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.Underline), uuid(21077242-3a9b-4191-a9c4-31d198a82306)]
+    interface IUnderline : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.HyperlinkClickEventArgs), uuid(22b8edf6-84ad-40ab-937d-4871613e765e)]
+    interface IHyperlinkClickEventArgs : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.Hyperlink), uuid(0fe2363b-14e9-4152-9e58-5aea5b21f08d)]
+    interface IHyperlink : IInspectable
+    {
+        [propget] HRESULT NavigateUri([out, retval] Windows.Foundation.Uri **value);
+        [propput] HRESULT NavigateUri([in] Windows.Foundation.Uri *value);
+        [eventadd] HRESULT Click([in] Windows.Foundation.TypedEventHandler<Windows.UI.Xaml.Documents.Hyperlink *, Windows.UI.Xaml.Documents.HyperlinkClickEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Click([in] EventRegistrationToken token);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.Hyperlink), uuid(4ce9da5f-7cff-4291-b78f-dfec72490576)]
+    interface IHyperlink2 : IInspectable
+    {
+        [propget] HRESULT UnderlineStyle([out, retval] Windows.UI.Xaml.Documents.UnderlineStyle *value);
+        [propput] HRESULT UnderlineStyle([in] Windows.UI.Xaml.Documents.UnderlineStyle value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.Documents.Hyperlink), uuid(c3f157d9-e5d3-4fb7-8702-4f6d85dd9e0a)]
+    interface IHyperlink3 : IInspectable
+    {
+        [propget] HRESULT XYFocusLeft([out, retval] Windows.UI.Xaml.DependencyObject **value);
+        [propput] HRESULT XYFocusLeft([in] Windows.UI.Xaml.DependencyObject *value);
+        [propget] HRESULT XYFocusRight([out, retval] Windows.UI.Xaml.DependencyObject **value);
+        [propput] HRESULT XYFocusRight([in] Windows.UI.Xaml.DependencyObject *value);
+        [propget] HRESULT XYFocusUp([out, retval] Windows.UI.Xaml.DependencyObject **value);
+        [propput] HRESULT XYFocusUp([in] Windows.UI.Xaml.DependencyObject *value);
+        [propget] HRESULT XYFocusDown([out, retval] Windows.UI.Xaml.DependencyObject **value);
+        [propput] HRESULT XYFocusDown([in] Windows.UI.Xaml.DependencyObject *value);
+        [propget] HRESULT ElementSoundMode([out, retval] Windows.UI.Xaml.ElementSoundMode *value);
+        [propput] HRESULT ElementSoundMode([in] Windows.UI.Xaml.ElementSoundMode value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Documents.Hyperlink), uuid(f7d02959-82fb-400a-a407-5a4ee677988a)]
+    interface IHyperlink4 : IInspectable
+    {
+        [propget] HRESULT FocusState([out, retval] Windows.UI.Xaml.FocusState *value);
+        [propget] HRESULT XYFocusUpNavigationStrategy([out, retval] Windows.UI.Xaml.Input.XYFocusNavigationStrategy *value);
+        [propput] HRESULT XYFocusUpNavigationStrategy([in] Windows.UI.Xaml.Input.XYFocusNavigationStrategy value);
+        [propget] HRESULT XYFocusDownNavigationStrategy([out, retval] Windows.UI.Xaml.Input.XYFocusNavigationStrategy *value);
+        [propput] HRESULT XYFocusDownNavigationStrategy([in] Windows.UI.Xaml.Input.XYFocusNavigationStrategy value);
+        [propget] HRESULT XYFocusLeftNavigationStrategy([out, retval] Windows.UI.Xaml.Input.XYFocusNavigationStrategy *value);
+        [propput] HRESULT XYFocusLeftNavigationStrategy([in] Windows.UI.Xaml.Input.XYFocusNavigationStrategy value);
+        [propget] HRESULT XYFocusRightNavigationStrategy([out, retval] Windows.UI.Xaml.Input.XYFocusNavigationStrategy *value);
+        [propput] HRESULT XYFocusRightNavigationStrategy([in] Windows.UI.Xaml.Input.XYFocusNavigationStrategy value);
+        [eventadd] HRESULT GotFocus([in] Windows.UI.Xaml.RoutedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT GotFocus([in] EventRegistrationToken token);
+        [eventadd] HRESULT LostFocus([in] Windows.UI.Xaml.RoutedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT LostFocus([in] EventRegistrationToken token);
+        HRESULT Focus([in] Windows.UI.Xaml.FocusState value, [out, retval] boolean *result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 6.0), exclusiveto(Windows.UI.Xaml.Documents.Hyperlink), uuid(607dd7d2-0945-4328-91ee-94ccec2ea6c3)]
+    interface IHyperlink5 : IInspectable
+    {
+        [propget] HRESULT IsTabStop([out, retval] boolean *value);
+        [propput] HRESULT IsTabStop([in] boolean value);
+        [propget] HRESULT TabIndex([out, retval] INT32 *value);
+        [propput] HRESULT TabIndex([in] INT32 value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.Hyperlink), uuid(3a44d3d4-fd41-41db-8c72-3b790acd9fd3)]
+    interface IHyperlinkStatics : IInspectable
+    {
+        [propget] HRESULT NavigateUriProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.Hyperlink), uuid(5028d8b7-7adf-43ee-a4ae-9c925f755716)]
+    interface IHyperlinkStatics2 : IInspectable
+    {
+        [propget] HRESULT UnderlineStyleProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.Documents.Hyperlink), uuid(3e15dea0-205e-4947-99a5-74e757e8e1b4)]
+    interface IHyperlinkStatics3 : IInspectable
+    {
+        [propget] HRESULT XYFocusLeftProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT XYFocusRightProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT XYFocusUpProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT XYFocusDownProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT ElementSoundModeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 4.0), exclusiveto(Windows.UI.Xaml.Documents.Hyperlink), uuid(0476b378-8faa-4e24-b3b6-e9de4d3c708c)]
+    interface IHyperlinkStatics4 : IInspectable
+    {
+        [propget] HRESULT FocusStateProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT XYFocusUpNavigationStrategyProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT XYFocusDownNavigationStrategyProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT XYFocusLeftNavigationStrategyProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT XYFocusRightNavigationStrategyProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 6.0), exclusiveto(Windows.UI.Xaml.Documents.Hyperlink), uuid(59308cea-1e49-4921-bd88-a2878d07e30e)]
+    interface IHyperlinkStatics5 : IInspectable
+    {
+        [propget] HRESULT IsTabStopProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT TabIndexProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.Block), uuid(4bce0016-dd47-4350-8cb0-e171600ac896)]
+    interface IBlock : IInspectable
+    {
+        [propget] HRESULT TextAlignment([out, retval] Windows.UI.Xaml.TextAlignment *value);
+        [propput] HRESULT TextAlignment([in] Windows.UI.Xaml.TextAlignment value);
+        [propget] HRESULT LineHeight([out, retval] DOUBLE *value);
+        [propput] HRESULT LineHeight([in] DOUBLE value);
+        [propget] HRESULT LineStackingStrategy([out, retval] Windows.UI.Xaml.LineStackingStrategy *value);
+        [propput] HRESULT LineStackingStrategy([in] Windows.UI.Xaml.LineStackingStrategy value);
+        [propget] HRESULT Margin([out, retval] Windows.UI.Xaml.Thickness *value);
+        [propput] HRESULT Margin([in] Windows.UI.Xaml.Thickness value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0), exclusiveto(Windows.UI.Xaml.Documents.Block), uuid(5ec7bdf3-1333-4a92-8318-6caedc12ef89)]
+    interface IBlock2 : IInspectable
+    {
+        [propget] HRESULT HorizontalTextAlignment([out, retval] Windows.UI.Xaml.TextAlignment *value);
+        [propput] HRESULT HorizontalTextAlignment([in] Windows.UI.Xaml.TextAlignment value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.Block), uuid(07110532-4f59-4f3b-9ce5-25784c430507)]
+    interface IBlockFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Documents.Block **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.Block), uuid(f86a8c34-8d18-4c53-aebd-91e610a5e010)]
+    interface IBlockStatics : IInspectable
+    {
+        [propget] HRESULT TextAlignmentProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT LineHeightProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT LineStackingStrategyProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT MarginProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0), exclusiveto(Windows.UI.Xaml.Documents.Block), uuid(af01a4d6-03e3-4cee-9b02-2bfc308b27a9)]
+    interface IBlockStatics2 : IInspectable
+    {
+        [propget] HRESULT HorizontalTextAlignmentProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.Paragraph), uuid(f83ef59a-fa61-4bef-ae33-0b0ad756a84d)]
+    interface IParagraph : IInspectable
+    {
+        [propget] HRESULT Inlines([out, retval] Windows.UI.Xaml.Documents.InlineCollection **value);
+        [propget] HRESULT TextIndent([out, retval] DOUBLE *value);
+        [propput] HRESULT TextIndent([in] DOUBLE value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Documents.Paragraph), uuid(ef08889a-535b-4e4c-8d84-283b33e98a37)]
+    interface IParagraphStatics : IInspectable
+    {
+        [propget] HRESULT TextIndentProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    /* Runtime Classes */
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass TextPointer { [default] interface Windows.UI.Xaml.Documents.ITextPointer; }
+    [activatable(Windows.Foundation.UniversalApiContract, 5.0), contract(Windows.Foundation.UniversalApiContract, 5.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass TextHighlighter { [default] interface Windows.UI.Xaml.Documents.ITextHighlighter; }
+    [composable(Windows.UI.Xaml.Documents.ITextElementFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Documents.ITextElementStatics, Windows.Foundation.UniversalApiContract, 1.0), static(Windows.UI.Xaml.Documents.ITextElementStatics2, Windows.Foundation.UniversalApiContract, 1.0), static(Windows.UI.Xaml.Documents.ITextElementStatics3, Windows.Foundation.UniversalApiContract, 3.0), static(Windows.UI.Xaml.Documents.ITextElementStatics4, Windows.Foundation.UniversalApiContract, 4.0), threading(both)]
+    runtimeclass TextElement
+    {
+        [default] interface Windows.UI.Xaml.Documents.ITextElement;
+        interface Windows.UI.Xaml.Documents.ITextElement2;
+        [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.UI.Xaml.Documents.ITextElement3;
+        [contract(Windows.Foundation.UniversalApiContract, 4.0)] interface Windows.UI.Xaml.Documents.ITextElement4;
+        [contract(Windows.Foundation.UniversalApiContract, 8.0)] interface Windows.UI.Xaml.Documents.ITextElement5;
+        interface Windows.UI.Xaml.Documents.ITextElementOverrides;
+    }
+    [composable(Windows.UI.Xaml.Documents.IInlineFactory, protected, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass Inline { [default] interface Windows.UI.Xaml.Documents.IInline; }
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass InlineCollection
+    {
+        [default] interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Documents.Inline *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Documents.Inline *>;
+    }
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Documents.IRunStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass Run { [default] interface Windows.UI.Xaml.Documents.IRun; }
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass LineBreak { [default] interface Windows.UI.Xaml.Documents.ILineBreak; }
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass InlineUIContainer { [default] interface Windows.UI.Xaml.Documents.IInlineUIContainer; }
+    [composable(Windows.UI.Xaml.Documents.ISpanFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass Span { [default] interface Windows.UI.Xaml.Documents.ISpan; }
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass Bold { [default] interface Windows.UI.Xaml.Documents.IBold; }
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass Italic { [default] interface Windows.UI.Xaml.Documents.IItalic; }
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass Underline { [default] interface Windows.UI.Xaml.Documents.IUnderline; }
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass HyperlinkClickEventArgs { [default] interface Windows.UI.Xaml.Documents.IHyperlinkClickEventArgs; }
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Documents.IHyperlinkStatics, Windows.Foundation.UniversalApiContract, 1.0), static(Windows.UI.Xaml.Documents.IHyperlinkStatics2, Windows.Foundation.UniversalApiContract, 1.0), static(Windows.UI.Xaml.Documents.IHyperlinkStatics3, Windows.Foundation.UniversalApiContract, 3.0), static(Windows.UI.Xaml.Documents.IHyperlinkStatics4, Windows.Foundation.UniversalApiContract, 4.0), static(Windows.UI.Xaml.Documents.IHyperlinkStatics5, Windows.Foundation.UniversalApiContract, 6.0), threading(both)]
+    runtimeclass Hyperlink
+    {
+        [default] interface Windows.UI.Xaml.Documents.IHyperlink;
+        interface Windows.UI.Xaml.Documents.IHyperlink2;
+        [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.UI.Xaml.Documents.IHyperlink3;
+        [contract(Windows.Foundation.UniversalApiContract, 4.0)] interface Windows.UI.Xaml.Documents.IHyperlink4;
+        [contract(Windows.Foundation.UniversalApiContract, 6.0)] interface Windows.UI.Xaml.Documents.IHyperlink5;
+    }
+    [composable(Windows.UI.Xaml.Documents.IBlockFactory, protected, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Documents.IBlockStatics, Windows.Foundation.UniversalApiContract, 1.0), static(Windows.UI.Xaml.Documents.IBlockStatics2, Windows.Foundation.UniversalApiContract, 5.0), threading(both)]
+    runtimeclass Block
+    {
+        [default] interface Windows.UI.Xaml.Documents.IBlock;
+        [contract(Windows.Foundation.UniversalApiContract, 5.0)] interface Windows.UI.Xaml.Documents.IBlock2;
+    }
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass BlockCollection
+    {
+        [default] interface Windows.Foundation.Collections.IVector<Windows.UI.Xaml.Documents.Block *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.UI.Xaml.Documents.Block *>;
+    }
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Documents.IParagraphStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass Paragraph { [default] interface Windows.UI.Xaml.Documents.IParagraph; }
+}

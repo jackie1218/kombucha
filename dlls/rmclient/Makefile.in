@@ -1,5 +1,8 @@
 MODULE    = rmclient.dll
 IMPORTLIB = rmclient
+IMPORTS   = combase psapi
 
 SOURCES = \
-	main.c
+	classes.idl \
+	main.c \
+	memory_manager.c

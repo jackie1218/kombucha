@@ -68,11 +68,22 @@ struct shutdown_async_action
     BOOL handler_invoked;
 };
 
+struct dq_weak_ref
+{
+    IWeakReference IWeakReference_iface;
+    LONG ref;
+    SRWLOCK lock;
+    IInspectable *target;
+    LONG *target_ref;
+};
+
 struct dispatcher_queue
 {
     IDispatcherQueue IDispatcherQueue_iface;
     IDispatcherQueue2 IDispatcherQueue2_iface;
+    IWeakReferenceSource IWeakReferenceSource_iface;
     LONG ref;
+    struct dq_weak_ref *weak_ref;
 
     CRITICAL_SECTION cs;
     DWORD owner_tid;
@@ -107,7 +118,9 @@ struct dispatcher_queue
 struct dispatcher_queue_timer
 {
     IDispatcherQueueTimer IDispatcherQueueTimer_iface;
+    IWeakReferenceSource IWeakReferenceSource_iface;
     LONG ref;
+    struct dq_weak_ref *weak_ref;
 
     struct dispatcher_queue *queue;
     struct list queue_entry;
@@ -122,7 +135,9 @@ struct dispatcher_queue_timer
 struct dispatcher_queue_controller
 {
     IDispatcherQueueController IDispatcherQueueController_iface;
+    IWeakReferenceSource IWeakReferenceSource_iface;
     LONG ref;
+    struct dq_weak_ref *weak_ref;
 
     CRITICAL_SECTION cs;
     struct dispatcher_queue *queue;
@@ -175,6 +190,110 @@ static BOOL try_addref( LONG *ref )
         cur = prev;
     }
     return FALSE;
+}
+
+static inline struct dq_weak_ref *impl_from_IWeakReference( IWeakReference *iface )
+{
+    return CONTAINING_RECORD( iface, struct dq_weak_ref, IWeakReference_iface );
+}
+
+static HRESULT WINAPI dq_weak_ref_QueryInterface( IWeakReference *iface, REFIID iid, void **out )
+{
+    if (!out) return E_POINTER;
+    if (IsEqualGUID( iid, &IID_IUnknown ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) ||
+        IsEqualGUID( iid, &IID_IWeakReference ))
+    {
+        *out = iface;
+        IWeakReference_AddRef( iface );
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI dq_weak_ref_AddRef( IWeakReference *iface )
+{
+    struct dq_weak_ref *impl = impl_from_IWeakReference( iface );
+    return InterlockedIncrement( &impl->ref );
+}
+
+static ULONG WINAPI dq_weak_ref_Release( IWeakReference *iface )
+{
+    struct dq_weak_ref *impl = impl_from_IWeakReference( iface );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    if (!ref) free( impl );
+    return ref;
+}
+
+static HRESULT WINAPI dq_weak_ref_Resolve( IWeakReference *iface, REFIID riid, IInspectable **out )
+{
+    struct dq_weak_ref *impl = impl_from_IWeakReference( iface );
+    IInspectable *target = NULL;
+    HRESULT hr = S_OK;
+
+    if (!out) return E_POINTER;
+    *out = NULL;
+
+    AcquireSRWLockShared( &impl->lock );
+    if (impl->target && impl->target_ref && try_addref( impl->target_ref ))
+        target = impl->target;
+    ReleaseSRWLockShared( &impl->lock );
+
+    if (!target) return S_OK;
+
+    hr = IInspectable_QueryInterface( target, riid, (void **)out );
+    IInspectable_Release( target );
+    return hr;
+}
+
+static const struct IWeakReferenceVtbl dq_weak_ref_vtbl =
+{
+    dq_weak_ref_QueryInterface,
+    dq_weak_ref_AddRef,
+    dq_weak_ref_Release,
+    dq_weak_ref_Resolve,
+};
+
+static HRESULT dq_weak_ref_get( struct dq_weak_ref **slot, IInspectable *target, LONG *target_ref,
+                                IWeakReference **out )
+{
+    struct dq_weak_ref *wr;
+
+    if (!out) return E_POINTER;
+    *out = NULL;
+
+    wr = *slot;
+    if (!wr)
+    {
+        struct dq_weak_ref *created = calloc( 1, sizeof(*created) );
+        if (!created) return E_OUTOFMEMORY;
+        created->IWeakReference_iface.lpVtbl = &dq_weak_ref_vtbl;
+        created->ref = 1; /* owned by target */
+        InitializeSRWLock( &created->lock );
+        created->target = target;
+        created->target_ref = target_ref;
+        wr = InterlockedCompareExchangePointer( (void *volatile *)slot, created, NULL );
+        if (wr)
+            free( created );
+        else
+            wr = created;
+    }
+
+    IWeakReference_AddRef( &wr->IWeakReference_iface );
+    *out = &wr->IWeakReference_iface;
+    return S_OK;
+}
+
+static void dq_weak_ref_invalidate( struct dq_weak_ref **slot )
+{
+    struct dq_weak_ref *wr = InterlockedExchangePointer( (void *volatile *)slot, NULL );
+    if (!wr) return;
+    AcquireSRWLockExclusive( &wr->lock );
+    wr->target = NULL;
+    wr->target_ref = NULL;
+    ReleaseSRWLockExclusive( &wr->lock );
+    IWeakReference_Release( &wr->IWeakReference_iface );
 }
 
 static void dq_registry_add( struct dispatcher_queue *queue )
@@ -965,6 +1084,13 @@ static HRESULT WINAPI timer_QueryInterface( IDispatcherQueueTimer *iface, REFIID
         return S_OK;
     }
 
+    if (IsEqualGUID( iid, &IID_IWeakReferenceSource ))
+    {
+        *out = &impl->IWeakReferenceSource_iface;
+        IWeakReferenceSource_AddRef( &impl->IWeakReferenceSource_iface );
+        return S_OK;
+    }
+
     *out = NULL;
     return E_NOINTERFACE;
 }
@@ -986,6 +1112,8 @@ static ULONG WINAPI timer_Release( IDispatcherQueueTimer *iface )
         struct dq_event_entry *entry, *next;
         HWND kill_hwnd = NULL;
         UINT_PTR kill_id = impl->timer_id;
+
+        dq_weak_ref_invalidate( &impl->weak_ref );
 
         EnterCriticalSection( &queue->cs );
         list_remove( &impl->queue_entry );
@@ -1183,12 +1311,51 @@ static const struct IDispatcherQueueTimerVtbl dispatcher_queue_timer_vtbl =
     timer_remove_Tick,
 };
 
+static inline struct dispatcher_queue_timer *timer_from_IWeakReferenceSource( IWeakReferenceSource *iface )
+{
+    return CONTAINING_RECORD( iface, struct dispatcher_queue_timer, IWeakReferenceSource_iface );
+}
+
+static HRESULT WINAPI timer_weak_QueryInterface( IWeakReferenceSource *iface, REFIID iid, void **out )
+{
+    struct dispatcher_queue_timer *impl = timer_from_IWeakReferenceSource( iface );
+    return IDispatcherQueueTimer_QueryInterface( &impl->IDispatcherQueueTimer_iface, iid, out );
+}
+
+static ULONG WINAPI timer_weak_AddRef( IWeakReferenceSource *iface )
+{
+    struct dispatcher_queue_timer *impl = timer_from_IWeakReferenceSource( iface );
+    return IDispatcherQueueTimer_AddRef( &impl->IDispatcherQueueTimer_iface );
+}
+
+static ULONG WINAPI timer_weak_Release( IWeakReferenceSource *iface )
+{
+    struct dispatcher_queue_timer *impl = timer_from_IWeakReferenceSource( iface );
+    return IDispatcherQueueTimer_Release( &impl->IDispatcherQueueTimer_iface );
+}
+
+static HRESULT WINAPI timer_weak_GetWeakReference( IWeakReferenceSource *iface, IWeakReference **weak_ref )
+{
+    struct dispatcher_queue_timer *impl = timer_from_IWeakReferenceSource( iface );
+    return dq_weak_ref_get( &impl->weak_ref, (IInspectable *)&impl->IDispatcherQueueTimer_iface,
+                            &impl->ref, weak_ref );
+}
+
+static const struct IWeakReferenceSourceVtbl timer_weak_vtbl =
+{
+    timer_weak_QueryInterface,
+    timer_weak_AddRef,
+    timer_weak_Release,
+    timer_weak_GetWeakReference,
+};
+
 static HRESULT dispatcher_queue_timer_create( struct dispatcher_queue *queue, IDispatcherQueueTimer **out )
 {
     struct dispatcher_queue_timer *impl;
 
     if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
     impl->IDispatcherQueueTimer_iface.lpVtbl = &dispatcher_queue_timer_vtbl;
+    impl->IWeakReferenceSource_iface.lpVtbl = &timer_weak_vtbl;
     impl->ref = 1;
     impl->queue = queue;
     impl->is_repeating = TRUE;
@@ -1595,6 +1762,13 @@ static HRESULT WINAPI dispatcher_queue_QueryInterface( IDispatcherQueue *iface, 
         return S_OK;
     }
 
+    if (IsEqualGUID( iid, &IID_IWeakReferenceSource ))
+    {
+        *out = &impl->IWeakReferenceSource_iface;
+        IWeakReferenceSource_AddRef( &impl->IWeakReferenceSource_iface );
+        return S_OK;
+    }
+
     FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
     *out = NULL;
     return E_NOINTERFACE;
@@ -1643,6 +1817,7 @@ static ULONG WINAPI dispatcher_queue_Release( IDispatcherQueue *iface )
     {
         HWND hwnd;
 
+        dq_weak_ref_invalidate( &impl->weak_ref );
         dq_registry_remove( impl );
 
         if (TlsGetValue( dq_tls_index ) == impl)
@@ -1906,6 +2081,44 @@ static const struct IDispatcherQueue2Vtbl dispatcher_queue2_vtbl =
     dispatcher_queue2_get_HasThreadAccess,
 };
 
+static inline struct dispatcher_queue *dq_from_IWeakReferenceSource( IWeakReferenceSource *iface )
+{
+    return CONTAINING_RECORD( iface, struct dispatcher_queue, IWeakReferenceSource_iface );
+}
+
+static HRESULT WINAPI dq_weak_QueryInterface( IWeakReferenceSource *iface, REFIID iid, void **out )
+{
+    struct dispatcher_queue *impl = dq_from_IWeakReferenceSource( iface );
+    return IDispatcherQueue_QueryInterface( &impl->IDispatcherQueue_iface, iid, out );
+}
+
+static ULONG WINAPI dq_weak_AddRef( IWeakReferenceSource *iface )
+{
+    struct dispatcher_queue *impl = dq_from_IWeakReferenceSource( iface );
+    return IDispatcherQueue_AddRef( &impl->IDispatcherQueue_iface );
+}
+
+static ULONG WINAPI dq_weak_Release( IWeakReferenceSource *iface )
+{
+    struct dispatcher_queue *impl = dq_from_IWeakReferenceSource( iface );
+    return IDispatcherQueue_Release( &impl->IDispatcherQueue_iface );
+}
+
+static HRESULT WINAPI dq_weak_GetWeakReference( IWeakReferenceSource *iface, IWeakReference **weak_ref )
+{
+    struct dispatcher_queue *impl = dq_from_IWeakReferenceSource( iface );
+    return dq_weak_ref_get( &impl->weak_ref, (IInspectable *)&impl->IDispatcherQueue_iface,
+                            &impl->ref, weak_ref );
+}
+
+static const struct IWeakReferenceSourceVtbl dq_weak_vtbl =
+{
+    dq_weak_QueryInterface,
+    dq_weak_AddRef,
+    dq_weak_Release,
+    dq_weak_GetWeakReference,
+};
+
 static HRESULT dispatcher_queue_create_on_current_thread( DISPATCHERQUEUE_THREAD_TYPE thread_type,
                                                           DISPATCHERQUEUE_THREAD_APARTMENTTYPE apartment_type,
                                                           LONG initial_ref, BOOL tls_owned,
@@ -1920,6 +2133,7 @@ static HRESULT dispatcher_queue_create_on_current_thread( DISPATCHERQUEUE_THREAD
     if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
     impl->IDispatcherQueue_iface.lpVtbl = &dispatcher_queue_vtbl;
     impl->IDispatcherQueue2_iface.lpVtbl = &dispatcher_queue2_vtbl;
+    impl->IWeakReferenceSource_iface.lpVtbl = &dq_weak_vtbl;
     impl->ref = initial_ref;
     impl->owner_tid = GetCurrentThreadId();
     impl->thread_type = thread_type;
@@ -2014,6 +2228,13 @@ static HRESULT WINAPI dispatcher_queue_controller_QueryInterface( IDispatcherQue
         return S_OK;
     }
 
+    if (IsEqualGUID( iid, &IID_IWeakReferenceSource ))
+    {
+        *out = &impl->IWeakReferenceSource_iface;
+        IWeakReferenceSource_AddRef( &impl->IWeakReferenceSource_iface );
+        return S_OK;
+    }
+
     FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
     *out = NULL;
     return E_NOINTERFACE;
@@ -2036,6 +2257,7 @@ static ULONG WINAPI dispatcher_queue_controller_Release( IDispatcherQueueControl
 
     if (!ref)
     {
+        dq_weak_ref_invalidate( &impl->weak_ref );
         if (impl->queue)
         {
             if (!impl->shutdown_initiated && impl->queue->thread_type == DQTYPE_THREAD_DEDICATED)
@@ -2136,6 +2358,44 @@ static const struct IDispatcherQueueControllerVtbl dispatcher_queue_controller_v
     dispatcher_queue_controller_ShutdownQueueAsync,
 };
 
+static inline struct dispatcher_queue_controller *controller_from_IWeakReferenceSource( IWeakReferenceSource *iface )
+{
+    return CONTAINING_RECORD( iface, struct dispatcher_queue_controller, IWeakReferenceSource_iface );
+}
+
+static HRESULT WINAPI controller_weak_QueryInterface( IWeakReferenceSource *iface, REFIID iid, void **out )
+{
+    struct dispatcher_queue_controller *impl = controller_from_IWeakReferenceSource( iface );
+    return IDispatcherQueueController_QueryInterface( &impl->IDispatcherQueueController_iface, iid, out );
+}
+
+static ULONG WINAPI controller_weak_AddRef( IWeakReferenceSource *iface )
+{
+    struct dispatcher_queue_controller *impl = controller_from_IWeakReferenceSource( iface );
+    return IDispatcherQueueController_AddRef( &impl->IDispatcherQueueController_iface );
+}
+
+static ULONG WINAPI controller_weak_Release( IWeakReferenceSource *iface )
+{
+    struct dispatcher_queue_controller *impl = controller_from_IWeakReferenceSource( iface );
+    return IDispatcherQueueController_Release( &impl->IDispatcherQueueController_iface );
+}
+
+static HRESULT WINAPI controller_weak_GetWeakReference( IWeakReferenceSource *iface, IWeakReference **weak_ref )
+{
+    struct dispatcher_queue_controller *impl = controller_from_IWeakReferenceSource( iface );
+    return dq_weak_ref_get( &impl->weak_ref, (IInspectable *)&impl->IDispatcherQueueController_iface,
+                            &impl->ref, weak_ref );
+}
+
+static const struct IWeakReferenceSourceVtbl controller_weak_vtbl =
+{
+    controller_weak_QueryInterface,
+    controller_weak_AddRef,
+    controller_weak_Release,
+    controller_weak_GetWeakReference,
+};
+
 static HRESULT dispatcher_queue_controller_create( struct dispatcher_queue *queue,
                                                    IDispatcherQueueController **out )
 {
@@ -2143,6 +2403,7 @@ static HRESULT dispatcher_queue_controller_create( struct dispatcher_queue *queu
 
     if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
     impl->IDispatcherQueueController_iface.lpVtbl = &dispatcher_queue_controller_vtbl;
+    impl->IWeakReferenceSource_iface.lpVtbl = &controller_weak_vtbl;
     impl->ref = 1;
     impl->queue = queue;
     InitializeCriticalSection( &impl->cs );
@@ -2974,15 +3235,176 @@ HRESULT WINAPI CoreUIConfigureUserIntegration( BOOL enable )
     return S_OK;
 }
 
+struct coreui_session;
+typedef struct coreui_session_vtbl
+{
+    HRESULT (WINAPI *QueryInterface)( struct coreui_session *iface, REFIID iid, void **out );
+    ULONG (WINAPI *AddRef)( struct coreui_session *iface );
+    ULONG (WINAPI *Release)( struct coreui_session *iface );
+    HRESULT (WINAPI *Slot3)( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 );
+    HRESULT (WINAPI *Slot4)( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 );
+    HRESULT (WINAPI *Slot5)( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 );
+    HRESULT (WINAPI *Slot6)( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 );
+    HRESULT (WINAPI *Slot7)( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 );
+    HRESULT (WINAPI *Slot8)( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 );
+    HRESULT (WINAPI *Slot9)( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 );
+    HRESULT (WINAPI *Slot10)( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 );
+    HRESULT (WINAPI *Slot11)( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 );
+    HRESULT (WINAPI *Slot12)( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 );
+    HRESULT (WINAPI *Slot13)( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 );
+    HRESULT (WINAPI *Slot14)( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 );
+    HRESULT (WINAPI *Slot15)( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 );
+    HRESULT (WINAPI *Slot16)( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 );
+    HRESULT (WINAPI *Slot17)( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 );
+    HRESULT (WINAPI *Slot18)( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 );
+    HRESULT (WINAPI *Slot19)( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 );
+    HRESULT (WINAPI *Slot20)( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 );
+} coreui_session_vtbl;
+
+struct coreui_session
+{
+    const coreui_session_vtbl *lpVtbl;
+    LONG ref;
+    UINT32 flags;
+};
+
+static const GUID IID_ICoreUISession =
+    { 0x4b2edab9, 0x129b, 0x4733, { 0xbe, 0x15, 0x35, 0x68, 0x53, 0xd5, 0x5a, 0xce } };
+static const GUID IID_ICoreUIEndpoint =
+    { 0xfcd9d50d, 0x0902, 0x4a2d, { 0xac, 0x94, 0xb9, 0x5c, 0x33, 0x16, 0xf6, 0xa0 } };
+static const GUID IID_ICoreUIDispatcher =
+    { 0x37a94c05, 0x1aa6, 0x4cea, { 0x90, 0x49, 0x08, 0x3b, 0xba, 0x05, 0x5c, 0xec } };
+
+static HRESULT WINAPI coreui_session_QueryInterface( struct coreui_session *iface, REFIID iid, void **out )
+{
+    TRACE( "iface %p, iid %s, out %p.\n", iface, debugstr_guid(iid), out );
+    if (!out) return E_POINTER;
+    if (IsEqualGUID( iid, &IID_IUnknown ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) ||
+        IsEqualGUID( iid, &IID_ICoreUISession ) ||
+        IsEqualGUID( iid, &IID_ICoreUIEndpoint ) ||
+        IsEqualGUID( iid, &IID_ICoreUIDispatcher ))
+    {
+        *out = iface;
+        InterlockedIncrement( &iface->ref );
+        return S_OK;
+    }
+    FIXME( "CoreUI session QueryInterface(%s) not implemented, returning E_NOINTERFACE.\n", debugstr_guid(iid) );
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI coreui_session_AddRef( struct coreui_session *iface )
+{
+    return InterlockedIncrement( &iface->ref );
+}
+
+static ULONG WINAPI coreui_session_Release( struct coreui_session *iface )
+{
+    ULONG ref = InterlockedDecrement( &iface->ref );
+    if (!ref) free( iface );
+    return ref;
+}
+
+#define DEFINE_COREUI_SLOT(n) \
+static HRESULT WINAPI coreui_session_Slot##n( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 ) \
+{ \
+    FIXME( "CoreUI session Slot%d(%p, %p, %p, %p, %p) stub.\n", n, iface, a1, a2, a3, a4 ); \
+    return E_NOTIMPL; \
+}
+static struct coreui_session *coreui_session_create( UINT32 flags );
+
+static HRESULT WINAPI coreui_session_Slot3( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 )
+{
+    FIXME( "CoreUI session Slot3(%p, %p, %p, %p, %p) stub.\n", iface, a1, a2, a3, a4 );
+    if (a1)
+    {
+        struct coreui_session *sub = coreui_session_create( iface->flags );
+        if (!sub) return E_OUTOFMEMORY;
+        *(void **)a1 = sub;
+    }
+    return S_OK;
+}
+DEFINE_COREUI_SLOT(4)
+static HRESULT WINAPI coreui_session_Slot5( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 )
+{
+    FIXME( "CoreUI session Slot5(%p, %p [val=%I64x], %p, %p, %p) stub.\n",
+           iface, a1, a1 ? *(UINT64 *)a1 : 0, a2, a3, a4 );
+    return S_OK;
+}
+DEFINE_COREUI_SLOT(6)
+DEFINE_COREUI_SLOT(7)
+static HRESULT WINAPI coreui_session_Slot8( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 )
+{
+    FIXME( "CoreUI session Slot8(%p, %p, %p, %p, %p) stub.\n", iface, a1, a2, a3, a4 );
+    if (a2)
+    {
+        struct coreui_session *sub = coreui_session_create( iface->flags );
+        if (!sub) return E_OUTOFMEMORY;
+        *(void **)a2 = sub;
+    }
+    return S_OK;
+}
+DEFINE_COREUI_SLOT(9)
+DEFINE_COREUI_SLOT(10)
+DEFINE_COREUI_SLOT(11)
+DEFINE_COREUI_SLOT(12)
+static HRESULT WINAPI coreui_session_Slot13( struct coreui_session *iface, void *a1, void *a2, void *a3, void *a4 )
+{
+    FIXME( "CoreUI session Slot13(%p, %p, %p, %p, %p) stub.\n", iface, a1, a2, a3, a4 );
+    if (a4)
+    {
+        struct coreui_session *sub = coreui_session_create( iface->flags );
+        if (!sub) return E_OUTOFMEMORY;
+        *(void **)a4 = sub;
+    }
+    return S_OK;
+}
+DEFINE_COREUI_SLOT(14)
+DEFINE_COREUI_SLOT(15)
+DEFINE_COREUI_SLOT(16)
+DEFINE_COREUI_SLOT(17)
+DEFINE_COREUI_SLOT(18)
+DEFINE_COREUI_SLOT(19)
+DEFINE_COREUI_SLOT(20)
+#undef DEFINE_COREUI_SLOT
+
+static const coreui_session_vtbl coreui_session_vtable =
+{
+    coreui_session_QueryInterface,
+    coreui_session_AddRef,
+    coreui_session_Release,
+    coreui_session_Slot3,  coreui_session_Slot4,  coreui_session_Slot5,  coreui_session_Slot6,
+    coreui_session_Slot7,  coreui_session_Slot8,  coreui_session_Slot9,  coreui_session_Slot10,
+    coreui_session_Slot11, coreui_session_Slot12, coreui_session_Slot13, coreui_session_Slot14,
+    coreui_session_Slot15, coreui_session_Slot16, coreui_session_Slot17, coreui_session_Slot18,
+    coreui_session_Slot19, coreui_session_Slot20,
+};
+
+static struct coreui_session *coreui_session_create( UINT32 flags )
+{
+    struct coreui_session *session;
+    if (!(session = calloc( 1, sizeof(*session) ))) return NULL;
+    session->lpVtbl = &coreui_session_vtable;
+    session->ref = 1;
+    session->flags = flags;
+    return session;
+}
+
 HRESULT WINAPI CoreUICreateEx( UINT32 flags, void **out )
 {
-    FIXME( "flags %#x, out %p stub.\n", flags, out );
+    struct coreui_session *session;
+
+    TRACE( "flags %#x, out %p.\n", flags, out );
 
     if (!out) return E_POINTER;
     *out = NULL;
 
     if ((flags & ~7u) || ((flags & 6u) == 6u)) return E_INVALIDARG;
-    return E_NOTIMPL;
+
+    if (!(session = coreui_session_create( flags ))) return E_OUTOFMEMORY;
+    *out = session;
+    return S_OK;
 }
 
 HRESULT WINAPI CoreUICreate( void **out )

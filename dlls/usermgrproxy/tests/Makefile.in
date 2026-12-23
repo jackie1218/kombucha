@@ -1,0 +1,5 @@
+TESTDLL = usermgrproxy.dll
+IMPORTS = combase
+
+SOURCES = \
+	usermgrproxy.c

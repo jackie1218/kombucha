@@ -636,10 +636,1296 @@ DEFINE_NUM_REF( double, IReference_DOUBLE, DOUBLE, L"Windows.Foundation.IReferen
 
 /*
  * =========================================================================
+ * Numeral System Translation Helpers
+ * =========================================================================
+ */
+
+struct numsys_entry
+{
+    const WCHAR *name;
+    UINT32 zero_cp; /* 0 means special non-contiguous table (HaniDec) */
+};
+
+static const WCHAR hanidec_digits[10] =
+{
+    0x3007, 0x4E00, 0x4E8C, 0x4E09, 0x56DB,
+    0x4E94, 0x516D, 0x4E03, 0x516B, 0x4E5D,
+};
+
+static const struct numsys_entry numsys_table[] =
+{
+    { L"Latn",     0x00030 },
+    { L"Arab",     0x00660 },
+    { L"ArabExt",  0x006F0 },
+    { L"Bali",     0x01B50 },
+    { L"Beng",     0x009E6 },
+    { L"Cham",     0x0AA50 },
+    { L"Deva",     0x00966 },
+    { L"FullWide", 0x0FF10 },
+    { L"Gujr",     0x00AE6 },
+    { L"Guru",     0x00A66 },
+    { L"HaniDec",  0x00000 },
+    { L"Java",     0x0A9D0 },
+    { L"Kali",     0x0A900 },
+    { L"Khmr",     0x017E0 },
+    { L"Knda",     0x00CE6 },
+    { L"Lana",     0x01A80 },
+    { L"LanaTham", 0x01A90 },
+    { L"Laoo",     0x00ED0 },
+    { L"Lepc",     0x01C40 },
+    { L"Limb",     0x01946 },
+    { L"Mlym",     0x00D66 },
+    { L"Mong",     0x01810 },
+    { L"Mtei",     0x0ABF0 },
+    { L"Mymr",     0x01040 },
+    { L"MymrShan", 0x01090 },
+    { L"Nkoo",     0x007C0 },
+    { L"Olck",     0x01C50 },
+    { L"Orya",     0x00B66 },
+    { L"Saur",     0x0A8D0 },
+    { L"Sund",     0x01BB0 },
+    { L"Talu",     0x019D0 },
+    { L"TamlDec",  0x00BE6 },
+    { L"Telu",     0x00C66 },
+    { L"Thai",     0x00E50 },
+    { L"Tibt",     0x00F20 },
+    { L"Vaii",     0x0A620 },
+    { L"Brah",     0x11066 },
+    { L"Osma",     0x104A0 },
+    { L"MathBold", 0x1D7CE },
+    { L"MathDbl",  0x1D7D8 },
+    { L"MathSans", 0x1D7E2 },
+    { L"MathSanb", 0x1D7EC },
+    { L"MathMono", 0x1D7F6 },
+    { L"ZmthBold", 0x1D7CE },
+    { L"ZmthDbl",  0x1D7D8 },
+    { L"ZmthSans", 0x1D7E2 },
+    { L"ZmthSanb", 0x1D7EC },
+    { L"ZmthMono", 0x1D7F6 },
+};
+
+static const struct numsys_entry *numsys_find( const WCHAR *name )
+{
+    SIZE_T i;
+    if (!name || !name[0]) return NULL;
+    for (i = 0; i < ARRAY_SIZE(numsys_table); i++)
+    {
+        if (!wcsicmp( numsys_table[i].name, name ))
+            return &numsys_table[i];
+    }
+    return NULL;
+}
+
+static HRESULT numsys_translate_string( const WCHAR *numsys, const WCHAR *src, UINT32 src_len, HSTRING *result )
+{
+    const struct numsys_entry *entry;
+    WCHAR *buf;
+    UINT32 i, out_len = 0;
+    HRESULT hr;
+
+    if (!result) return E_INVALIDARG;
+    *result = NULL;
+    if (!src || !src_len) return WindowsCreateString( L"", 0, result );
+
+    entry = numsys_find( numsys );
+    if (!entry || entry->zero_cp == 0x00030)
+        return WindowsCreateString( src, src_len, result );
+
+    /* Worst case each ASCII digit expands to a UTF-16 surrogate pair (2 WCHARs) */
+    buf = malloc( ((SIZE_T)src_len * 2 + 1) * sizeof(WCHAR) );
+    if (!buf) return E_OUTOFMEMORY;
+
+    for (i = 0; i < src_len; i++)
+    {
+        WCHAR c = src[i];
+        if (c >= '0' && c <= '9')
+        {
+            UINT32 d = (UINT32)(c - '0');
+            if (entry->zero_cp == 0)
+            {
+                buf[out_len++] = hanidec_digits[d];
+            }
+            else if (entry->zero_cp <= 0xFFFF)
+            {
+                buf[out_len++] = (WCHAR)(entry->zero_cp + d);
+            }
+            else
+            {
+                UINT32 cp = entry->zero_cp + d - 0x10000;
+                buf[out_len++] = (WCHAR)(0xD800 + (cp >> 10));
+                buf[out_len++] = (WCHAR)(0xDC00 + (cp & 0x3FF));
+            }
+        }
+        else
+        {
+            buf[out_len++] = c;
+        }
+    }
+    buf[out_len] = 0;
+
+    hr = WindowsCreateString( buf, out_len, result );
+    free( buf );
+    return hr;
+}
+
+/*
+ * =========================================================================
+ * Rounding Helpers for SignificantDigitsNumberRounder & IncrementNumberRounder
+ * =========================================================================
+ */
+
+static BOOL is_valid_rounding_alg( enum RoundingAlgorithm alg )
+{
+    return alg >= RoundingAlgorithm_RoundDown && alg <= RoundingAlgorithm_RoundHalfToOdd;
+}
+
+static BOOL is_valid_increment( DOUBLE value )
+{
+    DOUBLE inv, n;
+    if (!isfinite( value ) || value <= 0.0) return FALSE;
+    if (value >= 1.0) return floor( value ) == value;
+    inv = 1.0 / value;
+    if (!isfinite( inv )) return FALSE;
+    n = round( inv );
+    return n >= 2.0 && fabs( value * n - 1.0 ) <= 1e-11;
+}
+
+static UINT64 pow10_u64( UINT32 exp )
+{
+    UINT64 res = 1;
+    while (exp--) res *= 10;
+    return res;
+}
+
+static UINT64 round_mag_u64_step( UINT64 mag, UINT64 step, BOOL neg, enum RoundingAlgorithm alg, UINT64 max_mag )
+{
+    UINT64 q, r, rem_comp, base;
+    BOOL inc = FALSE;
+
+    if (mag == 0 || step <= 1) return mag;
+    q = mag / step;
+    r = mag % step;
+    if (r == 0) return mag;
+
+    rem_comp = step - r;
+    switch (alg)
+    {
+    case RoundingAlgorithm_RoundDown:
+        inc = neg;
+        break;
+    case RoundingAlgorithm_RoundUp:
+        inc = !neg;
+        break;
+    case RoundingAlgorithm_RoundTowardsZero:
+        inc = FALSE;
+        break;
+    case RoundingAlgorithm_RoundAwayFromZero:
+        inc = TRUE;
+        break;
+    case RoundingAlgorithm_RoundHalfDown:
+        inc = (r > rem_comp) || (r == rem_comp && neg);
+        break;
+    case RoundingAlgorithm_RoundHalfUp:
+        inc = (r > rem_comp) || (r == rem_comp && !neg);
+        break;
+    case RoundingAlgorithm_RoundHalfTowardsZero:
+        inc = (r > rem_comp);
+        break;
+    case RoundingAlgorithm_RoundHalfAwayFromZero:
+        inc = (r >= rem_comp);
+        break;
+    case RoundingAlgorithm_RoundHalfToEven:
+        inc = (r > rem_comp) || (r == rem_comp && ((q & 1) != 0));
+        break;
+    case RoundingAlgorithm_RoundHalfToOdd:
+        inc = (r > rem_comp) || (r == rem_comp && ((q & 1) == 0));
+        break;
+    default:
+        break;
+    }
+
+    base = q * step;
+    if (!inc) return base;
+    if (max_mag - base < step) return max_mag;
+    return base + step;
+}
+
+static UINT64 round_sig_u64_mag( UINT64 mag, UINT32 sig_digits, BOOL neg, enum RoundingAlgorithm alg, UINT64 max_mag )
+{
+    UINT32 digits = 0;
+    UINT64 tmp = mag, step;
+
+    if (mag == 0) return 0;
+    while (tmp > 0)
+    {
+        digits++;
+        tmp /= 10;
+    }
+    if (sig_digits >= digits) return mag;
+    step = pow10_u64( digits - sig_digits );
+    return round_mag_u64_step( mag, step, neg, alg, max_mag );
+}
+
+static DOUBLE round_sig_floating( DOUBLE val, UINT32 sig_digits, enum RoundingAlgorithm alg, BOOL is_single )
+{
+    char buf[64], digits[32], out[64];
+    char dec_char = '.';
+    BOOL neg, all_zero, inc;
+    int prec, len = 0, exp_val = 0, cmp_half, i;
+    const char *p, *e_pos;
+    DOUBLE res;
+
+    if (isnan( val ) || isinf( val ) || val == 0.0) return val;
+    if (is_single)
+    {
+        if (sig_digits >= 9) return val;
+        prec = (sig_digits <= 6) ? 6 : (int)sig_digits;
+    }
+    else
+    {
+        if (sig_digits >= 17) return val;
+        prec = (sig_digits <= 15) ? 15 : 16;
+    }
+
+    neg = signbit( val ) ? TRUE : FALSE;
+    snprintf( buf, sizeof(buf), "%.*e", prec, fabs( val ) );
+
+    e_pos = strchr( buf, 'e' );
+    if (!e_pos) e_pos = strchr( buf, 'E' );
+    if (!e_pos) return val;
+
+    exp_val = (int)strtol( e_pos + 1, NULL, 10 );
+    for (p = buf; p < e_pos; p++)
+    {
+        if (*p >= '0' && *p <= '9')
+        {
+            if (len < (int)sizeof(digits) - 1) digits[len++] = *p;
+        }
+        else
+        {
+            dec_char = *p;
+        }
+    }
+    digits[len] = 0;
+
+    if ((int)sig_digits >= len) return val;
+
+    all_zero = TRUE;
+    for (i = (int)sig_digits; i < len; i++)
+    {
+        if (digits[i] != '0')
+        {
+            all_zero = FALSE;
+            break;
+        }
+    }
+
+    inc = FALSE;
+    if (!all_zero)
+    {
+        if (digits[sig_digits] < '5') cmp_half = -1;
+        else if (digits[sig_digits] > '5') cmp_half = 1;
+        else
+        {
+            cmp_half = 0;
+            for (i = (int)sig_digits + 1; i < len; i++)
+            {
+                if (digits[i] != '0')
+                {
+                    cmp_half = 1;
+                    break;
+                }
+            }
+        }
+
+        switch (alg)
+        {
+        case RoundingAlgorithm_RoundDown:
+            inc = neg;
+            break;
+        case RoundingAlgorithm_RoundUp:
+            inc = !neg;
+            break;
+        case RoundingAlgorithm_RoundTowardsZero:
+            inc = FALSE;
+            break;
+        case RoundingAlgorithm_RoundAwayFromZero:
+            inc = TRUE;
+            break;
+        case RoundingAlgorithm_RoundHalfDown:
+            inc = (cmp_half > 0) || (cmp_half == 0 && neg);
+            break;
+        case RoundingAlgorithm_RoundHalfUp:
+            inc = (cmp_half > 0) || (cmp_half == 0 && !neg);
+            break;
+        case RoundingAlgorithm_RoundHalfTowardsZero:
+            inc = (cmp_half > 0);
+            break;
+        case RoundingAlgorithm_RoundHalfAwayFromZero:
+            inc = (cmp_half >= 0);
+            break;
+        case RoundingAlgorithm_RoundHalfToEven:
+            inc = (cmp_half > 0) || (cmp_half == 0 && (((digits[sig_digits - 1] - '0') & 1) != 0));
+            break;
+        case RoundingAlgorithm_RoundHalfToOdd:
+            inc = (cmp_half > 0) || (cmp_half == 0 && (((digits[sig_digits - 1] - '0') & 1) == 0));
+            break;
+        default:
+            break;
+        }
+
+        if (inc)
+        {
+            int carry = 1;
+            for (i = (int)sig_digits - 1; i >= 0 && carry; i--)
+            {
+                if (digits[i] == '9') digits[i] = '0';
+                else { digits[i]++; carry = 0; }
+            }
+            if (carry)
+            {
+                digits[0] = '1';
+                for (i = 1; i < (int)sig_digits; i++) digits[i] = '0';
+                exp_val++;
+            }
+        }
+    }
+
+    if (sig_digits == 1)
+        snprintf( out, sizeof(out), "%s%ce%+d", neg ? "-" : "", digits[0], exp_val );
+    else
+        snprintf( out, sizeof(out), "%s%c%c%.*se%+d", neg ? "-" : "", digits[0], dec_char,
+                  (int)(sig_digits - 1), digits + 1, exp_val );
+
+    res = is_single ? (DOUBLE)strtof( out, NULL ) : strtod( out, NULL );
+    return res;
+}
+
+static DOUBLE round_scaled_q( DOUBLE q, enum RoundingAlgorithm alg, BOOL snap_float )
+{
+    char buf[64];
+    BOOL neg, inc = FALSE;
+    DOUBLE mag, ip, fp, r;
+
+    if (isnan( q ) || isinf( q ) || q == 0.0) return q;
+    neg = signbit( q ) ? TRUE : FALSE;
+    mag = fabs( q );
+    if (mag >= 4503599627370496.0) return q;
+
+    if (snap_float && mag < 1000000.0)
+        snprintf( buf, sizeof(buf), "%.6e", mag );
+    else
+        snprintf( buf, sizeof(buf), "%.15e", mag );
+    mag = strtod( buf, NULL );
+
+    ip = floor( mag );
+    fp = mag - ip;
+    if (fp == 0.0)
+    {
+        r = ip;
+    }
+    else
+    {
+        switch (alg)
+        {
+        case RoundingAlgorithm_RoundDown:
+            inc = neg;
+            break;
+        case RoundingAlgorithm_RoundUp:
+            inc = !neg;
+            break;
+        case RoundingAlgorithm_RoundTowardsZero:
+            inc = FALSE;
+            break;
+        case RoundingAlgorithm_RoundAwayFromZero:
+            inc = TRUE;
+            break;
+        case RoundingAlgorithm_RoundHalfDown:
+            inc = (fp > 0.5) || (fp == 0.5 && neg);
+            break;
+        case RoundingAlgorithm_RoundHalfUp:
+            inc = (fp > 0.5) || (fp == 0.5 && !neg);
+            break;
+        case RoundingAlgorithm_RoundHalfTowardsZero:
+            inc = (fp > 0.5);
+            break;
+        case RoundingAlgorithm_RoundHalfAwayFromZero:
+            inc = (fp >= 0.5);
+            break;
+        case RoundingAlgorithm_RoundHalfToEven:
+            inc = (fp > 0.5) || (fp == 0.5 && (((UINT64)ip & 1) != 0));
+            break;
+        case RoundingAlgorithm_RoundHalfToOdd:
+            inc = (fp > 0.5) || (fp == 0.5 && (((UINT64)ip & 1) == 0));
+            break;
+        default:
+            break;
+        }
+        r = inc ? (ip + 1.0) : ip;
+    }
+
+    return neg ? -r : r;
+}
+
+static UINT64 round_inc_u64_mag( UINT64 mag, DOUBLE increment, BOOL neg, enum RoundingAlgorithm alg, UINT64 max_mag )
+{
+    if (mag == 0 || increment <= 1.0) return mag;
+    if (increment < 18446744073709551616.0) /* 2^64 */
+        return round_mag_u64_step( mag, (UINT64)increment, neg, alg, max_mag );
+
+    /* increment >= 2^64: 0 < mag < increment / 2 */
+    switch (alg)
+    {
+    case RoundingAlgorithm_RoundDown:
+        return neg ? max_mag : 0;
+    case RoundingAlgorithm_RoundUp:
+        return neg ? 0 : max_mag;
+    case RoundingAlgorithm_RoundAwayFromZero:
+        return max_mag;
+    default:
+        return 0;
+    }
+}
+
+static DOUBLE round_inc_floating( DOUBLE val, DOUBLE increment, enum RoundingAlgorithm alg, BOOL is_single )
+{
+    DOUBLE q, rq, n;
+
+    if (isnan( val ) || isinf( val ) || val == 0.0) return val;
+
+    if (increment >= 1.0)
+    {
+        q = val / increment;
+        if (fabs( q ) >= 4503599627370496.0) return val;
+        rq = round_scaled_q( q, alg, is_single );
+        return rq * increment;
+    }
+    else
+    {
+        if (is_single && fabs( val ) >= 8388608.0) return val;
+        if (!is_single && fabs( val ) >= 4503599627370496.0) return val;
+        n = round( 1.0 / increment );
+        if (n < 2.0 || !isfinite( n )) return val;
+        q = val * n;
+        if (fabs( q ) >= 4503599627370496.0) return val;
+        rq = round_scaled_q( q, alg, is_single );
+        return rq / n;
+    }
+}
+
+/*
+ * =========================================================================
+ * Windows.Globalization.NumberFormatting.SignificantDigitsNumberRounder
+ * =========================================================================
+ */
+
+struct sig_rounder
+{
+    INumberRounder INumberRounder_iface;
+    ISignificantDigitsNumberRounder ISignificantDigitsNumberRounder_iface;
+    IUnknown *ftm;
+    LONG ref;
+    enum RoundingAlgorithm algorithm;
+    UINT32 significant_digits;
+};
+
+static inline struct sig_rounder *sigr_from_INumberRounder( INumberRounder *i )
+{
+    return CONTAINING_RECORD( i, struct sig_rounder, INumberRounder_iface );
+}
+
+static HRESULT WINAPI sigr_QI( INumberRounder *iface, REFIID iid, void **out )
+{
+    struct sig_rounder *impl = sigr_from_INumberRounder( iface );
+    if (!out) return E_POINTER;
+    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_INumberRounder ))
+    { *out = &impl->INumberRounder_iface; IInspectable_AddRef( *out ); return S_OK; }
+    if (IsEqualGUID( iid, &IID_ISignificantDigitsNumberRounder ))
+    { *out = &impl->ISignificantDigitsNumberRounder_iface; IInspectable_AddRef( *out ); return S_OK; }
+    if (IsEqualGUID( iid, &IID_IMarshal ) && impl->ftm)
+        return IUnknown_QueryInterface( impl->ftm, iid, out );
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI sigr_AddRef( INumberRounder *i )
+{
+    return InterlockedIncrement( &sigr_from_INumberRounder( i )->ref );
+}
+
+static ULONG WINAPI sigr_Release( INumberRounder *i )
+{
+    struct sig_rounder *impl = sigr_from_INumberRounder( i );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    if (!ref)
+    {
+        if (impl->ftm) IUnknown_Release( impl->ftm );
+        free( impl );
+    }
+    return ref;
+}
+
+static HRESULT WINAPI sigr_GetIids( INumberRounder *i, ULONG *c, IID **id )
+{
+    const IID list[] = { IID_INumberRounder, IID_ISignificantDigitsNumberRounder };
+    return glob_alloc_iids( list, ARRAY_SIZE(list), c, id );
+}
+
+static HRESULT WINAPI sigr_GetRCN( INumberRounder *i, HSTRING *n )
+{
+    static const WCHAR name[] = L"Windows.Globalization.NumberFormatting.SignificantDigitsNumberRounder";
+    if (!n) return E_INVALIDARG;
+    return WindowsCreateString( name, ARRAY_SIZE(name) - 1, n );
+}
+
+static HRESULT WINAPI sigr_GetTL( INumberRounder *i, TrustLevel *l )
+{
+    if (!l) return E_INVALIDARG;
+    *l = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI sigr_RoundInt32( INumberRounder *i, INT32 value, INT32 *result )
+{
+    struct sig_rounder *impl = sigr_from_INumberRounder( i );
+    BOOL neg;
+    UINT64 mag, max_mag, r;
+
+    if (!result) return E_INVALIDARG;
+    if (value == 0) { *result = 0; return S_OK; }
+    neg = (value < 0);
+    mag = neg ? (0ULL - (UINT64)(INT64)value) : (UINT64)value;
+    max_mag = neg ? ((UINT64)INT32_MAX + 1ULL) : (UINT64)INT32_MAX;
+    r = round_sig_u64_mag( mag, impl->significant_digits, neg, impl->algorithm, max_mag );
+    *result = neg ? (INT32)(0ULL - r) : (INT32)r;
+    return S_OK;
+}
+
+static HRESULT WINAPI sigr_RoundUInt32( INumberRounder *i, UINT32 value, UINT32 *result )
+{
+    struct sig_rounder *impl = sigr_from_INumberRounder( i );
+    UINT64 r;
+
+    if (!result) return E_INVALIDARG;
+    if (value == 0) { *result = 0; return S_OK; }
+    r = round_sig_u64_mag( (UINT64)value, impl->significant_digits, FALSE, impl->algorithm, (UINT64)UINT32_MAX );
+    *result = (UINT32)r;
+    return S_OK;
+}
+
+static HRESULT WINAPI sigr_RoundInt64( INumberRounder *i, INT64 value, INT64 *result )
+{
+    struct sig_rounder *impl = sigr_from_INumberRounder( i );
+    BOOL neg;
+    UINT64 mag, max_mag, r;
+
+    if (!result) return E_INVALIDARG;
+    if (value == 0) { *result = 0; return S_OK; }
+    neg = (value < 0);
+    mag = neg ? (0ULL - (UINT64)value) : (UINT64)value;
+    max_mag = neg ? ((UINT64)INT64_MAX + 1ULL) : (UINT64)INT64_MAX;
+    r = round_sig_u64_mag( mag, impl->significant_digits, neg, impl->algorithm, max_mag );
+    *result = neg ? (INT64)(0ULL - r) : (INT64)r;
+    return S_OK;
+}
+
+static HRESULT WINAPI sigr_RoundUInt64( INumberRounder *i, UINT64 value, UINT64 *result )
+{
+    struct sig_rounder *impl = sigr_from_INumberRounder( i );
+
+    if (!result) return E_INVALIDARG;
+    if (value == 0) { *result = 0; return S_OK; }
+    *result = round_sig_u64_mag( value, impl->significant_digits, FALSE, impl->algorithm, UINT64_MAX );
+    return S_OK;
+}
+
+static HRESULT WINAPI sigr_RoundSingle( INumberRounder *i, FLOAT value, FLOAT *result )
+{
+    struct sig_rounder *impl = sigr_from_INumberRounder( i );
+
+    if (!result) return E_INVALIDARG;
+    *result = (FLOAT)round_sig_floating( (DOUBLE)value, impl->significant_digits, impl->algorithm, TRUE );
+    return S_OK;
+}
+
+static HRESULT WINAPI sigr_RoundDouble( INumberRounder *i, DOUBLE value, DOUBLE *result )
+{
+    struct sig_rounder *impl = sigr_from_INumberRounder( i );
+
+    if (!result) return E_INVALIDARG;
+    *result = round_sig_floating( value, impl->significant_digits, impl->algorithm, FALSE );
+    return S_OK;
+}
+
+static const INumberRounderVtbl sigr_nr_vtbl =
+{
+    sigr_QI, sigr_AddRef, sigr_Release,
+    sigr_GetIids, sigr_GetRCN, sigr_GetTL,
+    sigr_RoundInt32, sigr_RoundUInt32,
+    sigr_RoundInt64, sigr_RoundUInt64,
+    sigr_RoundSingle, sigr_RoundDouble,
+};
+
+DEFINE_IINSPECTABLE( sigr_opt, ISignificantDigitsNumberRounder, struct sig_rounder, INumberRounder_iface )
+
+static HRESULT WINAPI sigr_opt_get_RoundingAlgorithm( ISignificantDigitsNumberRounder *i, enum RoundingAlgorithm *v )
+{
+    if (!v) return E_INVALIDARG;
+    *v = impl_from_ISignificantDigitsNumberRounder( i )->algorithm;
+    return S_OK;
+}
+
+static HRESULT WINAPI sigr_opt_put_RoundingAlgorithm( ISignificantDigitsNumberRounder *i, enum RoundingAlgorithm v )
+{
+    if (!is_valid_rounding_alg( v )) return E_INVALIDARG;
+    impl_from_ISignificantDigitsNumberRounder( i )->algorithm = v;
+    return S_OK;
+}
+
+static HRESULT WINAPI sigr_opt_get_SignificantDigits( ISignificantDigitsNumberRounder *i, UINT32 *v )
+{
+    if (!v) return E_INVALIDARG;
+    *v = impl_from_ISignificantDigitsNumberRounder( i )->significant_digits;
+    return S_OK;
+}
+
+static HRESULT WINAPI sigr_opt_put_SignificantDigits( ISignificantDigitsNumberRounder *i, UINT32 v )
+{
+    if (v == 0) return E_INVALIDARG;
+    impl_from_ISignificantDigitsNumberRounder( i )->significant_digits = v;
+    return S_OK;
+}
+
+static const ISignificantDigitsNumberRounderVtbl sigr_opt_vtbl =
+{
+    sigr_opt_QueryInterface, sigr_opt_AddRef, sigr_opt_Release,
+    sigr_opt_GetIids, sigr_opt_GetRuntimeClassName, sigr_opt_GetTrustLevel,
+    sigr_opt_get_RoundingAlgorithm, sigr_opt_put_RoundingAlgorithm,
+    sigr_opt_get_SignificantDigits, sigr_opt_put_SignificantDigits,
+};
+
+struct sigr_factory
+{
+    IActivationFactory IActivationFactory_iface;
+    LONG ref;
+};
+
+static inline struct sigr_factory *sigrf_from_AF( IActivationFactory *i )
+{
+    return CONTAINING_RECORD( i, struct sigr_factory, IActivationFactory_iface );
+}
+
+static HRESULT WINAPI sigrf_QI( IActivationFactory *i, REFIID iid, void **o )
+{
+    if (!o) return E_POINTER;
+    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IActivationFactory ))
+    { *o = i; IInspectable_AddRef( *o ); return S_OK; }
+    *o = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI sigrf_AddRef( IActivationFactory *i ) { return InterlockedIncrement( &sigrf_from_AF( i )->ref ); }
+static ULONG WINAPI sigrf_Release( IActivationFactory *i ) { return InterlockedDecrement( &sigrf_from_AF( i )->ref ); }
+static HRESULT WINAPI sigrf_GetIids( IActivationFactory *i, ULONG *c, IID **id )
+{
+    const IID list[] = { IID_IActivationFactory };
+    return glob_alloc_iids( list, ARRAY_SIZE(list), c, id );
+}
+static HRESULT WINAPI sigrf_GetRCN( IActivationFactory *i, HSTRING *n ) { return E_ILLEGAL_METHOD_CALL; }
+static HRESULT WINAPI sigrf_GetTL( IActivationFactory *i, TrustLevel *l ) { if (!l) return E_INVALIDARG; *l = BaseTrust; return S_OK; }
+
+static HRESULT WINAPI sigrf_Activate( IActivationFactory *i, IInspectable **out )
+{
+    struct sig_rounder *impl;
+    if (!out) return E_INVALIDARG;
+    *out = NULL;
+    if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
+    impl->INumberRounder_iface.lpVtbl = &sigr_nr_vtbl;
+    impl->ISignificantDigitsNumberRounder_iface.lpVtbl = &sigr_opt_vtbl;
+    impl->ref = 1;
+    impl->algorithm = RoundingAlgorithm_RoundHalfUp;
+    impl->significant_digits = 1;
+    CoCreateFreeThreadedMarshaler( (IUnknown *)&impl->INumberRounder_iface, &impl->ftm );
+    *out = (IInspectable *)&impl->INumberRounder_iface;
+    return S_OK;
+}
+
+static const IActivationFactoryVtbl sigrf_vtbl =
+{
+    sigrf_QI, sigrf_AddRef, sigrf_Release, sigrf_GetIids, sigrf_GetRCN, sigrf_GetTL, sigrf_Activate,
+};
+
+static struct sigr_factory sigrf_obj = { { &sigrf_vtbl }, 1 };
+IActivationFactory *significant_digits_rounder_factory = &sigrf_obj.IActivationFactory_iface;
+
+/*
+ * =========================================================================
+ * Windows.Globalization.NumberFormatting.IncrementNumberRounder
+ * =========================================================================
+ */
+
+struct inc_rounder
+{
+    INumberRounder INumberRounder_iface;
+    IIncrementNumberRounder IIncrementNumberRounder_iface;
+    IUnknown *ftm;
+    LONG ref;
+    enum RoundingAlgorithm algorithm;
+    DOUBLE increment;
+};
+
+static inline struct inc_rounder *incr_from_INumberRounder( INumberRounder *i )
+{
+    return CONTAINING_RECORD( i, struct inc_rounder, INumberRounder_iface );
+}
+
+static HRESULT WINAPI incr_QI( INumberRounder *iface, REFIID iid, void **out )
+{
+    struct inc_rounder *impl = incr_from_INumberRounder( iface );
+    if (!out) return E_POINTER;
+    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_INumberRounder ))
+    { *out = &impl->INumberRounder_iface; IInspectable_AddRef( *out ); return S_OK; }
+    if (IsEqualGUID( iid, &IID_IIncrementNumberRounder ))
+    { *out = &impl->IIncrementNumberRounder_iface; IInspectable_AddRef( *out ); return S_OK; }
+    if (IsEqualGUID( iid, &IID_IMarshal ) && impl->ftm)
+        return IUnknown_QueryInterface( impl->ftm, iid, out );
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI incr_AddRef( INumberRounder *i )
+{
+    return InterlockedIncrement( &incr_from_INumberRounder( i )->ref );
+}
+
+static ULONG WINAPI incr_Release( INumberRounder *i )
+{
+    struct inc_rounder *impl = incr_from_INumberRounder( i );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    if (!ref)
+    {
+        if (impl->ftm) IUnknown_Release( impl->ftm );
+        free( impl );
+    }
+    return ref;
+}
+
+static HRESULT WINAPI incr_GetIids( INumberRounder *i, ULONG *c, IID **id )
+{
+    const IID list[] = { IID_INumberRounder, IID_IIncrementNumberRounder };
+    return glob_alloc_iids( list, ARRAY_SIZE(list), c, id );
+}
+
+static HRESULT WINAPI incr_GetRCN( INumberRounder *i, HSTRING *n )
+{
+    static const WCHAR name[] = L"Windows.Globalization.NumberFormatting.IncrementNumberRounder";
+    if (!n) return E_INVALIDARG;
+    return WindowsCreateString( name, ARRAY_SIZE(name) - 1, n );
+}
+
+static HRESULT WINAPI incr_GetTL( INumberRounder *i, TrustLevel *l )
+{
+    if (!l) return E_INVALIDARG;
+    *l = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI incr_RoundInt32( INumberRounder *i, INT32 value, INT32 *result )
+{
+    struct inc_rounder *impl = incr_from_INumberRounder( i );
+    BOOL neg;
+    UINT64 mag, max_mag, r;
+
+    if (!result) return E_INVALIDARG;
+    if (value == 0 || impl->increment <= 1.0) { *result = value; return S_OK; }
+    neg = (value < 0);
+    mag = neg ? (0ULL - (UINT64)(INT64)value) : (UINT64)value;
+    max_mag = neg ? ((UINT64)INT32_MAX + 1ULL) : (UINT64)INT32_MAX;
+    r = round_inc_u64_mag( mag, impl->increment, neg, impl->algorithm, max_mag );
+    *result = neg ? (INT32)(0ULL - r) : (INT32)r;
+    return S_OK;
+}
+
+static HRESULT WINAPI incr_RoundUInt32( INumberRounder *i, UINT32 value, UINT32 *result )
+{
+    struct inc_rounder *impl = incr_from_INumberRounder( i );
+    UINT64 r;
+
+    if (!result) return E_INVALIDARG;
+    if (value == 0 || impl->increment <= 1.0) { *result = value; return S_OK; }
+    r = round_inc_u64_mag( (UINT64)value, impl->increment, FALSE, impl->algorithm, (UINT64)UINT32_MAX );
+    *result = (UINT32)r;
+    return S_OK;
+}
+
+static HRESULT WINAPI incr_RoundInt64( INumberRounder *i, INT64 value, INT64 *result )
+{
+    struct inc_rounder *impl = incr_from_INumberRounder( i );
+    BOOL neg;
+    UINT64 mag, max_mag, r;
+
+    if (!result) return E_INVALIDARG;
+    if (value == 0 || impl->increment <= 1.0) { *result = value; return S_OK; }
+    neg = (value < 0);
+    mag = neg ? (0ULL - (UINT64)value) : (UINT64)value;
+    max_mag = neg ? ((UINT64)INT64_MAX + 1ULL) : (UINT64)INT64_MAX;
+    r = round_inc_u64_mag( mag, impl->increment, neg, impl->algorithm, max_mag );
+    *result = neg ? (INT64)(0ULL - r) : (INT64)r;
+    return S_OK;
+}
+
+static HRESULT WINAPI incr_RoundUInt64( INumberRounder *i, UINT64 value, UINT64 *result )
+{
+    struct inc_rounder *impl = incr_from_INumberRounder( i );
+
+    if (!result) return E_INVALIDARG;
+    if (value == 0 || impl->increment <= 1.0) { *result = value; return S_OK; }
+    *result = round_inc_u64_mag( value, impl->increment, FALSE, impl->algorithm, UINT64_MAX );
+    return S_OK;
+}
+
+static HRESULT WINAPI incr_RoundSingle( INumberRounder *i, FLOAT value, FLOAT *result )
+{
+    struct inc_rounder *impl = incr_from_INumberRounder( i );
+
+    if (!result) return E_INVALIDARG;
+    *result = (FLOAT)round_inc_floating( (DOUBLE)value, impl->increment, impl->algorithm, TRUE );
+    return S_OK;
+}
+
+static HRESULT WINAPI incr_RoundDouble( INumberRounder *i, DOUBLE value, DOUBLE *result )
+{
+    struct inc_rounder *impl = incr_from_INumberRounder( i );
+
+    if (!result) return E_INVALIDARG;
+    *result = round_inc_floating( value, impl->increment, impl->algorithm, FALSE );
+    return S_OK;
+}
+
+static const INumberRounderVtbl incr_nr_vtbl =
+{
+    incr_QI, incr_AddRef, incr_Release,
+    incr_GetIids, incr_GetRCN, incr_GetTL,
+    incr_RoundInt32, incr_RoundUInt32,
+    incr_RoundInt64, incr_RoundUInt64,
+    incr_RoundSingle, incr_RoundDouble,
+};
+
+DEFINE_IINSPECTABLE( incr_opt, IIncrementNumberRounder, struct inc_rounder, INumberRounder_iface )
+
+static HRESULT WINAPI incr_opt_get_RoundingAlgorithm( IIncrementNumberRounder *i, enum RoundingAlgorithm *v )
+{
+    if (!v) return E_INVALIDARG;
+    *v = impl_from_IIncrementNumberRounder( i )->algorithm;
+    return S_OK;
+}
+
+static HRESULT WINAPI incr_opt_put_RoundingAlgorithm( IIncrementNumberRounder *i, enum RoundingAlgorithm v )
+{
+    if (!is_valid_rounding_alg( v )) return E_INVALIDARG;
+    impl_from_IIncrementNumberRounder( i )->algorithm = v;
+    return S_OK;
+}
+
+static HRESULT WINAPI incr_opt_get_Increment( IIncrementNumberRounder *i, DOUBLE *v )
+{
+    if (!v) return E_INVALIDARG;
+    *v = impl_from_IIncrementNumberRounder( i )->increment;
+    return S_OK;
+}
+
+static HRESULT WINAPI incr_opt_put_Increment( IIncrementNumberRounder *i, DOUBLE v )
+{
+    if (!is_valid_increment( v )) return E_INVALIDARG;
+    impl_from_IIncrementNumberRounder( i )->increment = v;
+    return S_OK;
+}
+
+static const IIncrementNumberRounderVtbl incr_opt_vtbl =
+{
+    incr_opt_QueryInterface, incr_opt_AddRef, incr_opt_Release,
+    incr_opt_GetIids, incr_opt_GetRuntimeClassName, incr_opt_GetTrustLevel,
+    incr_opt_get_RoundingAlgorithm, incr_opt_put_RoundingAlgorithm,
+    incr_opt_get_Increment, incr_opt_put_Increment,
+};
+
+static HRESULT create_increment_number_rounder( enum RoundingAlgorithm alg, DOUBLE increment, INumberRounder **out )
+{
+    struct inc_rounder *impl;
+    if (!out) return E_INVALIDARG;
+    *out = NULL;
+    if (!is_valid_rounding_alg( alg ) || !is_valid_increment( increment )) return E_INVALIDARG;
+    if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
+    impl->INumberRounder_iface.lpVtbl = &incr_nr_vtbl;
+    impl->IIncrementNumberRounder_iface.lpVtbl = &incr_opt_vtbl;
+    impl->ref = 1;
+    impl->algorithm = alg;
+    impl->increment = increment;
+    CoCreateFreeThreadedMarshaler( (IUnknown *)&impl->INumberRounder_iface, &impl->ftm );
+    *out = &impl->INumberRounder_iface;
+    return S_OK;
+}
+
+struct incr_factory
+{
+    IActivationFactory IActivationFactory_iface;
+    LONG ref;
+};
+
+static inline struct incr_factory *incrf_from_AF( IActivationFactory *i )
+{
+    return CONTAINING_RECORD( i, struct incr_factory, IActivationFactory_iface );
+}
+
+static HRESULT WINAPI incrf_QI( IActivationFactory *i, REFIID iid, void **o )
+{
+    if (!o) return E_POINTER;
+    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IActivationFactory ))
+    { *o = i; IInspectable_AddRef( *o ); return S_OK; }
+    *o = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI incrf_AddRef( IActivationFactory *i ) { return InterlockedIncrement( &incrf_from_AF( i )->ref ); }
+static ULONG WINAPI incrf_Release( IActivationFactory *i ) { return InterlockedDecrement( &incrf_from_AF( i )->ref ); }
+static HRESULT WINAPI incrf_GetIids( IActivationFactory *i, ULONG *c, IID **id )
+{
+    const IID list[] = { IID_IActivationFactory };
+    return glob_alloc_iids( list, ARRAY_SIZE(list), c, id );
+}
+static HRESULT WINAPI incrf_GetRCN( IActivationFactory *i, HSTRING *n ) { return E_ILLEGAL_METHOD_CALL; }
+static HRESULT WINAPI incrf_GetTL( IActivationFactory *i, TrustLevel *l ) { if (!l) return E_INVALIDARG; *l = BaseTrust; return S_OK; }
+
+static HRESULT WINAPI incrf_Activate( IActivationFactory *i, IInspectable **out )
+{
+    return create_increment_number_rounder( RoundingAlgorithm_RoundHalfUp, 1.0, (INumberRounder **)out );
+}
+
+static const IActivationFactoryVtbl incrf_vtbl =
+{
+    incrf_QI, incrf_AddRef, incrf_Release, incrf_GetIids, incrf_GetRCN, incrf_GetTL, incrf_Activate,
+};
+
+static struct incr_factory incrf_obj = { { &incrf_vtbl }, 1 };
+IActivationFactory *increment_rounder_factory = &incrf_obj.IActivationFactory_iface;
+
+/*
+ * =========================================================================
+ * Windows.Globalization.NumberFormatting.NumeralSystemTranslator
+ * =========================================================================
+ */
+
+struct numsys_translator
+{
+    INumeralSystemTranslator INumeralSystemTranslator_iface;
+    IUnknown *ftm;
+    LONG ref;
+    WCHAR numeral_system[32];
+    WCHAR resolved_lang[LOCALE_NAME_MAX_LENGTH];
+    HSTRING *languages;
+    UINT32 lang_count;
+};
+
+static inline struct numsys_translator *nst_from_iface( INumeralSystemTranslator *i )
+{
+    return CONTAINING_RECORD( i, struct numsys_translator, INumeralSystemTranslator_iface );
+}
+
+static HRESULT WINAPI nst_QI( INumeralSystemTranslator *iface, REFIID iid, void **out )
+{
+    struct numsys_translator *impl = nst_from_iface( iface );
+    if (!out) return E_POINTER;
+    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_INumeralSystemTranslator ))
+    { *out = &impl->INumeralSystemTranslator_iface; IInspectable_AddRef( *out ); return S_OK; }
+    if (IsEqualGUID( iid, &IID_IMarshal ) && impl->ftm)
+        return IUnknown_QueryInterface( impl->ftm, iid, out );
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI nst_AddRef( INumeralSystemTranslator *i )
+{
+    return InterlockedIncrement( &nst_from_iface( i )->ref );
+}
+
+static ULONG WINAPI nst_Release( INumeralSystemTranslator *i )
+{
+    struct numsys_translator *impl = nst_from_iface( i );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    if (!ref)
+    {
+        UINT32 k;
+        if (impl->ftm) IUnknown_Release( impl->ftm );
+        for (k = 0; k < impl->lang_count; k++) WindowsDeleteString( impl->languages[k] );
+        free( impl->languages );
+        free( impl );
+    }
+    return ref;
+}
+
+static HRESULT WINAPI nst_GetIids( INumeralSystemTranslator *i, ULONG *c, IID **id )
+{
+    const IID list[] = { IID_INumeralSystemTranslator };
+    return glob_alloc_iids( list, ARRAY_SIZE(list), c, id );
+}
+
+static HRESULT WINAPI nst_GetRCN( INumeralSystemTranslator *i, HSTRING *n )
+{
+    static const WCHAR name[] = L"Windows.Globalization.NumberFormatting.NumeralSystemTranslator";
+    if (!n) return E_INVALIDARG;
+    return WindowsCreateString( name, ARRAY_SIZE(name) - 1, n );
+}
+
+static HRESULT WINAPI nst_GetTL( INumeralSystemTranslator *i, TrustLevel *l )
+{
+    if (!l) return E_INVALIDARG;
+    *l = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI nst_get_Languages( INumeralSystemTranslator *iface, IVectorView_HSTRING **v )
+{
+    struct numsys_translator *impl = nst_from_iface( iface );
+    HSTRING *copy;
+    UINT32 k;
+    HRESULT hr;
+
+    if (!v) return E_INVALIDARG;
+    *v = NULL;
+    if (!impl->lang_count) return hstring_vector_create( NULL, 0, v );
+    copy = calloc( impl->lang_count, sizeof(HSTRING) );
+    if (!copy) return E_OUTOFMEMORY;
+    for (k = 0; k < impl->lang_count; k++) WindowsDuplicateString( impl->languages[k], &copy[k] );
+    hr = hstring_vector_create( copy, impl->lang_count, v );
+    if (FAILED(hr)) for (k = 0; k < impl->lang_count; k++) WindowsDeleteString( copy[k] );
+    free( copy );
+    return hr;
+}
+
+static HRESULT WINAPI nst_get_ResolvedLanguage( INumeralSystemTranslator *i, HSTRING *v )
+{
+    struct numsys_translator *impl = nst_from_iface( i );
+    if (!v) return E_INVALIDARG;
+    return WindowsCreateString( impl->resolved_lang, wcslen( impl->resolved_lang ), v );
+}
+
+static HRESULT WINAPI nst_get_NumeralSystem( INumeralSystemTranslator *i, HSTRING *v )
+{
+    struct numsys_translator *impl = nst_from_iface( i );
+    if (!v) return E_INVALIDARG;
+    return WindowsCreateString( impl->numeral_system, wcslen( impl->numeral_system ), v );
+}
+
+static HRESULT WINAPI nst_put_NumeralSystem( INumeralSystemTranslator *i, HSTRING v )
+{
+    const struct numsys_entry *entry;
+    if (!v || WindowsIsStringEmpty( v )) return E_INVALIDARG;
+    entry = numsys_find( WindowsGetStringRawBuffer( v, NULL ) );
+    if (!entry) return E_INVALIDARG;
+    lstrcpynW( nst_from_iface( i )->numeral_system, entry->name, 32 );
+    return S_OK;
+}
+
+static HRESULT WINAPI nst_TranslateNumerals( INumeralSystemTranslator *i, HSTRING value, HSTRING *result )
+{
+    struct numsys_translator *impl = nst_from_iface( i );
+    const WCHAR *raw;
+    UINT32 len = 0;
+
+    if (!result) return E_INVALIDARG;
+    if (!value || WindowsIsStringEmpty( value ))
+        return WindowsCreateString( L"", 0, result );
+
+    raw = WindowsGetStringRawBuffer( value, &len );
+    return numsys_translate_string( impl->numeral_system, raw, len, result );
+}
+
+static const INumeralSystemTranslatorVtbl nst_vtbl =
+{
+    nst_QI, nst_AddRef, nst_Release,
+    nst_GetIids, nst_GetRCN, nst_GetTL,
+    nst_get_Languages, nst_get_ResolvedLanguage,
+    nst_get_NumeralSystem, nst_put_NumeralSystem,
+    nst_TranslateNumerals,
+};
+
+static HRESULT create_numsys_translator( IIterable_HSTRING *langs, BOOL require_langs, INumeralSystemTranslator **out )
+{
+    struct numsys_translator *impl;
+    WCHAR locale[LOCALE_NAME_MAX_LENGTH];
+
+    if (!out) return E_INVALIDARG;
+    *out = NULL;
+    if (require_langs && !langs) return E_INVALIDARG;
+
+    if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
+    impl->INumeralSystemTranslator_iface.lpVtbl = &nst_vtbl;
+    impl->ref = 1;
+    lstrcpynW( impl->numeral_system, L"Latn", ARRAY_SIZE(impl->numeral_system) );
+
+    if (langs)
+    {
+        IIterator_HSTRING *it = NULL;
+        if (SUCCEEDED( IIterable_HSTRING_First( langs, &it ) ) && it)
+        {
+            UINT32 cap = 4;
+            boolean has = FALSE;
+            impl->languages = calloc( cap, sizeof(HSTRING) );
+            while (impl->languages && SUCCEEDED( IIterator_HSTRING_get_HasCurrent( it, &has ) ) && has)
+            {
+                HSTRING cur = NULL;
+                if (SUCCEEDED( IIterator_HSTRING_get_Current( it, &cur ) ) && cur)
+                {
+                    if (impl->lang_count == cap)
+                    {
+                        HSTRING *g = realloc( impl->languages, cap * 2 * sizeof(HSTRING) );
+                        if (!g) { WindowsDeleteString( cur ); break; }
+                        impl->languages = g;
+                        cap *= 2;
+                    }
+                    impl->languages[impl->lang_count++] = cur;
+                }
+                if (FAILED( IIterator_HSTRING_MoveNext( it, &has ) ) || !has) break;
+            }
+            IIterator_HSTRING_Release( it );
+        }
+        if (require_langs && impl->lang_count == 0)
+        {
+            free( impl->languages );
+            free( impl );
+            return E_INVALIDARG;
+        }
+    }
+
+    if (impl->lang_count > 0)
+    {
+        lstrcpynW( impl->resolved_lang, WindowsGetStringRawBuffer( impl->languages[0], NULL ),
+                   ARRAY_SIZE(impl->resolved_lang) );
+    }
+    else
+    {
+        if (!GetUserDefaultLocaleName( locale, ARRAY_SIZE(locale) ))
+            lstrcpynW( locale, L"en-US", ARRAY_SIZE(locale) );
+        lstrcpynW( impl->resolved_lang, locale, ARRAY_SIZE(impl->resolved_lang) );
+        free( impl->languages );
+        impl->languages = calloc( 1, sizeof(HSTRING) );
+        if (impl->languages && SUCCEEDED( WindowsCreateString( locale, wcslen( locale ), &impl->languages[0] ) ))
+            impl->lang_count = 1;
+    }
+
+    CoCreateFreeThreadedMarshaler( (IUnknown *)&impl->INumeralSystemTranslator_iface, &impl->ftm );
+    *out = &impl->INumeralSystemTranslator_iface;
+    return S_OK;
+}
+
+struct nst_factory
+{
+    IActivationFactory IActivationFactory_iface;
+    INumeralSystemTranslatorFactory INumeralSystemTranslatorFactory_iface;
+    LONG ref;
+};
+
+static inline struct nst_factory *nstf_from_AF( IActivationFactory *i )
+{
+    return CONTAINING_RECORD( i, struct nst_factory, IActivationFactory_iface );
+}
+
+static HRESULT WINAPI nstf_QI( IActivationFactory *i, REFIID iid, void **o )
+{
+    struct nst_factory *impl = nstf_from_AF( i );
+    if (!o) return E_POINTER;
+    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IActivationFactory ))
+    { *o = &impl->IActivationFactory_iface; IInspectable_AddRef( *o ); return S_OK; }
+    if (IsEqualGUID( iid, &IID_INumeralSystemTranslatorFactory ))
+    { *o = &impl->INumeralSystemTranslatorFactory_iface; IInspectable_AddRef( *o ); return S_OK; }
+    *o = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI nstf_AddRef( IActivationFactory *i ) { return InterlockedIncrement( &nstf_from_AF( i )->ref ); }
+static ULONG WINAPI nstf_Release( IActivationFactory *i ) { return InterlockedDecrement( &nstf_from_AF( i )->ref ); }
+static HRESULT WINAPI nstf_GetIids( IActivationFactory *i, ULONG *c, IID **id )
+{
+    const IID list[] = { IID_IActivationFactory, IID_INumeralSystemTranslatorFactory };
+    return glob_alloc_iids( list, ARRAY_SIZE(list), c, id );
+}
+static HRESULT WINAPI nstf_GetRCN( IActivationFactory *i, HSTRING *n ) { return E_ILLEGAL_METHOD_CALL; }
+static HRESULT WINAPI nstf_GetTL( IActivationFactory *i, TrustLevel *l ) { if (!l) return E_INVALIDARG; *l = BaseTrust; return S_OK; }
+
+static HRESULT WINAPI nstf_Activate( IActivationFactory *i, IInspectable **out )
+{
+    return create_numsys_translator( NULL, FALSE, (INumeralSystemTranslator **)out );
+}
+
+static const IActivationFactoryVtbl nstf_af_vtbl =
+{
+    nstf_QI, nstf_AddRef, nstf_Release, nstf_GetIids, nstf_GetRCN, nstf_GetTL, nstf_Activate,
+};
+
+DEFINE_IINSPECTABLE( nstf_f, INumeralSystemTranslatorFactory, struct nst_factory, IActivationFactory_iface )
+
+static HRESULT WINAPI nstf_f_Create( INumeralSystemTranslatorFactory *i, IIterable_HSTRING *languages,
+                                     INumeralSystemTranslator **result )
+{
+    return create_numsys_translator( languages, TRUE, result );
+}
+
+static const INumeralSystemTranslatorFactoryVtbl nstf_f_vtbl =
+{
+    nstf_f_QueryInterface, nstf_f_AddRef, nstf_f_Release,
+    nstf_f_GetIids, nstf_f_GetRuntimeClassName, nstf_f_GetTrustLevel,
+    nstf_f_Create,
+};
+
+static struct nst_factory nstf_obj =
+{
+    { &nstf_af_vtbl }, { &nstf_f_vtbl }, 1,
+};
+IActivationFactory *numeral_system_translator_factory = &nstf_obj.IActivationFactory_iface;
+
+/*
+ * =========================================================================
  * Windows.Globalization.NumberFormatting.*
  *   DecimalFormatter, PercentFormatter, PermilleFormatter, CurrencyFormatter
  * =========================================================================
  */
+
+static INT32 currency_fraction_digits( const WCHAR *code )
+{
+    static const WCHAR *const zero_dec[] =
+    {
+        L"BIF", L"CLP", L"DJF", L"GNF", L"ISK", L"JPY", L"KMF", L"KRW",
+        L"PYG", L"RWF", L"UGX", L"VND", L"VUV", L"XAF", L"XOF", L"XPF",
+    };
+    static const WCHAR *const three_dec[] =
+    {
+        L"BHD", L"IQD", L"JOD", L"KWD", L"LYD", L"OMR", L"TND",
+    };
+    SIZE_T i;
+
+    if (!code) return 2;
+    for (i = 0; i < ARRAY_SIZE(zero_dec); i++)
+        if (!wcsicmp( code, zero_dec[i] )) return 0;
+    for (i = 0; i < ARRAY_SIZE(three_dec); i++)
+        if (!wcsicmp( code, three_dec[i] )) return 3;
+    return 2;
+}
+
+static DOUBLE currency_rounding_increment( const WCHAR *code )
+{
+    INT32 digits;
+    if (code && !wcsicmp( code, L"CHF" )) return 0.05;
+    digits = currency_fraction_digits( code );
+    if (digits == 0) return 1.0;
+    if (digits == 3) return 0.001;
+    return 0.01;
+}
 
 enum numfmt_kind
 {
@@ -686,12 +1972,12 @@ static inline struct num_formatter *nf_from_INumberFormatter( INumberFormatter *
 }
 
 static HRESULT nf_format_number_str( const struct num_formatter *impl, const WCHAR *raw_num,
-                                     BOOL is_negative, HSTRING *result )
+                                     BOOL is_negative, int effective_frac, HSTRING *result )
 {
     WCHAR formatted[512] = {0}, final_buf[544] = {0};
     NUMBERFMTW nfmt;
     WCHAR dec_sep[8] = L".", thou_sep[8] = L",";
-    int n;
+    int n = 0;
 
     if (!result) return E_INVALIDARG;
     *result = NULL;
@@ -700,18 +1986,19 @@ static HRESULT nf_format_number_str( const struct num_formatter *impl, const WCH
     GetLocaleInfoEx( impl->resolved_lang, LOCALE_STHOUSAND, thou_sep, ARRAY_SIZE(thou_sep) );
 
     memset( &nfmt, 0, sizeof(nfmt) );
-    nfmt.NumDigits = (UINT)(impl->fraction_digits >= 0 ? impl->fraction_digits : 0);
+    nfmt.NumDigits = (UINT)(effective_frac >= 0 ? effective_frac : 0);
     nfmt.LeadingZero = (impl->integer_digits > 0) ? 1 : 0;
     nfmt.Grouping = impl->is_grouped ? 3 : 0;
     nfmt.lpDecimalSep = dec_sep;
     nfmt.lpThousandSep = thou_sep;
     nfmt.NegativeOrder = 1; /* -1.1 */
 
-    n = GetNumberFormatEx( impl->resolved_lang, 0, raw_num, &nfmt, formatted, ARRAY_SIZE(formatted) );
+    if (wcslen( raw_num ) < 120)
+        n = GetNumberFormatEx( impl->resolved_lang, 0, raw_num, &nfmt, formatted, ARRAY_SIZE(formatted) );
     if (n <= 0)
         lstrcpynW( formatted, raw_num, ARRAY_SIZE(formatted) );
 
-    if (impl->is_decimal_always && impl->fraction_digits == 0 && !wcschr( formatted, dec_sep[0] ))
+    if (impl->is_decimal_always && effective_frac == 0 && !wcschr( formatted, dec_sep[0] ))
     {
         SIZE_T flen = wcslen( formatted );
         if (flen + wcslen( dec_sep ) + 1 < ARRAY_SIZE(formatted))
@@ -753,12 +2040,14 @@ static HRESULT nf_format_number_str( const struct num_formatter *impl, const WCH
         break;
     }
 
-    return WindowsCreateString( final_buf, wcslen( final_buf ), result );
+    return numsys_translate_string( impl->numeral_system, final_buf, (UINT32)wcslen( final_buf ), result );
 }
 
 static HRESULT nf_format_int( struct num_formatter *impl, INT64 val, HSTRING *result )
 {
     WCHAR raw[64];
+    int frac, digits;
+
     if (impl->rounder) INumberRounder_RoundInt64( impl->rounder, val, &val );
     swprintf( raw, ARRAY_SIZE(raw), L"%I64d", val );
     if (val != 0)
@@ -766,12 +2055,22 @@ static HRESULT nf_format_int( struct num_formatter *impl, INT64 val, HSTRING *re
         if (impl->kind == NUMFMT_PERCENT) wcscat( raw, L"00" );
         else if (impl->kind == NUMFMT_PERMILLE) wcscat( raw, L"000" );
     }
-    return nf_format_number_str( impl, raw, val < 0, result );
+    frac = impl->fraction_digits >= 0 ? impl->fraction_digits : 0;
+    if (impl->significant_digits > 0)
+    {
+        digits = (int)wcslen( raw ) - (raw[0] == '-' ? 1 : 0);
+        if (impl->significant_digits - digits > frac)
+            frac = impl->significant_digits - digits;
+    }
+    if (frac > 32) frac = 32;
+    return nf_format_number_str( impl, raw, val < 0, frac, result );
 }
 
 static HRESULT nf_format_uint( struct num_formatter *impl, UINT64 val, HSTRING *result )
 {
     WCHAR raw[64];
+    int frac, digits;
+
     if (impl->rounder) INumberRounder_RoundUInt64( impl->rounder, val, &val );
     swprintf( raw, ARRAY_SIZE(raw), L"%I64u", val );
     if (val != 0)
@@ -779,14 +2078,23 @@ static HRESULT nf_format_uint( struct num_formatter *impl, UINT64 val, HSTRING *
         if (impl->kind == NUMFMT_PERCENT) wcscat( raw, L"00" );
         else if (impl->kind == NUMFMT_PERMILLE) wcscat( raw, L"000" );
     }
-    return nf_format_number_str( impl, raw, FALSE, result );
+    frac = impl->fraction_digits >= 0 ? impl->fraction_digits : 0;
+    if (impl->significant_digits > 0)
+    {
+        digits = (int)wcslen( raw );
+        if (impl->significant_digits - digits > frac)
+            frac = impl->significant_digits - digits;
+    }
+    if (frac > 32) frac = 32;
+    return nf_format_number_str( impl, raw, FALSE, frac, result );
 }
 
 static HRESULT nf_format_double( struct num_formatter *impl, DOUBLE val, HSTRING *result )
 {
     WCHAR raw[512] = {0};
     BOOL neg;
-    int frac, n;
+    int min_frac, actual_frac = 0, sig_frac = 0, frac, n;
+
     if (!result) return E_INVALIDARG;
     *result = NULL;
     if (isnan( val )) return WindowsCreateString( L"NaN", 3, result );
@@ -797,12 +2105,54 @@ static HRESULT nf_format_double( struct num_formatter *impl, DOUBLE val, HSTRING
     if (impl->kind == NUMFMT_PERCENT) val *= 100.0;
     else if (impl->kind == NUMFMT_PERMILLE) val *= 1000.0;
     if (isinf( val )) return WindowsCreateString( val < 0 ? L"-\x221E" : L"\x221E", val < 0 ? 2 : 1, result );
-    frac = impl->fraction_digits >= 0 ? impl->fraction_digits : 0;
+
+    min_frac = impl->fraction_digits >= 0 ? impl->fraction_digits : 0;
+    if (val == 0.0)
+    {
+        if (impl->significant_digits > 0)
+        {
+            int int_shown = (impl->integer_digits > 0) ? impl->integer_digits : 0;
+            if (impl->significant_digits > int_shown)
+                sig_frac = impl->significant_digits - int_shown;
+        }
+    }
+    else
+    {
+        char ebuf[64], digits[32];
+        const char *p, *e_pos;
+        int dlen = 0, exp_val = 0, last_nz = 0, i;
+
+        snprintf( ebuf, sizeof(ebuf), "%.15e", fabs( val ) );
+        e_pos = strchr( ebuf, 'e' );
+        if (!e_pos) e_pos = strchr( ebuf, 'E' );
+        if (e_pos)
+        {
+            exp_val = (int)strtol( e_pos + 1, NULL, 10 );
+            for (p = ebuf; p < e_pos; p++)
+            {
+                if (*p >= '0' && *p <= '9' && dlen < (int)sizeof(digits) - 1)
+                    digits[dlen++] = *p;
+            }
+            for (i = dlen - 1; i >= 0; i--)
+            {
+                if (digits[i] != '0') { last_nz = i; break; }
+            }
+            if (last_nz > exp_val)
+                actual_frac = last_nz - exp_val;
+            if (impl->significant_digits > 0 && impl->significant_digits - 1 > exp_val)
+                sig_frac = impl->significant_digits - 1 - exp_val;
+        }
+    }
+
+    frac = min_frac;
+    if (actual_frac > frac) frac = actual_frac;
+    if (sig_frac > frac) frac = sig_frac;
     if (frac > 32) frac = 32;
+
     n = swprintf( raw, ARRAY_SIZE(raw), L"%.*f", frac, val );
     if (n < 0 || (SIZE_T)n >= ARRAY_SIZE(raw))
         swprintf( raw, ARRAY_SIZE(raw), L"%.15g", val );
-    return nf_format_number_str( impl, raw, neg, result );
+    return nf_format_number_str( impl, raw, neg, frac, result );
 }
 
 static void clean_numeric_input( const WCHAR *src, WCHAR *dst, SIZE_T cap, enum numfmt_kind kind, BOOL *had_pct, BOOL *had_pm )
@@ -1013,7 +2363,13 @@ static HRESULT WINAPI np_ParseInt( INumberParser *iface, HSTRING text, IReferenc
 
     errno = 0;
     val = wcstoll( cleaned, &end, 10 );
-    if (errno == ERANGE || !end || *end != 0) return S_OK;
+    if (end && end != cleaned && *end == '.')
+    {
+        const WCHAR *p = end + 1;
+        while (*p == '0') p++;
+        if (*p == 0) end = (WCHAR *)p;
+    }
+    if (errno == ERANGE || !end || end == cleaned || *end != 0) return S_OK;
     return ref_int64_create( val, result );
 }
 
@@ -1033,7 +2389,13 @@ static HRESULT WINAPI np_ParseUInt( INumberParser *iface, HSTRING text, IReferen
 
     errno = 0;
     val = wcstoull( cleaned, &end, 10 );
-    if (errno == ERANGE || !end || *end != 0) return S_OK;
+    if (end && end != cleaned && *end == '.')
+    {
+        const WCHAR *p = end + 1;
+        while (*p == '0') p++;
+        if (*p == 0) end = (WCHAR *)p;
+    }
+    if (errno == ERANGE || !end || end == cleaned || *end != 0) return S_OK;
     return ref_uint64_create( val, result );
 }
 
@@ -1132,7 +2494,32 @@ static const ICurrencyFormatterVtbl cf1_vtbl =
 DEFINE_IINSPECTABLE( cf2, ICurrencyFormatter2, struct num_formatter, INumberFormatter_iface )
 static HRESULT WINAPI cf2_get_Mode( ICurrencyFormatter2 *i, enum CurrencyFormatterMode *v ) { if (!v) return E_INVALIDARG; *v = impl_from_ICurrencyFormatter2( i )->currency_mode; return S_OK; }
 static HRESULT WINAPI cf2_put_Mode( ICurrencyFormatter2 *i, enum CurrencyFormatterMode v ) { impl_from_ICurrencyFormatter2( i )->currency_mode = v; return S_OK; }
-static HRESULT WINAPI cf2_ApplyRoundingForCurrency( ICurrencyFormatter2 *i, enum RoundingAlgorithm alg ) { return S_OK; }
+static HRESULT WINAPI cf2_ApplyRoundingForCurrency( ICurrencyFormatter2 *i, enum RoundingAlgorithm alg )
+{
+    struct num_formatter *impl = impl_from_ICurrencyFormatter2( i );
+    INumberRounder *rounder = NULL;
+    DOUBLE inc;
+    HRESULT hr;
+
+    if (alg == RoundingAlgorithm_None)
+    {
+        if (impl->rounder)
+        {
+            INumberRounder_Release( impl->rounder );
+            impl->rounder = NULL;
+        }
+        return S_OK;
+    }
+    if (!is_valid_rounding_alg( alg )) return E_INVALIDARG;
+
+    inc = currency_rounding_increment( impl->currency_code );
+    hr = create_increment_number_rounder( alg, inc, &rounder );
+    if (FAILED(hr)) return hr;
+
+    if (impl->rounder) INumberRounder_Release( impl->rounder );
+    impl->rounder = rounder;
+    return S_OK;
+}
 static const ICurrencyFormatter2Vtbl cf2_vtbl =
 {
     cf2_QueryInterface, cf2_AddRef, cf2_Release, cf2_GetIids, cf2_GetRuntimeClassName, cf2_GetTrustLevel,
@@ -1163,7 +2550,8 @@ static HRESULT create_num_formatter( enum numfmt_kind kind, const WCHAR *currenc
     impl->ref = 1;
     impl->kind = kind;
     impl->integer_digits = 1;
-    impl->fraction_digits = (kind == NUMFMT_CURRENCY) ? 2 : 0;
+    impl->fraction_digits = 0;
+    impl->significant_digits = 0;
     impl->is_grouped = (kind == NUMFMT_CURRENCY) ? TRUE : FALSE;
     lstrcpynW( impl->numeral_system, L"Latn", ARRAY_SIZE(impl->numeral_system) );
     if (currency_code) lstrcpynW( impl->currency_code, currency_code, ARRAY_SIZE(impl->currency_code) );
@@ -1214,6 +2602,20 @@ static HRESULT create_num_formatter( enum numfmt_kind kind, const WCHAR *currenc
         impl->languages = calloc( 1, sizeof(HSTRING) );
         if (impl->languages && SUCCEEDED( WindowsCreateString( locale, wcslen( locale ), &impl->languages[0] ) ))
             impl->lang_count = 1;
+    }
+
+    if (kind == NUMFMT_DECIMAL)
+    {
+        DWORD idigits = 2;
+        if (GetLocaleInfoEx( impl->resolved_lang, LOCALE_IDIGITS | LOCALE_RETURN_NUMBER,
+                             (LPWSTR)&idigits, sizeof(idigits) / sizeof(WCHAR) ) && idigits <= 10)
+            impl->fraction_digits = (INT32)idigits;
+        else
+            impl->fraction_digits = 2;
+    }
+    else if (kind == NUMFMT_CURRENCY)
+    {
+        impl->fraction_digits = currency_fraction_digits( impl->currency_code );
     }
 
     CoCreateFreeThreadedMarshaler( (IUnknown *)&impl->INumberFormatter_iface, &impl->ftm );

@@ -1,0 +1,5 @@
+TESTDLL = windows.accountscontrol.dll
+IMPORTS = combase
+
+SOURCES = \
+	accountscontrol.c

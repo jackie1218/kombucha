@@ -1371,8 +1371,7 @@ static HRESULT WINAPI ppoint_GetTrustLevel( IPointerPoint *iface, TrustLevel *tr
 static HRESULT WINAPI ppoint_get_PointerDevice( IPointerPoint *iface, __x_ABI_CWindows_CDevices_CInput_CIPointerDevice **value )
 {
     if (!value) return E_POINTER;
-    *value = NULL;
-    return S_OK;
+    return pointer_device_create( PointerDeviceType_Mouse, value );
 }
 
 static HRESULT WINAPI ppoint_get_Position( IPointerPoint *iface, Point *value )
@@ -1522,11 +1521,322 @@ static HRESULT WINAPI ptr_args_get_KeyModifiers( IPointerEventArgs *iface, Virtu
     return S_OK;
 }
 
-static HRESULT WINAPI ptr_args_GetIntermediatePoints( IPointerEventArgs *iface, IVector_PointerPoint **value )
+/* =========================================================================
+ * PointerPoint IVector / IVectorView (for PointerEventArgs::GetIntermediatePoints)
+ * ========================================================================= */
+struct pointer_point_vec
 {
+    IVector_PointerPoint IVector_iface;
+    IVectorView_PointerPoint IVectorView_iface;
+    LONG ref;
+    IPointerPoint **items;
+    UINT32 count;
+    UINT32 cap;
+};
+
+static inline struct pointer_point_vec *impl_from_IVector_PointerPoint( IVector_PointerPoint *iface )
+{
+    return CONTAINING_RECORD( iface, struct pointer_point_vec, IVector_iface );
+}
+
+static inline struct pointer_point_vec *impl_from_IVectorView_PointerPoint( IVectorView_PointerPoint *iface )
+{
+    return CONTAINING_RECORD( iface, struct pointer_point_vec, IVectorView_iface );
+}
+
+static HRESULT WINAPI ppv_QueryInterface( IVector_PointerPoint *iface, REFIID iid, void **out )
+{
+    struct pointer_point_vec *impl = impl_from_IVector_PointerPoint( iface );
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (IsEqualGUID( iid, &IID_IUnknown ) ||
+        IsEqualGUID( iid, &IID_IInspectable ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) ||
+        IsEqualGUID( iid, &IID_IVector_PointerPoint ))
+    {
+        *out = &impl->IVector_iface;
+        IVector_PointerPoint_AddRef( &impl->IVector_iface );
+        return S_OK;
+    }
+    if (IsEqualGUID( iid, &IID_IVectorView_PointerPoint ))
+    {
+        *out = &impl->IVectorView_iface;
+        IVectorView_PointerPoint_AddRef( &impl->IVectorView_iface );
+        return S_OK;
+    }
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI ppv_AddRef( IVector_PointerPoint *iface )
+{
+    return InterlockedIncrement( &impl_from_IVector_PointerPoint( iface )->ref );
+}
+
+static ULONG WINAPI ppv_Release( IVector_PointerPoint *iface )
+{
+    struct pointer_point_vec *impl = impl_from_IVector_PointerPoint( iface );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    if (!ref)
+    {
+        UINT32 i;
+        for (i = 0; i < impl->count; i++)
+            if (impl->items[i]) IPointerPoint_Release( impl->items[i] );
+        free( impl->items );
+        free( impl );
+    }
+    return ref;
+}
+
+static HRESULT WINAPI ppv_GetIids( IVector_PointerPoint *iface, ULONG *iid_count, IID **iids )
+{
+    const IID supported[] = { IID_IVector_PointerPoint, IID_IVectorView_PointerPoint };
+    return cw_copy_iids( supported, ARRAY_SIZE(supported), iid_count, iids );
+}
+
+static HRESULT WINAPI ppv_GetRuntimeClassName( IVector_PointerPoint *iface, HSTRING *class_name )
+{
+    return cw_create_class_name( L"Windows.Foundation.Collections.IVector`1<Windows.UI.Input.PointerPoint>", class_name );
+}
+
+static HRESULT WINAPI ppv_GetTrustLevel( IVector_PointerPoint *iface, TrustLevel *trust_level )
+{
+    if (!trust_level) return E_INVALIDARG;
+    *trust_level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI ppv_GetAt( IVector_PointerPoint *iface, UINT32 index, IPointerPoint **value )
+{
+    struct pointer_point_vec *impl = impl_from_IVector_PointerPoint( iface );
     if (!value) return E_POINTER;
     *value = NULL;
-    return E_NOTIMPL;
+    if (index >= impl->count) return E_BOUNDS;
+    *value = impl->items[index];
+    if (*value) IPointerPoint_AddRef( *value );
+    return S_OK;
+}
+
+static HRESULT WINAPI ppv_get_Size( IVector_PointerPoint *iface, UINT32 *value )
+{
+    if (!value) return E_POINTER;
+    *value = impl_from_IVector_PointerPoint( iface )->count;
+    return S_OK;
+}
+
+static HRESULT WINAPI ppv_GetView( IVector_PointerPoint *iface, IVectorView_PointerPoint **value )
+{
+    struct pointer_point_vec *impl = impl_from_IVector_PointerPoint( iface );
+    if (!value) return E_POINTER;
+    *value = &impl->IVectorView_iface;
+    IVectorView_PointerPoint_AddRef( *value );
+    return S_OK;
+}
+
+static HRESULT WINAPI ppv_IndexOf( IVector_PointerPoint *iface, IPointerPoint *element, UINT32 *index, BOOLEAN *found )
+{
+    struct pointer_point_vec *impl = impl_from_IVector_PointerPoint( iface );
+    UINT32 i;
+    if (!index || !found) return E_POINTER;
+    *index = 0;
+    *found = FALSE;
+    for (i = 0; i < impl->count; i++)
+    {
+        if (impl->items[i] == element)
+        {
+            *index = i;
+            *found = TRUE;
+            return S_OK;
+        }
+    }
+    return S_OK;
+}
+
+static HRESULT WINAPI ppv_SetAt( IVector_PointerPoint *iface, UINT32 index, IPointerPoint *value )
+{
+    struct pointer_point_vec *impl = impl_from_IVector_PointerPoint( iface );
+    if (index >= impl->count) return E_BOUNDS;
+    if (value) IPointerPoint_AddRef( value );
+    if (impl->items[index]) IPointerPoint_Release( impl->items[index] );
+    impl->items[index] = value;
+    return S_OK;
+}
+
+static HRESULT ppv_ensure_cap( struct pointer_point_vec *impl, UINT32 needed )
+{
+    UINT32 ncap;
+    IPointerPoint **narr;
+    if (needed <= impl->cap) return S_OK;
+    ncap = impl->cap ? impl->cap * 2 : 4;
+    while (ncap < needed) ncap *= 2;
+    if (!(narr = realloc( impl->items, ncap * sizeof(*narr) ))) return E_OUTOFMEMORY;
+    impl->items = narr;
+    impl->cap = ncap;
+    return S_OK;
+}
+
+static HRESULT WINAPI ppv_InsertAt( IVector_PointerPoint *iface, UINT32 index, IPointerPoint *value )
+{
+    struct pointer_point_vec *impl = impl_from_IVector_PointerPoint( iface );
+    HRESULT hr;
+    if (index > impl->count) return E_BOUNDS;
+    if (FAILED(hr = ppv_ensure_cap( impl, impl->count + 1 ))) return hr;
+    if (index < impl->count)
+        memmove( &impl->items[index + 1], &impl->items[index], (impl->count - index) * sizeof(*impl->items) );
+    impl->items[index] = value;
+    if (value) IPointerPoint_AddRef( value );
+    impl->count++;
+    return S_OK;
+}
+
+static HRESULT WINAPI ppv_RemoveAt( IVector_PointerPoint *iface, UINT32 index )
+{
+    struct pointer_point_vec *impl = impl_from_IVector_PointerPoint( iface );
+    if (index >= impl->count) return E_BOUNDS;
+    if (impl->items[index]) IPointerPoint_Release( impl->items[index] );
+    if (index + 1 < impl->count)
+        memmove( &impl->items[index], &impl->items[index + 1], (impl->count - index - 1) * sizeof(*impl->items) );
+    impl->count--;
+    return S_OK;
+}
+
+static HRESULT WINAPI ppv_Append( IVector_PointerPoint *iface, IPointerPoint *value )
+{
+    return ppv_InsertAt( iface, impl_from_IVector_PointerPoint( iface )->count, value );
+}
+
+static HRESULT WINAPI ppv_RemoveAtEnd( IVector_PointerPoint *iface )
+{
+    struct pointer_point_vec *impl = impl_from_IVector_PointerPoint( iface );
+    if (!impl->count) return E_BOUNDS;
+    return ppv_RemoveAt( iface, impl->count - 1 );
+}
+
+static HRESULT WINAPI ppv_Clear( IVector_PointerPoint *iface )
+{
+    struct pointer_point_vec *impl = impl_from_IVector_PointerPoint( iface );
+    UINT32 i;
+    for (i = 0; i < impl->count; i++)
+        if (impl->items[i]) IPointerPoint_Release( impl->items[i] );
+    impl->count = 0;
+    return S_OK;
+}
+
+static HRESULT WINAPI ppv_GetMany( IVector_PointerPoint *iface, UINT32 start_index, UINT32 items_size,
+                                   IPointerPoint **items, UINT32 *value )
+{
+    struct pointer_point_vec *impl = impl_from_IVector_PointerPoint( iface );
+    UINT32 n = 0, i;
+    if (!value) return E_POINTER;
+    *value = 0;
+    if (start_index >= impl->count || !items_size || !items) return S_OK;
+    n = impl->count - start_index;
+    if (n > items_size) n = items_size;
+    for (i = 0; i < n; i++)
+    {
+        items[i] = impl->items[start_index + i];
+        if (items[i]) IPointerPoint_AddRef( items[i] );
+    }
+    *value = n;
+    return S_OK;
+}
+
+static HRESULT WINAPI ppv_ReplaceAll( IVector_PointerPoint *iface, UINT32 count, IPointerPoint **items )
+{
+    struct pointer_point_vec *impl = impl_from_IVector_PointerPoint( iface );
+    UINT32 i;
+    HRESULT hr;
+    ppv_Clear( iface );
+    if (!count) return S_OK;
+    if (!items) return E_POINTER;
+    if (FAILED(hr = ppv_ensure_cap( impl, count ))) return hr;
+    for (i = 0; i < count; i++)
+    {
+        impl->items[i] = items[i];
+        if (items[i]) IPointerPoint_AddRef( items[i] );
+    }
+    impl->count = count;
+    return S_OK;
+}
+
+static const IVector_PointerPointVtbl ppv_vtbl =
+{
+    ppv_QueryInterface, ppv_AddRef, ppv_Release,
+    ppv_GetIids, ppv_GetRuntimeClassName, ppv_GetTrustLevel,
+    ppv_GetAt, ppv_get_Size, ppv_GetView, ppv_IndexOf,
+    ppv_SetAt, ppv_InsertAt, ppv_RemoveAt, ppv_Append,
+    ppv_RemoveAtEnd, ppv_Clear, ppv_GetMany, ppv_ReplaceAll,
+};
+
+static HRESULT WINAPI ppvv_QueryInterface( IVectorView_PointerPoint *iface, REFIID iid, void **out )
+{
+    return ppv_QueryInterface( &impl_from_IVectorView_PointerPoint( iface )->IVector_iface, iid, out );
+}
+static ULONG WINAPI ppvv_AddRef( IVectorView_PointerPoint *iface )
+{
+    return ppv_AddRef( &impl_from_IVectorView_PointerPoint( iface )->IVector_iface );
+}
+static ULONG WINAPI ppvv_Release( IVectorView_PointerPoint *iface )
+{
+    return ppv_Release( &impl_from_IVectorView_PointerPoint( iface )->IVector_iface );
+}
+static HRESULT WINAPI ppvv_GetIids( IVectorView_PointerPoint *iface, ULONG *iid_count, IID **iids )
+{
+    return ppv_GetIids( &impl_from_IVectorView_PointerPoint( iface )->IVector_iface, iid_count, iids );
+}
+static HRESULT WINAPI ppvv_GetRuntimeClassName( IVectorView_PointerPoint *iface, HSTRING *class_name )
+{
+    return ppv_GetRuntimeClassName( &impl_from_IVectorView_PointerPoint( iface )->IVector_iface, class_name );
+}
+static HRESULT WINAPI ppvv_GetTrustLevel( IVectorView_PointerPoint *iface, TrustLevel *trust_level )
+{
+    return ppv_GetTrustLevel( &impl_from_IVectorView_PointerPoint( iface )->IVector_iface, trust_level );
+}
+static HRESULT WINAPI ppvv_GetAt( IVectorView_PointerPoint *iface, UINT32 index, IPointerPoint **value )
+{
+    return ppv_GetAt( &impl_from_IVectorView_PointerPoint( iface )->IVector_iface, index, value );
+}
+static HRESULT WINAPI ppvv_get_Size( IVectorView_PointerPoint *iface, UINT32 *value )
+{
+    return ppv_get_Size( &impl_from_IVectorView_PointerPoint( iface )->IVector_iface, value );
+}
+static HRESULT WINAPI ppvv_IndexOf( IVectorView_PointerPoint *iface, IPointerPoint *element, UINT32 *index, BOOLEAN *found )
+{
+    return ppv_IndexOf( &impl_from_IVectorView_PointerPoint( iface )->IVector_iface, element, index, found );
+}
+static HRESULT WINAPI ppvv_GetMany( IVectorView_PointerPoint *iface, UINT32 start_index, UINT32 items_size,
+                                    IPointerPoint **items, UINT32 *value )
+{
+    return ppv_GetMany( &impl_from_IVectorView_PointerPoint( iface )->IVector_iface, start_index, items_size, items, value );
+}
+
+static const IVectorView_PointerPointVtbl ppvv_vtbl =
+{
+    ppvv_QueryInterface, ppvv_AddRef, ppvv_Release,
+    ppvv_GetIids, ppvv_GetRuntimeClassName, ppvv_GetTrustLevel,
+    ppvv_GetAt, ppvv_get_Size, ppvv_IndexOf, ppvv_GetMany,
+};
+
+static HRESULT WINAPI ptr_args_GetIntermediatePoints( IPointerEventArgs *iface, IVector_PointerPoint **value )
+{
+    struct pointer_args *impl = impl_from_IPointerEventArgs( iface );
+    struct pointer_point_vec *vec;
+
+    if (!value) return E_POINTER;
+    *value = NULL;
+    if (!(vec = calloc( 1, sizeof(*vec) ))) return E_OUTOFMEMORY;
+    vec->IVector_iface.lpVtbl = &ppv_vtbl;
+    vec->IVectorView_iface.lpVtbl = &ppvv_vtbl;
+    vec->ref = 1;
+    if (impl->point)
+    {
+        if (FAILED(ppv_Append( &vec->IVector_iface, impl->point )))
+        {
+            IVector_PointerPoint_Release( &vec->IVector_iface );
+            return E_OUTOFMEMORY;
+        }
+    }
+    *value = &vec->IVector_iface;
+    return S_OK;
 }
 
 static const struct IPointerEventArgsVtbl ptr_args_vtbl =
@@ -1582,6 +1892,9 @@ enum cw_event_kind
     CW_EVT_CLOSEST_BOUNDS,
     CW_EVT_RESIZE_STARTED,
     CW_EVT_RESIZE_COMPLETED,
+    CW_EVT_POINTER_ROUTED_AWAY,
+    CW_EVT_POINTER_ROUTED_TO,
+    CW_EVT_POINTER_ROUTED_RELEASED,
     CW_EVT_COUNT
 };
 
@@ -1594,6 +1907,43 @@ struct cw_event_entry
 
 typedef HRESULT (STDMETHODCALLTYPE *cw_typed_handler_invoke_fn)( IUnknown *handler, ICoreWindow *sender, IInspectable *args );
 
+struct cw_weak_ref
+{
+    IWeakReference IWeakReference_iface;
+    LONG ref;
+    SRWLOCK lock;
+    IUnknown *target;
+};
+
+static inline struct cw_weak_ref *cwwr_from( IWeakReference *i )
+{ return CONTAINING_RECORD( i, struct cw_weak_ref, IWeakReference_iface ); }
+static HRESULT WINAPI cwwr_QI( IWeakReference *i, REFIID r, void **o )
+{
+    if (!o) return E_POINTER;
+    if (IsEqualGUID( r, &IID_IUnknown ) || IsEqualGUID( r, &IID_IWeakReference ) || IsEqualGUID( r, &IID_IAgileObject ))
+    { *o = i; IWeakReference_AddRef( i ); return S_OK; }
+    *o = NULL; return E_NOINTERFACE;
+}
+static ULONG WINAPI cwwr_AddRef( IWeakReference *i ) { return InterlockedIncrement( &cwwr_from( i )->ref ); }
+static ULONG WINAPI cwwr_Release( IWeakReference *i )
+{ struct cw_weak_ref *w = cwwr_from( i ); ULONG ref = InterlockedDecrement( &w->ref ); if (!ref) free( w ); return ref; }
+static HRESULT WINAPI cwwr_Resolve( IWeakReference *i, REFIID r, IInspectable **o )
+{
+    struct cw_weak_ref *w = cwwr_from( i );
+    HRESULT hr = S_OK;
+    if (!o) return E_POINTER;
+    *o = NULL;
+    AcquireSRWLockShared( &w->lock );
+    if (w->target)
+    {
+        hr = IUnknown_QueryInterface( w->target, r, (void **)o );
+        if (hr == E_NOINTERFACE) hr = S_OK;
+    }
+    ReleaseSRWLockShared( &w->lock );
+    return hr;
+}
+static const IWeakReferenceVtbl cwwr_vtbl = { cwwr_QI, cwwr_AddRef, cwwr_Release, cwwr_Resolve };
+
 struct core_window
 {
     ICoreWindow ICoreWindow_iface;
@@ -1601,7 +1951,11 @@ struct core_window
     ICoreWindow3 ICoreWindow3_iface;
     ICoreWindow4 ICoreWindow4_iface;
     ICoreWindow5 ICoreWindow5_iface;
+    ICoreWindowWithContext ICoreWindowWithContext_iface;
+    ICorePointerRedirector ICorePointerRedirector_iface;
     ICoreWindowInterop ICoreWindowInterop_iface;
+    IWeakReferenceSource IWeakReferenceSource_iface;
+    struct cw_weak_ref *weak_ref;
     LONG ref;
 
     CRITICAL_SECTION cs;
@@ -1614,12 +1968,15 @@ struct core_window
     IDispatcherQueue *dispatcher_queue;
     IPropertySet *custom_properties;
     ICoreCursor *pointer_cursor;
+    IUIContext *ui_context;
 
     CoreWindowFlowDirection flow_direction;
     CoreWindowActivationMode activation_mode;
     boolean is_input_enabled;
     boolean message_handled;
     BOOL mouse_inside;
+    BOOL pointer_captured;
+    BOOL minimized;
     BOOL closing;
     BOOL in_activate;
     BOOL activate_saw_wm_activate;
@@ -2054,11 +2411,15 @@ static LRESULT CALLBACK cw_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM 
 
     case WM_CAPTURECHANGED:
     {
-        IPointerEventArgs *args;
-        if ((args = cw_create_pointer_args( cw, cw->last_pointer_pos, FALSE, 0, 0, FALSE, PointerUpdateKind_Other )))
+        if (cw->pointer_captured)
         {
-            cw_fire_event( cw, CW_EVT_POINTER_CAPTURE_LOST, (IInspectable *)args );
-            IPointerEventArgs_Release( args );
+            IPointerEventArgs *args;
+            cw->pointer_captured = FALSE;
+            if ((args = cw_create_pointer_args( cw, cw->last_pointer_pos, FALSE, 0, 0, FALSE, PointerUpdateKind_Other )))
+            {
+                cw_fire_event( cw, CW_EVT_POINTER_CAPTURE_LOST, (IInspectable *)args );
+                IPointerEventArgs_Release( args );
+            }
         }
         break;
     }
@@ -2123,6 +2484,7 @@ static LRESULT CALLBACK cw_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM 
         UINT dpi = cw_get_dpi( hwnd );
         if (wparam == SIZE_MINIMIZED)
         {
+            cw->minimized = TRUE;
             cw_fire_size_changed( cw, 0.0f, 0.0f );
             cw_fire_visibility( cw, FALSE );
         }
@@ -2131,6 +2493,11 @@ static LRESULT CALLBACK cw_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM 
             FLOAT w = (FLOAT)LOWORD( lparam ) * 96.0f / (FLOAT)dpi;
             FLOAT h = (FLOAT)HIWORD( lparam ) * 96.0f / (FLOAT)dpi;
             cw_fire_size_changed( cw, w, h );
+            if (cw->minimized)
+            {
+                cw->minimized = FALSE;
+                cw_fire_visibility( cw, TRUE );
+            }
         }
         break;
     }
@@ -2142,6 +2509,27 @@ static LRESULT CALLBACK cw_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM 
     case WM_EXITSIZEMOVE:
         cw_fire_event( cw, CW_EVT_RESIZE_COMPLETED, NULL );
         break;
+
+    case WM_DPICHANGED:
+    {
+        const RECT *suggested = (const RECT *)lparam;
+        RECT rc;
+        UINT dpi = HIWORD( wparam );
+        if (suggested)
+        {
+            SetWindowPos( hwnd, NULL, suggested->left, suggested->top,
+                          suggested->right - suggested->left, suggested->bottom - suggested->top,
+                          SWP_NOZORDER | SWP_NOACTIVATE );
+        }
+        if (!dpi) dpi = cw_get_dpi( hwnd );
+        if (GetClientRect( hwnd, &rc ))
+        {
+            cw_fire_size_changed( cw,
+                                  (FLOAT)(rc.right - rc.left) * 96.0f / (FLOAT)dpi,
+                                  (FLOAT)(rc.bottom - rc.top) * 96.0f / (FLOAT)dpi );
+        }
+        break;
+    }
 
     case WM_ACTIVATE:
     {
@@ -2171,6 +2559,7 @@ static LRESULT CALLBACK cw_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM 
 
     case WM_SHOWWINDOW:
         if (cw->in_activate) cw->activate_saw_wm_show = TRUE;
+        if (wparam) cw->minimized = FALSE;
         cw_fire_visibility( cw, wparam ? TRUE : FALSE );
         break;
 
@@ -2293,10 +2682,28 @@ static HRESULT WINAPI cw_QueryInterface( ICoreWindow *iface, REFIID iid, void **
         ICoreWindow5_AddRef( &impl->ICoreWindow5_iface );
         return S_OK;
     }
+    if (IsEqualGUID( iid, &IID_ICoreWindowWithContext ))
+    {
+        *out = &impl->ICoreWindowWithContext_iface;
+        ICoreWindowWithContext_AddRef( &impl->ICoreWindowWithContext_iface );
+        return S_OK;
+    }
+    if (IsEqualGUID( iid, &IID_ICorePointerRedirector ))
+    {
+        *out = &impl->ICorePointerRedirector_iface;
+        ICorePointerRedirector_AddRef( &impl->ICorePointerRedirector_iface );
+        return S_OK;
+    }
     if (IsEqualGUID( iid, &IID_ICoreWindowInterop ))
     {
         *out = &impl->ICoreWindowInterop_iface;
         ICoreWindowInterop_AddRef( &impl->ICoreWindowInterop_iface );
+        return S_OK;
+    }
+    if (IsEqualGUID( iid, &IID_IWeakReferenceSource ))
+    {
+        *out = &impl->IWeakReferenceSource_iface;
+        ICoreWindow_AddRef( &impl->ICoreWindow_iface );
         return S_OK;
     }
 
@@ -2318,6 +2725,16 @@ static ULONG WINAPI cw_Release( ICoreWindow *iface )
     {
         HWND hwnd;
         int i;
+
+        if (impl->weak_ref)
+        {
+            struct cw_weak_ref *w = impl->weak_ref;
+            impl->weak_ref = NULL;
+            AcquireSRWLockExclusive( &w->lock );
+            w->target = NULL;
+            ReleaseSRWLockExclusive( &w->lock );
+            IWeakReference_Release( &w->IWeakReference_iface );
+        }
 
         cw_registry_remove( impl );
 
@@ -2344,6 +2761,7 @@ static ULONG WINAPI cw_Release( ICoreWindow *iface )
         if (impl->dispatcher_queue) IDispatcherQueue_Release( impl->dispatcher_queue );
         if (impl->custom_properties) IPropertySet_Release( impl->custom_properties );
         if (impl->pointer_cursor) ICoreCursor_Release( impl->pointer_cursor );
+        if (impl->ui_context) IUIContext_Release( impl->ui_context );
 
         for (i = 0; i < CW_EVT_COUNT; i++)
         {
@@ -2367,7 +2785,8 @@ static HRESULT WINAPI cw_GetIids( ICoreWindow *iface, ULONG *iid_count, IID **ii
 {
     const IID supported[] =
     {
-        IID_ICoreWindow, IID_ICoreWindow2, IID_ICoreWindow3, IID_ICoreWindow4, IID_ICoreWindow5
+        IID_ICoreWindow, IID_ICoreWindow2, IID_ICoreWindow3, IID_ICoreWindow4, IID_ICoreWindow5,
+        IID_ICoreWindowWithContext, IID_ICorePointerRedirector
     };
     return cw_copy_iids( supported, ARRAY_SIZE(supported), iid_count, iids );
 }
@@ -2621,6 +3040,8 @@ static HRESULT WINAPI cw_GetKeyState( ICoreWindow *iface, VirtualKey key, CoreVi
 
 static HRESULT WINAPI cw_ReleasePointerCapture( ICoreWindow *iface )
 {
+    struct core_window *impl = impl_from_ICoreWindow( iface );
+    impl->pointer_captured = FALSE;
     ReleaseCapture();
     return S_OK;
 }
@@ -2628,7 +3049,11 @@ static HRESULT WINAPI cw_ReleasePointerCapture( ICoreWindow *iface )
 static HRESULT WINAPI cw_SetPointerCapture( ICoreWindow *iface )
 {
     struct core_window *impl = impl_from_ICoreWindow( iface );
-    if (impl->hwnd) SetCapture( impl->hwnd );
+    if (impl->hwnd)
+    {
+        impl->pointer_captured = TRUE;
+        SetCapture( impl->hwnd );
+    }
     return S_OK;
 }
 
@@ -2815,6 +3240,150 @@ static const struct ICoreWindow5Vtbl core_window5_vtbl =
     cw5_get_DispatcherQueue, cw5_get_ActivationMode,
 };
 
+/* Windows.UI.UIContext minimal implementation for CoreWindow::UIContext */
+struct cw_uicontext
+{
+    IUIContext IUIContext_iface;
+    LONG ref;
+};
+
+static inline struct cw_uicontext *impl_from_IUIContext( IUIContext *iface )
+{
+    return CONTAINING_RECORD( iface, struct cw_uicontext, IUIContext_iface );
+}
+
+static HRESULT WINAPI cw_uictx_QueryInterface( IUIContext *iface, REFIID iid, void **out )
+{
+    struct cw_uicontext *impl = impl_from_IUIContext( iface );
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (IsEqualGUID( iid, &IID_IUnknown ) ||
+        IsEqualGUID( iid, &IID_IInspectable ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) ||
+        IsEqualGUID( iid, &IID_IUIContext ))
+    {
+        *out = &impl->IUIContext_iface;
+        IUIContext_AddRef( &impl->IUIContext_iface );
+        return S_OK;
+    }
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI cw_uictx_AddRef( IUIContext *iface )
+{
+    return InterlockedIncrement( &impl_from_IUIContext( iface )->ref );
+}
+
+static ULONG WINAPI cw_uictx_Release( IUIContext *iface )
+{
+    struct cw_uicontext *impl = impl_from_IUIContext( iface );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    if (!ref) free( impl );
+    return ref;
+}
+
+static HRESULT WINAPI cw_uictx_GetIids( IUIContext *iface, ULONG *iid_count, IID **iids )
+{
+    const IID supported[] = { IID_IUIContext };
+    return cw_copy_iids( supported, ARRAY_SIZE(supported), iid_count, iids );
+}
+
+static HRESULT WINAPI cw_uictx_GetRuntimeClassName( IUIContext *iface, HSTRING *class_name )
+{
+    return cw_create_class_name( RuntimeClass_Windows_UI_UIContext, class_name );
+}
+
+static HRESULT WINAPI cw_uictx_GetTrustLevel( IUIContext *iface, TrustLevel *trust_level )
+{
+    if (!trust_level) return E_INVALIDARG;
+    *trust_level = BaseTrust;
+    return S_OK;
+}
+
+static const IUIContextVtbl cw_uictx_vtbl =
+{
+    cw_uictx_QueryInterface, cw_uictx_AddRef, cw_uictx_Release,
+    cw_uictx_GetIids, cw_uictx_GetRuntimeClassName, cw_uictx_GetTrustLevel,
+};
+
+static HRESULT cw_uictx_create( IUIContext **out )
+{
+    struct cw_uicontext *impl;
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
+    impl->IUIContext_iface.lpVtbl = &cw_uictx_vtbl;
+    impl->ref = 1;
+    *out = &impl->IUIContext_iface;
+    return S_OK;
+}
+
+DEFINE_IINSPECTABLE( cw_ctx, ICoreWindowWithContext, struct core_window, ICoreWindow_iface )
+static HRESULT WINAPI cw_ctx_get_UIContext( ICoreWindowWithContext *iface, IUIContext **value )
+{
+    struct core_window *impl = impl_from_ICoreWindowWithContext( iface );
+    HRESULT hr = S_OK;
+
+    if (!value) return E_POINTER;
+    *value = NULL;
+
+    EnterCriticalSection( &impl->cs );
+    if (!impl->ui_context)
+        hr = cw_uictx_create( &impl->ui_context );
+    if (SUCCEEDED(hr) && impl->ui_context)
+    {
+        *value = impl->ui_context;
+        IUIContext_AddRef( *value );
+    }
+    LeaveCriticalSection( &impl->cs );
+    return hr;
+}
+
+static const struct ICoreWindowWithContextVtbl core_window_with_context_vtbl =
+{
+    cw_ctx_QueryInterface, cw_ctx_AddRef, cw_ctx_Release,
+    cw_ctx_GetIids, cw_ctx_GetRuntimeClassName, cw_ctx_GetTrustLevel,
+    cw_ctx_get_UIContext,
+};
+
+DEFINE_IINSPECTABLE( cw_redir, ICorePointerRedirector, struct core_window, ICoreWindow_iface )
+static HRESULT WINAPI cw_redir_add_PointerRoutedAway( ICorePointerRedirector *iface,
+        ITypedEventHandler_ICorePointerRedirector_PointerEventArgs *handler, EventRegistrationToken *cookie )
+{
+    return cw_add_event( impl_from_ICorePointerRedirector( iface ), CW_EVT_POINTER_ROUTED_AWAY, (IUnknown *)handler, cookie );
+}
+static HRESULT WINAPI cw_redir_remove_PointerRoutedAway( ICorePointerRedirector *iface, EventRegistrationToken cookie )
+{
+    return cw_remove_event( impl_from_ICorePointerRedirector( iface ), CW_EVT_POINTER_ROUTED_AWAY, cookie );
+}
+static HRESULT WINAPI cw_redir_add_PointerRoutedTo( ICorePointerRedirector *iface,
+        ITypedEventHandler_ICorePointerRedirector_PointerEventArgs *handler, EventRegistrationToken *cookie )
+{
+    return cw_add_event( impl_from_ICorePointerRedirector( iface ), CW_EVT_POINTER_ROUTED_TO, (IUnknown *)handler, cookie );
+}
+static HRESULT WINAPI cw_redir_remove_PointerRoutedTo( ICorePointerRedirector *iface, EventRegistrationToken cookie )
+{
+    return cw_remove_event( impl_from_ICorePointerRedirector( iface ), CW_EVT_POINTER_ROUTED_TO, cookie );
+}
+static HRESULT WINAPI cw_redir_add_PointerRoutedReleased( ICorePointerRedirector *iface,
+        ITypedEventHandler_ICorePointerRedirector_PointerEventArgs *handler, EventRegistrationToken *cookie )
+{
+    return cw_add_event( impl_from_ICorePointerRedirector( iface ), CW_EVT_POINTER_ROUTED_RELEASED, (IUnknown *)handler, cookie );
+}
+static HRESULT WINAPI cw_redir_remove_PointerRoutedReleased( ICorePointerRedirector *iface, EventRegistrationToken cookie )
+{
+    return cw_remove_event( impl_from_ICorePointerRedirector( iface ), CW_EVT_POINTER_ROUTED_RELEASED, cookie );
+}
+
+static const struct ICorePointerRedirectorVtbl core_pointer_redirector_vtbl =
+{
+    cw_redir_QueryInterface, cw_redir_AddRef, cw_redir_Release,
+    cw_redir_GetIids, cw_redir_GetRuntimeClassName, cw_redir_GetTrustLevel,
+    cw_redir_add_PointerRoutedAway, cw_redir_remove_PointerRoutedAway,
+    cw_redir_add_PointerRoutedTo, cw_redir_remove_PointerRoutedTo,
+    cw_redir_add_PointerRoutedReleased, cw_redir_remove_PointerRoutedReleased,
+};
+
 /* ICoreWindowInterop */
 static inline struct core_window *impl_from_ICoreWindowInterop( ICoreWindowInterop *iface )
 {
@@ -2862,6 +3431,38 @@ static const ICoreWindowInteropVtbl core_window_interop_vtbl =
     cw_interop_put_MessageHandled,
 };
 
+static HRESULT WINAPI cw_wrs_QI( IWeakReferenceSource *i, REFIID r, void **o )
+{ return cw_QueryInterface( &CONTAINING_RECORD( i, struct core_window, IWeakReferenceSource_iface )->ICoreWindow_iface, r, o ); }
+static ULONG WINAPI cw_wrs_AddRef( IWeakReferenceSource *i )
+{ return cw_AddRef( &CONTAINING_RECORD( i, struct core_window, IWeakReferenceSource_iface )->ICoreWindow_iface ); }
+static ULONG WINAPI cw_wrs_Release( IWeakReferenceSource *i )
+{ return cw_Release( &CONTAINING_RECORD( i, struct core_window, IWeakReferenceSource_iface )->ICoreWindow_iface ); }
+static HRESULT WINAPI cw_wrs_GetWeakReference( IWeakReferenceSource *i, IWeakReference **out )
+{
+    struct core_window *impl = CONTAINING_RECORD( i, struct core_window, IWeakReferenceSource_iface );
+    struct cw_weak_ref *w;
+    if (!out) return E_POINTER;
+    *out = NULL;
+    w = impl->weak_ref;
+    if (!w)
+    {
+        struct cw_weak_ref *nw = calloc( 1, sizeof(*nw) );
+        if (!nw) return E_OUTOFMEMORY;
+        nw->IWeakReference_iface.lpVtbl = &cwwr_vtbl;
+        nw->ref = 1;
+        InitializeSRWLock( &nw->lock );
+        nw->target = (IUnknown *)&impl->ICoreWindow_iface;
+        w = InterlockedCompareExchangePointer( (void **)&impl->weak_ref, nw, NULL );
+        if (w) free( nw );
+        else w = nw;
+    }
+    *out = &w->IWeakReference_iface;
+    IWeakReference_AddRef( *out );
+    return S_OK;
+}
+static const IWeakReferenceSourceVtbl core_window_wrs_vtbl =
+{ cw_wrs_QI, cw_wrs_AddRef, cw_wrs_Release, cw_wrs_GetWeakReference };
+
 static HRESULT core_window_create_for_current_thread( INT32 dip_w, INT32 dip_h, ICoreWindow **out )
 {
     struct core_window *impl, *existing;
@@ -2888,7 +3489,10 @@ static HRESULT core_window_create_for_current_thread( INT32 dip_w, INT32 dip_h, 
     impl->ICoreWindow3_iface.lpVtbl = &core_window3_vtbl;
     impl->ICoreWindow4_iface.lpVtbl = &core_window4_vtbl;
     impl->ICoreWindow5_iface.lpVtbl = &core_window5_vtbl;
+    impl->ICoreWindowWithContext_iface.lpVtbl = &core_window_with_context_vtbl;
+    impl->ICorePointerRedirector_iface.lpVtbl = &core_pointer_redirector_vtbl;
     impl->ICoreWindowInterop_iface.lpVtbl = &core_window_interop_vtbl;
+    impl->IWeakReferenceSource_iface.lpVtbl = &core_window_wrs_vtbl;
     impl->ref = 1;
     impl->owner_tid = GetCurrentThreadId();
     impl->is_input_enabled = TRUE;

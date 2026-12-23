@@ -1,0 +1,5 @@
+MODULE  = tokenbroker.dll
+IMPORTS = advapi32 combase
+
+SOURCES = \
+	main.c

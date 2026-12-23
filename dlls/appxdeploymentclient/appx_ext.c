@@ -20,11 +20,50 @@
 
 #include "windef.h"
 #include "winbase.h"
+#include "winreg.h"
 #include "winerror.h"
 #include "objbase.h"
 #include "wine/debug.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(appx);
+
+static BOOL query_installed_package_path(PCWSTR package_full_name, WCHAR *buf, DWORD buf_chars)
+{
+    static const HKEY roots[2] = { HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE };
+    WCHAR key_path[512];
+    int r;
+
+    if (!package_full_name || !package_full_name[0]) return FALSE;
+    if (wcslen(package_full_name) > 256) return FALSE;
+    swprintf(key_path, ARRAY_SIZE(key_path), L"Software\\Wine\\AppX\\Packages\\%s", package_full_name);
+
+    for (r = 0; r < 2; r++)
+    {
+        HKEY hk = NULL;
+        DWORD type = 0, cb;
+        if (RegOpenKeyExW(roots[r], key_path, 0, KEY_READ, &hk) != ERROR_SUCCESS)
+            continue;
+
+        cb = buf_chars * sizeof(WCHAR);
+        if (RegQueryValueExW(hk, L"InstallLocation", NULL, &type, (BYTE *)buf, &cb) == ERROR_SUCCESS &&
+            (type == REG_SZ || type == REG_EXPAND_SZ) && buf[0])
+        {
+            buf[buf_chars - 1] = 0;
+            RegCloseKey(hk);
+            return GetFileAttributesW(buf) != INVALID_FILE_ATTRIBUTES;
+        }
+        cb = buf_chars * sizeof(WCHAR);
+        if (RegQueryValueExW(hk, L"Path", NULL, &type, (BYTE *)buf, &cb) == ERROR_SUCCESS &&
+            (type == REG_SZ || type == REG_EXPAND_SZ) && buf[0])
+        {
+            buf[buf_chars - 1] = 0;
+            RegCloseKey(hk);
+            return GetFileAttributesW(buf) != INVALID_FILE_ATTRIBUTES;
+        }
+        RegCloseKey(hk);
+    }
+    return FALSE;
+}
 
 HRESULT WINAPI AppInstallerUpdateAllTask(void *a1, void *a2, void *a3, void *a4)
 {
@@ -88,10 +127,23 @@ HRESULT WINAPI AppxDoesSharedLocalFolderExistForFamilyName(PCWSTR family_name, B
     return S_OK;
 }
 
-HRESULT WINAPI AppxGetPackageInstalledLocation(void *a1, void *a2)
+HRESULT WINAPI AppxGetPackageInstalledLocation(PCWSTR package_full_name, PWSTR *location)
 {
-    TRACE("()\n");
-    return E_NOTIMPL;
+    WCHAR path[MAX_PATH];
+    size_t len;
+
+    TRACE("(%s, %p)\n", debugstr_w(package_full_name), location);
+    if (!package_full_name || !location) return E_INVALIDARG;
+    *location = NULL;
+
+    if (!query_installed_package_path(package_full_name, path, ARRAY_SIZE(path)))
+        return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+
+    len = wcslen(path) + 1;
+    *location = CoTaskMemAlloc(len * sizeof(WCHAR));
+    if (!*location) return E_OUTOFMEMORY;
+    memcpy(*location, path, len * sizeof(WCHAR));
+    return S_OK;
 }
 
 HRESULT WINAPI AppxGetStagedPackageFullNameFromFamilyName(void *a1, void *a2, void *a3, void *a4)
@@ -326,9 +378,11 @@ HRESULT WINAPI HasPackageFamilyBeenRegisteredForUser(void *a1, void *a2, void *a
 
 HRESULT WINAPI IsPackageInstalled(PCWSTR package_full_name, BOOL *installed)
 {
+    WCHAR path[MAX_PATH];
+
     TRACE("(%s, %p)\n", debugstr_w(package_full_name), installed);
     if (!package_full_name || !installed) return E_INVALIDARG;
-    *installed = FALSE;
+    *installed = query_installed_package_path(package_full_name, path, ARRAY_SIZE(path));
     return S_OK;
 }
 

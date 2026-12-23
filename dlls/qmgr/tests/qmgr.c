@@ -24,6 +24,16 @@
 
 #include "wine/test.h"
 #include "bits.h"
+#include "bits4_0.h"
+#include "bits5_0.h"
+#include "bits10_1.h"
+#include "bits10_2.h"
+#include "bits10_3.h"
+
+static const CLSID CLSID_BackgroundCopyManagerLegacy =
+    {0x69ad4aee, 0x51be, 0x439b, {0xa9, 0x2c, 0x86, 0xae, 0x49, 0x0e, 0x8b, 0x30}};
+static const CLSID CLSID_BackgroundCopyManager10_0 =
+    {0x4d233817, 0xb456, 0x4e75, {0x83, 0xd2, 0xb1, 0x7d, 0xec, 0x54, 0x4d, 0x12}};
 
 static WCHAR progname[MAX_PATH];
 
@@ -176,6 +186,53 @@ static void test_globalness(void)
     IBackgroundCopyManager_Release(manager);
 }
 
+static void test_version_clsids(void)
+{
+    static const struct
+    {
+        const CLSID *clsid;
+        const char *name;
+    } clsids[] =
+    {
+        { &CLSID_BackgroundCopyManagerLegacy, "Legacy" },
+        { &CLSID_BackgroundCopyManager,       "1.0" },
+        { &CLSID_BackgroundCopyManager1_5,    "1.5" },
+        { &CLSID_BackgroundCopyManager2_0,    "2.0" },
+        { &CLSID_BackgroundCopyManager2_5,    "2.5" },
+        { &CLSID_BackgroundCopyManager3_0,    "3.0" },
+        { &CLSID_BackgroundCopyManager4_0,    "4.0" },
+        { &CLSID_BackgroundCopyManager5_0,    "5.0" },
+        { &CLSID_BackgroundCopyManager10_0,   "10.0" },
+        { &CLSID_BackgroundCopyManager10_1,   "10.1" },
+        { &CLSID_BackgroundCopyManager10_2,   "10.2" },
+        { &CLSID_BackgroundCopyManager10_3,   "10.3" },
+    };
+    unsigned int i;
+
+    for (i = 0; i < ARRAY_SIZE(clsids); ++i)
+    {
+        IBackgroundCopyManager *manager = NULL;
+        HRESULT hr;
+
+        hr = CoCreateInstance(clsids[i].clsid, NULL, CLSCTX_LOCAL_SERVER,
+                              &IID_IBackgroundCopyManager, (void **)&manager);
+        ok(hr == S_OK, "BITS %s CoCreateInstance failed: 0x%08lx\n", clsids[i].name, hr);
+        if (SUCCEEDED(hr))
+        {
+            IBackgroundCopyJob *job = NULL;
+            GUID id;
+            hr = IBackgroundCopyManager_CreateJob(manager, L"VersionTest", BG_JOB_TYPE_DOWNLOAD, &id, &job);
+            ok(hr == S_OK, "BITS %s CreateJob failed: 0x%08lx\n", clsids[i].name, hr);
+            if (SUCCEEDED(hr))
+            {
+                IBackgroundCopyJob_Cancel(job);
+                IBackgroundCopyJob_Release(job);
+            }
+            IBackgroundCopyManager_Release(manager);
+        }
+    }
+}
+
 START_TEST(qmgr)
 {
     char **argv;
@@ -198,6 +255,7 @@ START_TEST(qmgr)
         test_CreateJob();
         test_EnumJobs();
         test_globalness();
+        test_version_clsids();
     }
     CoUninitialize();
 }

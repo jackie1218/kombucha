@@ -568,10 +568,38 @@ static const IClassFactoryVtbl global_options_factory_vtbl =
 
 static IClassFactory global_options_factory = { &global_options_factory_vtbl };
 
+static HRESULT WINAPI context_switcher_CreateInstance(IClassFactory *iface, IUnknown *outer, REFIID riid, void **ppv)
+{
+    TRACE("%p, %s, %p.\n", outer, debugstr_guid(riid), ppv);
+
+    if (outer)
+        return CLASS_E_NOAGGREGATION;
+    if (!ppv)
+        return E_POINTER;
+
+    return CoGetObjectContext(riid, ppv);
+}
+
+static const IClassFactoryVtbl context_switcher_factory_vtbl =
+{
+    class_factory_QueryInterface,
+    class_factory_AddRef,
+    class_factory_Release,
+    context_switcher_CreateInstance,
+    class_factory_LockServer
+};
+
+static IClassFactory context_switcher_factory = { &context_switcher_factory_vtbl };
+
 static HRESULT get_builtin_class_factory(REFCLSID rclsid, REFIID riid, void **obj)
 {
     if (IsEqualCLSID(rclsid, &CLSID_GlobalOptions))
         return IClassFactory_QueryInterface(&global_options_factory, riid, obj);
+    if (IsEqualCLSID(rclsid, &CLSID_ContextSwitcher))
+        return IClassFactory_QueryInterface(&context_switcher_factory, riid, obj);
+    if (IsEqualCLSID(rclsid, &CLSID_WinRTPSFactoryBuffer) ||
+            IsEqualCLSID(rclsid, &CLSID_UniversalMarshaler))
+        return winrt_psfactory_get_class_object(riid, obj);
     return E_UNEXPECTED;
 }
 
@@ -1781,12 +1809,18 @@ static HRESULT com_get_class_object(REFCLSID rclsid, DWORD clscontext,
     {
         if (IsEqualCLSID(rclsid, &CLSID_InProcFreeMarshaler) ||
                 IsEqualCLSID(rclsid, &CLSID_GlobalOptions) ||
+                IsEqualCLSID(rclsid, &CLSID_ContextSwitcher) ||
+                IsEqualCLSID(rclsid, &CLSID_WinRTPSFactoryBuffer) ||
+                IsEqualCLSID(rclsid, &CLSID_UniversalMarshaler) ||
                 (!(clscontext & CLSCTX_APPCONTAINER) && IsEqualCLSID(rclsid, &CLSID_ManualResetEvent)) ||
                 IsEqualCLSID(rclsid, &CLSID_StdGlobalInterfaceTable))
         {
             apartment_release(apt);
 
-            if (IsEqualCLSID(rclsid, &CLSID_GlobalOptions))
+            if (IsEqualCLSID(rclsid, &CLSID_GlobalOptions) ||
+                    IsEqualCLSID(rclsid, &CLSID_ContextSwitcher) ||
+                    IsEqualCLSID(rclsid, &CLSID_WinRTPSFactoryBuffer) ||
+                    IsEqualCLSID(rclsid, &CLSID_UniversalMarshaler))
                 return get_builtin_class_factory(rclsid, riid, obj);
             else
                 return Ole32DllGetClassObject(rclsid, riid, obj);
@@ -1852,6 +1886,17 @@ static HRESULT com_get_class_object(REFCLSID rclsid, DWORD clscontext,
 
             hr = apartment_get_inproc_class_object(apt, &clsreg, rclsid, riid, clscontext, obj);
             RegCloseKey(hkey);
+        }
+        else
+        {
+            WCHAR pkg_dll[MAX_PATH];
+            if (combase_pkg_lookup_inproc_server(rclsid, pkg_dll, ARRAY_SIZE(pkg_dll)))
+            {
+                TRACE("Found packaged inproc/PS server %s for %s\n", debugstr_w(pkg_dll), debugstr_guid(rclsid));
+                clsreg.u.dll_path = pkg_dll;
+                clsreg.origin = CLASS_REG_DLLPATH;
+                hr = apartment_get_inproc_class_object(apt, &clsreg, rclsid, riid, clscontext, obj);
+            }
         }
 
         /* return if we got a class, otherwise fall through to one of the
@@ -1982,6 +2027,235 @@ void WINAPI DECLSPEC_HOTPATCH CoFreeUnusedLibraries(void)
     CoFreeUnusedLibrariesEx(INFINITE, 0);
 }
 
+static const IID IID_ICallingProcessInfo =
+{
+    0x68c6a1b9, 0xde39, 0x42c3, {0x8d, 0x28, 0xbf, 0x40, 0xa5, 0x12, 0x65, 0x41}
+};
+
+typedef struct ICallingProcessInfo ICallingProcessInfo;
+typedef struct ICallingProcessInfoVtbl
+{
+    HRESULT (WINAPI *QueryInterface)(ICallingProcessInfo *iface, REFIID riid, void **ppv);
+    ULONG   (WINAPI *AddRef)(ICallingProcessInfo *iface);
+    ULONG   (WINAPI *Release)(ICallingProcessInfo *iface);
+    HRESULT (WINAPI *OpenCallerProcessHandle)(ICallingProcessInfo *iface, DWORD desired_access, HANDLE *process_handle);
+} ICallingProcessInfoVtbl;
+
+struct ICallingProcessInfo
+{
+    const ICallingProcessInfoVtbl *lpVtbl;
+};
+
+struct calling_process_info
+{
+    ICallingProcessInfo ICallingProcessInfo_iface;
+    LONG refcount;
+    DWORD pid;
+};
+
+static inline struct calling_process_info *impl_from_ICallingProcessInfo(ICallingProcessInfo *iface)
+{
+    return CONTAINING_RECORD(iface, struct calling_process_info, ICallingProcessInfo_iface);
+}
+
+static HRESULT WINAPI calling_process_info_QueryInterface(ICallingProcessInfo *iface, REFIID riid, void **ppv)
+{
+    if (!ppv) return E_POINTER;
+    if (IsEqualIID(riid, &IID_IUnknown) || IsEqualIID(riid, &IID_ICallingProcessInfo))
+    {
+        *ppv = iface;
+        iface->lpVtbl->AddRef(iface);
+        return S_OK;
+    }
+    *ppv = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI calling_process_info_AddRef(ICallingProcessInfo *iface)
+{
+    struct calling_process_info *info = impl_from_ICallingProcessInfo(iface);
+    return InterlockedIncrement(&info->refcount);
+}
+
+static ULONG WINAPI calling_process_info_Release(ICallingProcessInfo *iface)
+{
+    struct calling_process_info *info = impl_from_ICallingProcessInfo(iface);
+    ULONG ref = InterlockedDecrement(&info->refcount);
+    if (!ref) free(info);
+    return ref;
+}
+
+static HRESULT WINAPI calling_process_info_OpenCallerProcessHandle(ICallingProcessInfo *iface,
+        DWORD desired_access, HANDLE *process_handle)
+{
+    struct calling_process_info *info = impl_from_ICallingProcessInfo(iface);
+    HANDLE h;
+
+    TRACE("%p, %#lx, %p (pid=%lu)\n", iface, desired_access, process_handle, info->pid);
+
+    if (!process_handle) return E_POINTER;
+    *process_handle = NULL;
+
+    h = OpenProcess(desired_access, FALSE, info->pid);
+    if (!h) return HRESULT_FROM_WIN32(GetLastError());
+
+    *process_handle = h;
+    return S_OK;
+}
+
+static const ICallingProcessInfoVtbl calling_process_info_vtbl =
+{
+    calling_process_info_QueryInterface,
+    calling_process_info_AddRef,
+    calling_process_info_Release,
+    calling_process_info_OpenCallerProcessHandle,
+};
+
+static HRESULT calling_process_info_create(DWORD pid, void **obj)
+{
+    struct calling_process_info *info;
+
+    if (!obj) return E_POINTER;
+    *obj = NULL;
+    if (!(info = calloc(1, sizeof(*info)))) return E_OUTOFMEMORY;
+    info->ICallingProcessInfo_iface.lpVtbl = &calling_process_info_vtbl;
+    info->refcount = 1;
+    info->pid = pid;
+    *obj = &info->ICallingProcessInfo_iface;
+    return S_OK;
+}
+
+struct server_security
+{
+    IServerSecurity IServerSecurity_iface;
+    LONG refcount;
+};
+
+static inline struct server_security *impl_from_IServerSecurity(IServerSecurity *iface)
+{
+    return CONTAINING_RECORD(iface, struct server_security, IServerSecurity_iface);
+}
+
+static HRESULT WINAPI server_security_QueryInterface(IServerSecurity *iface, REFIID riid, void **ppv)
+{
+    if (!ppv) return E_POINTER;
+    if (IsEqualIID(riid, &IID_IUnknown) || IsEqualIID(riid, &IID_IServerSecurity))
+    {
+        *ppv = iface;
+        IServerSecurity_AddRef(iface);
+        return S_OK;
+    }
+    if (IsEqualIID(riid, &IID_ICallingProcessInfo))
+    {
+        ULONG pid = 0;
+        if (I_RpcBindingInqLocalClientPID(NULL, &pid) == RPC_S_OK && pid)
+            return calling_process_info_create(pid, ppv);
+    }
+    *ppv = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI server_security_AddRef(IServerSecurity *iface)
+{
+    struct server_security *sec = impl_from_IServerSecurity(iface);
+    return InterlockedIncrement(&sec->refcount);
+}
+
+static ULONG WINAPI server_security_Release(IServerSecurity *iface)
+{
+    struct server_security *sec = impl_from_IServerSecurity(iface);
+    ULONG ref = InterlockedDecrement(&sec->refcount);
+    if (!ref) free(sec);
+    return ref;
+}
+
+static HRESULT WINAPI server_security_QueryBlanket(IServerSecurity *iface, DWORD *authn_svc,
+        DWORD *authz_svc, OLECHAR **server_princ_name, DWORD *authn_level,
+        DWORD *imp_level, void **privs, DWORD *capabilities)
+{
+    TRACE("%p, %p, %p, %p, %p, %p, %p, %p\n", iface, authn_svc, authz_svc,
+          server_princ_name, authn_level, imp_level, privs, capabilities);
+
+    if (authn_svc) *authn_svc = RPC_C_AUTHN_WINNT;
+    if (authz_svc) *authz_svc = RPC_C_AUTHZ_NONE;
+    if (server_princ_name) *server_princ_name = NULL;
+    if (authn_level) *authn_level = RPC_C_AUTHN_LEVEL_PKT_PRIVACY;
+    if (imp_level) *imp_level = RPC_C_IMP_LEVEL_IMPERSONATE;
+    if (privs) *privs = NULL;
+    if (capabilities) *capabilities = EOAC_NONE;
+    return S_OK;
+}
+
+static HRESULT WINAPI server_security_ImpersonateClient(IServerSecurity *iface)
+{
+    RPC_STATUS status;
+
+    TRACE("%p\n", iface);
+
+    status = RpcImpersonateClient(NULL);
+    if (status == RPC_S_OK)
+        return S_OK;
+
+    WARN("RpcImpersonateClient failed with status %lu, falling back to ImpersonateSelf\n", status);
+    if (ImpersonateSelf(SecurityImpersonation))
+        return S_OK;
+
+    return HRESULT_FROM_WIN32(GetLastError());
+}
+
+static HRESULT WINAPI server_security_RevertToSelf(IServerSecurity *iface)
+{
+    HANDLE token = NULL;
+
+    TRACE("%p\n", iface);
+
+    RpcRevertToSelf();
+    if (OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, TRUE, &token))
+    {
+        CloseHandle(token);
+        RevertToSelf();
+    }
+    return S_OK;
+}
+
+static BOOL WINAPI server_security_IsImpersonating(IServerSecurity *iface)
+{
+    HANDLE token = NULL;
+
+    TRACE("%p\n", iface);
+
+    if (OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, TRUE, &token))
+    {
+        CloseHandle(token);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static const IServerSecurityVtbl server_security_vtbl =
+{
+    server_security_QueryInterface,
+    server_security_AddRef,
+    server_security_Release,
+    server_security_QueryBlanket,
+    server_security_ImpersonateClient,
+    server_security_RevertToSelf,
+    server_security_IsImpersonating,
+};
+
+static HRESULT server_security_create(void **obj)
+{
+    struct server_security *sec;
+
+    if (!obj) return E_POINTER;
+    *obj = NULL;
+    if (!(sec = calloc(1, sizeof(*sec)))) return E_OUTOFMEMORY;
+    sec->IServerSecurity_iface.lpVtbl = &server_security_vtbl;
+    sec->refcount = 1;
+    *obj = &sec->IServerSecurity_iface;
+    return S_OK;
+}
+
 /***********************************************************************
  *           CoGetCallContext        (combase.@)
  */
@@ -1992,13 +2266,98 @@ HRESULT WINAPI CoGetCallContext(REFIID riid, void **obj)
 
     TRACE("%s, %p\n", debugstr_guid(riid), obj);
 
+    if (!obj) return E_INVALIDARG;
+    *obj = NULL;
+
     if (FAILED(hr = com_get_tlsdata(&tlsdata)))
         return hr;
 
-    if (!tlsdata->call_state)
-        return RPC_E_CALL_COMPLETE;
+    if (tlsdata->call_state)
+    {
+        hr = IUnknown_QueryInterface(tlsdata->call_state, riid, obj);
+        if (SUCCEEDED(hr) ||
+            (!IsEqualIID(riid, &IID_ICallingProcessInfo) && !IsEqualIID(riid, &IID_IServerSecurity)))
+            return hr;
+    }
 
-    return IUnknown_QueryInterface(tlsdata->call_state, riid, obj);
+    if (IsEqualIID(riid, &IID_ICallingProcessInfo))
+    {
+        ULONG pid = 0;
+        if (I_RpcBindingInqLocalClientPID(NULL, &pid) == RPC_S_OK && pid)
+            return calling_process_info_create(pid, obj);
+    }
+
+    if (IsEqualIID(riid, &IID_IServerSecurity))
+    {
+        if (I_RpcGetCurrentCallHandle())
+            return server_security_create(obj);
+    }
+
+    return tlsdata->call_state ? E_NOINTERFACE : RPC_E_CALL_COMPLETE;
+}
+
+/***********************************************************************
+ *           CoGetCallContextOfObject        (combase.167)
+ */
+HRESULT WINAPI CoGetCallContextOfObject(IUnknown *server, REFIID riid, void **obj)
+{
+    TRACE("%p, %s, %p\n", server, debugstr_guid(riid), obj);
+
+    if (!riid || !obj) return E_INVALIDARG;
+    *obj = NULL;
+
+    if (IsEqualIID(riid, &IID_ICallingProcessInfo))
+    {
+        DWORD pid = 0;
+        ULONG rpc_pid = 0;
+
+        if (server && proxy_manager_get_server_pid(server, &pid) && pid)
+            return calling_process_info_create(pid, obj);
+        if (I_RpcBindingInqLocalClientPID(NULL, &rpc_pid) == RPC_S_OK && rpc_pid)
+            return calling_process_info_create(rpc_pid, obj);
+        return calling_process_info_create(GetCurrentProcessId(), obj);
+    }
+
+    return CoGetCallContext(riid, obj);
+}
+
+/***********************************************************************
+ *           CoImpersonateClientOfObject     (combase.168)
+ */
+HRESULT WINAPI CoImpersonateClientOfObject(IUnknown *server, BOOL *found_call)
+{
+    IServerSecurity *sec = NULL;
+    HRESULT hr;
+
+    TRACE("%p, %p\n", server, found_call);
+
+    if (!found_call) return E_INVALIDARG;
+    *found_call = FALSE;
+
+    hr = CoGetCallContextOfObject(server, &IID_IServerSecurity, (void **)&sec);
+    if (hr == RPC_E_CALL_COMPLETE)
+        return S_OK;
+    if (FAILED(hr))
+        return hr;
+
+    hr = IServerSecurity_ImpersonateClient(sec);
+    IServerSecurity_Release(sec);
+    if (SUCCEEDED(hr))
+        *found_call = TRUE;
+
+    return hr;
+}
+
+/***********************************************************************
+ *           CoCreateInstanceAsUser          (combase.154)
+ */
+HRESULT WINAPI CoCreateInstanceAsUser(REFCLSID rclsid, LPUNKNOWN outer, DWORD cls_context,
+        UINT64 user_context, REFIID riid, void **ppv)
+{
+    TRACE("%s, %p, %#lx, %I64x, %s, %p\n", debugstr_guid(rclsid), outer, cls_context,
+          user_context, debugstr_guid(riid), ppv);
+
+    return CoCreateInstance(rclsid, outer, cls_context, riid, ppv);
 }
 
 /***********************************************************************
@@ -2479,6 +2838,18 @@ HRESULT WINAPI CoGetPSClsid(REFIID riid, CLSID *pclsid)
     hr = get_ps_clsid_from_registry(path, KEY_READ, pclsid);
     if (FAILED(hr) && (opposite == KEY_WOW64_32KEY || (IsWow64Process(GetCurrentProcess(), &is_wow64) && is_wow64)))
         hr = get_ps_clsid_from_registry(path, opposite | KEY_READ, pclsid);
+    if (FAILED(hr) && combase_pkg_lookup_ps_clsid(riid, pclsid))
+        hr = S_OK;
+    if (FAILED(hr) && winrt_is_builtin_ps_iid(riid))
+    {
+        *pclsid = CLSID_WinRTPSFactoryBuffer;
+        hr = S_OK;
+    }
+    else if (FAILED(hr) && winrt_universal_has_iid(riid))
+    {
+        *pclsid = CLSID_UniversalMarshaler;
+        hr = S_OK;
+    }
 
     if (hr == S_OK)
         TRACE("() Returning CLSID %s\n", debugstr_guid(pclsid));
@@ -2579,6 +2950,20 @@ static HRESULT WINAPI thread_context_info_QueryInterface(IComThreadingInfo *ifac
     }
     else if (IsEqualIID(riid, &IID_IContextCallback))
     {
+        struct apartment *apt = apartment_get_current_or_mta();
+        if (apt)
+        {
+            if (apartment_getoxid(apt) == context->oxid)
+            {
+                struct apartment *mta_apt = apartment_get_mta();
+                if (apt != mta_apt)
+                    apartment_createwindowifneeded(apt);
+                if (mta_apt)
+                    apartment_release(mta_apt);
+                rpc_start_remoting(apt);
+            }
+            apartment_release(apt);
+        }
         *obj = &context->IContextCallback_iface;
     }
     else if (IsEqualIID(riid, &IID_IObjContext))
@@ -2775,6 +3160,19 @@ static HRESULT WINAPI thread_context_callback_ContextCallback(IContextCallback *
 
         TRACE("callback returned %lx\n", hr);
         return hr;
+    }
+
+    {
+        struct apartment *target_apt = apartment_findfromoxid(context->oxid);
+        if (target_apt)
+        {
+            struct apartment *mta_apt = apartment_get_mta();
+            if (target_apt == mta_apt || apartment_getwindow(target_apt))
+                rpc_start_remoting(target_apt);
+            if (mta_apt)
+                apartment_release(mta_apt);
+            apartment_release(target_apt);
+        }
     }
 
     hr = rpc_resolve_oxid(context->oxid, &oxid_info);
@@ -3757,6 +4155,11 @@ HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void **obj)
 
     if (IsEqualCLSID(rclsid, &CLSID_GlobalOptions))
         return IClassFactory_QueryInterface(&global_options_factory, riid, obj);
+    if (IsEqualCLSID(rclsid, &CLSID_ContextSwitcher))
+        return IClassFactory_QueryInterface(&context_switcher_factory, riid, obj);
+    if (IsEqualCLSID(rclsid, &CLSID_WinRTPSFactoryBuffer) ||
+            IsEqualCLSID(rclsid, &CLSID_UniversalMarshaler))
+        return winrt_psfactory_get_class_object(riid, obj);
 
     return CLASS_E_CLASSNOTAVAILABLE;
 }

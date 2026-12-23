@@ -35,10 +35,13 @@
 
 #define WIDL_using_Windows_Foundation
 #define WIDL_using_Windows_Foundation_Collections
+#define WIDL_using_Windows_Security_Credentials
 #define WIDL_using_Windows_Security_ExchangeActiveSyncProvisioning
+#define WIDL_using_Windows_Storage_Streams
 #define WIDL_using_Windows_System
 #define WIDL_using_Windows_System_Profile
 #define WIDL_using_Windows_System_UserProfile
+#define WIDL_using_Windows_UI
 #define WIDL_using_Windows_UI_Core
 #define WIDL_using_Windows_UI_ViewManagement
 #define WIDL_using_Windows_Graphics_Display
@@ -46,16 +49,24 @@
 #define WIDL_using_Windows_ApplicationModel_Activation
 #define WIDL_using_Windows_ApplicationModel_Core
 #define WIDL_using_Windows_ApplicationModel_DataTransfer
+#define WIDL_using_Windows_ApplicationModel_Preview_Holographic
+#define WIDL_using_Windows_ApplicationModel_UserActivities
 #include "windows.foundation.h"
+#include "windows.security.credentials.h"
 #include "windows.security.exchangeactivesyncprovisioning.h"
+#include "windows.storage.streams.h"
 #include "windows.system.h"
 #include "windows.system.profile.h"
 #include "windows.system.userprofile.h"
+#include "windows.ui.h"
 #include "windows.ui.core.h"
 #include "windows.ui.viewmanagement.h"
 #include "windows.graphics.display.h"
+#include "windows.applicationmodel.activation.h"
 #include "windows.applicationmodel.core.h"
 #include "windows.applicationmodel.datatransfer.h"
+#include "windows.applicationmodel.preview.holographic.h"
+#include "windows.applicationmodel.useractivities.h"
 
 #include "wine/test.h"
 
@@ -413,11 +424,94 @@ static void test_ApplicationViewSwitcher(void)
     IActivationFactory_Release( factory );
 }
 
+static const IID IID_IReferenceTracker_test =
+    { 0x11d3b13a, 0x180e, 0x4789, { 0xa8, 0xbe, 0x77, 0x12, 0x88, 0x28, 0x93, 0xe6 } };
+
+struct test_data_requested_handler
+{
+    ITypedEventHandler_DataTransferManager_DataRequestedEventArgs iface;
+    LONG fired;
+    BOOL saw_request;
+    BOOL saw_deadline;
+    BOOL deferral_ok;
+};
+
+static HRESULT WINAPI test_drh_QueryInterface(
+    ITypedEventHandler_DataTransferManager_DataRequestedEventArgs *iface, REFIID iid, void **out )
+{
+    if (IsEqualGUID( iid, &IID_IUnknown ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) ||
+        IsEqualGUID( iid, &IID_ITypedEventHandler_DataTransferManager_DataRequestedEventArgs ))
+    {
+        *out = iface;
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI test_drh_AddRef( ITypedEventHandler_DataTransferManager_DataRequestedEventArgs *iface )
+{
+    return 2;
+}
+
+static ULONG WINAPI test_drh_Release( ITypedEventHandler_DataTransferManager_DataRequestedEventArgs *iface )
+{
+    return 1;
+}
+
+static HRESULT WINAPI test_drh_Invoke(
+    ITypedEventHandler_DataTransferManager_DataRequestedEventArgs *iface,
+    IDataTransferManager *sender, IDataRequestedEventArgs *args )
+{
+    struct test_data_requested_handler *impl = CONTAINING_RECORD( iface, struct test_data_requested_handler, iface );
+    IDataRequest *req = NULL;
+    IDataRequestDeferral *def = NULL;
+    DateTime deadline = { 0 };
+
+    InterlockedIncrement( &impl->fired );
+    if (args && SUCCEEDED(IDataRequestedEventArgs_get_Request( args, &req )) && req)
+    {
+        impl->saw_request = TRUE;
+        if (SUCCEEDED(IDataRequest_get_Deadline( req, &deadline )) && deadline.UniversalTime > 0)
+            impl->saw_deadline = TRUE;
+        if (SUCCEEDED(IDataRequest_GetDeferral( req, &def )) && def)
+        {
+            if (SUCCEEDED(IDataRequestDeferral_Complete( def )))
+                impl->deferral_ok = TRUE;
+            IDataRequestDeferral_Release( def );
+        }
+        IDataRequest_Release( req );
+    }
+    return S_OK;
+}
+
+static const struct ITypedEventHandler_DataTransferManager_DataRequestedEventArgsVtbl test_drh_vtbl =
+{
+    test_drh_QueryInterface,
+    test_drh_AddRef,
+    test_drh_Release,
+    test_drh_Invoke,
+};
+
 static void test_DataTransferManager(void)
 {
     static const WCHAR *class_name = RuntimeClass_Windows_ApplicationModel_DataTransfer_DataTransferManager;
+    struct test_data_requested_handler handler = { { &test_drh_vtbl }, 0, FALSE, FALSE, FALSE };
     IActivationFactory *factory;
-    HSTRING str;
+    IDataTransferManagerStatics *statics = NULL;
+    IDataTransferManagerStatics2 *statics2 = NULL;
+    IDataTransferManagerStatics3 *statics3 = NULL;
+    IDataTransferManager *dtm = NULL;
+    IShareUIOptions *opts = NULL;
+    IShareProviderFactory *sp_factory = NULL;
+    IShareProvider *sp = NULL;
+    IInspectable *insp = NULL;
+    EventRegistrationToken tok = { 0 };
+    boolean supported = FALSE;
+    ShareUITheme theme = ShareUITheme_Default;
+    Color col = { 255, 10, 20, 30 }, got_col = { 0 };
+    HSTRING str, title_in, title_out = NULL;
     HRESULT hr;
 
     hr = WindowsCreateString( class_name, wcslen( class_name ), &str );
@@ -438,8 +532,96 @@ static void test_DataTransferManager(void)
     check_interface( factory, &IID_IActivationFactory, TRUE );
     check_interface( factory, &IID_IDataTransferManagerInterop, TRUE );
     check_interface( factory, &IID_IDataTransferManagerStatics, TRUE );
+    check_interface( factory, &IID_IDataTransferManagerStatics2, TRUE );
+    check_interface( factory, &IID_IDataTransferManagerStatics3, TRUE );
+    check_interface( factory, &IID_IReferenceTracker_test, FALSE );
 
+    hr = IActivationFactory_QueryInterface( factory, &IID_IDataTransferManagerStatics2, (void **)&statics2 );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IDataTransferManagerStatics2_IsSupported( statics2, &supported );
+    ok( hr == S_OK && supported == TRUE, "IsSupported hr %#lx supported %d.\n", hr, supported );
+    IDataTransferManagerStatics2_Release( statics2 );
+
+    hr = IActivationFactory_QueryInterface( factory, &IID_IDataTransferManagerStatics, (void **)&statics );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IDataTransferManagerStatics_GetForCurrentView( statics, &dtm );
+    ok( hr == S_OK && dtm != NULL, "GetForCurrentView hr %#lx.\n", hr );
+    if (dtm)
+    {
+        check_interface( dtm, &IID_IDataTransferManager, TRUE );
+        check_interface( dtm, &IID_IDataTransferManager2, TRUE );
+        check_interface( dtm, &IID_IReferenceTracker_test, FALSE );
+
+        hr = IDataTransferManager_add_DataRequested( dtm, &handler.iface, &tok );
+        ok( hr == S_OK && tok.value != 0, "add_DataRequested hr %#lx tok %I64d.\n", hr, tok.value );
+
+        hr = IDataTransferManagerStatics_ShowShareUI( statics );
+        ok( hr == S_OK, "ShowShareUI hr %#lx.\n", hr );
+        ok( handler.fired == 1 && handler.saw_request && handler.saw_deadline && handler.deferral_ok,
+            "DataRequested fired=%ld req=%d dl=%d def=%d.\n",
+            handler.fired, handler.saw_request, handler.saw_deadline, handler.deferral_ok );
+
+        hr = IActivationFactory_QueryInterface( factory, &IID_IDataTransferManagerStatics3, (void **)&statics3 );
+        ok( hr == S_OK, "QI Statics3 hr %#lx.\n", hr );
+        if (statics3)
+        {
+            hr = IDataTransferManagerStatics3_ShowShareUIWithOptions( statics3, NULL );
+            ok( hr == S_OK && handler.fired == 2, "ShowShareUIWithOptions hr %#lx fired=%ld.\n", hr, handler.fired );
+            IDataTransferManagerStatics3_Release( statics3 );
+        }
+
+        hr = IDataTransferManager_remove_DataRequested( dtm, tok );
+        ok( hr == S_OK, "remove_DataRequested hr %#lx.\n", hr );
+        IDataTransferManager_Release( dtm );
+    }
+    IDataTransferManagerStatics_Release( statics );
     IActivationFactory_Release( factory );
+
+    /* ShareUIOptions */
+    WindowsCreateString( RuntimeClass_Windows_ApplicationModel_DataTransfer_ShareUIOptions,
+                         wcslen( RuntimeClass_Windows_ApplicationModel_DataTransfer_ShareUIOptions ), &str );
+    hr = RoActivateInstance( str, &insp );
+    WindowsDeleteString( str );
+    if (SUCCEEDED(hr))
+    {
+        check_interface( insp, &IID_IReferenceTracker_test, FALSE );
+        hr = IInspectable_QueryInterface( insp, &IID_IShareUIOptions, (void **)&opts );
+        ok( hr == S_OK && opts != NULL, "QI IShareUIOptions hr %#lx.\n", hr );
+        if (opts)
+        {
+            hr = IShareUIOptions_put_Theme( opts, ShareUITheme_Dark );
+            ok( hr == S_OK, "put_Theme hr %#lx.\n", hr );
+            hr = IShareUIOptions_get_Theme( opts, &theme );
+            ok( hr == S_OK && theme == ShareUITheme_Dark, "get_Theme hr %#lx theme %d.\n", hr, theme );
+            IShareUIOptions_Release( opts );
+        }
+        IInspectable_Release( insp );
+    }
+
+    /* ShareProvider */
+    WindowsCreateString( RuntimeClass_Windows_ApplicationModel_DataTransfer_ShareProvider,
+                         wcslen( RuntimeClass_Windows_ApplicationModel_DataTransfer_ShareProvider ), &str );
+    hr = RoGetActivationFactory( str, &IID_IShareProviderFactory, (void **)&sp_factory );
+    WindowsDeleteString( str );
+    if (SUCCEEDED(hr))
+    {
+        WindowsCreateString( L"TestProvider", 12, &title_in );
+        hr = IShareProviderFactory_Create( sp_factory, title_in, NULL, col, NULL, &sp );
+        WindowsDeleteString( title_in );
+        ok( hr == S_OK && sp != NULL, "ShareProvider Create hr %#lx.\n", hr );
+        if (sp)
+        {
+            check_interface( sp, &IID_IReferenceTracker_test, FALSE );
+            hr = IShareProvider_get_Title( sp, &title_out );
+            ok( hr == S_OK && !wcscmp( WindowsGetStringRawBuffer( title_out, NULL ), L"TestProvider" ),
+                "get_Title hr %#lx.\n", hr );
+            WindowsDeleteString( title_out );
+            hr = IShareProvider_get_BackgroundColor( sp, &got_col );
+            ok( hr == S_OK && got_col.R == 10 && got_col.G == 20 && got_col.B == 30, "get_BackgroundColor hr %#lx.\n", hr );
+            IShareProvider_Release( sp );
+        }
+        IShareProviderFactory_Release( sp_factory );
+    }
 }
 
 /* ============================================================================
@@ -523,6 +705,9 @@ static HRESULT WINAPI e2e_va_Invoke( ITypedEventHandler_CoreApplicationView_IAct
         {
             g_e2e.saw_splash_screen = TRUE;
             ok( ISplashScreen_get_ImageLocation( splash, &img_loc ) == S_OK, "get_ImageLocation failed.\n" );
+            ok( img_loc.Width > 0.0f && img_loc.Height > 0.0f && img_loc.X >= 0.0f && img_loc.Y >= 0.0f,
+                "Expected centered non-empty SplashScreen ImageLocation, got (%f,%f %fx%f).\n",
+                img_loc.X, img_loc.Y, img_loc.Width, img_loc.Height );
             ISplashScreen_Release( splash );
         }
     }
@@ -1354,6 +1539,194 @@ static void test_SubclassCoexistence_ReverseOrder(void)
     WindowsDeleteString( str );
 }
 
+static void test_UserActivities(void)
+{
+    IActivationFactory *factory = NULL;
+    IUserActivityChannelStatics *statics = NULL;
+    IUserActivityChannel *channel = NULL;
+    IUserActivityChannel2 *channel2 = NULL;
+    IAsyncOperation_UserActivity *op = NULL;
+    IAsyncAction *act_op = NULL;
+    IAsyncOperation_IVector_UserActivitySessionHistoryItem *hist_op = NULL;
+    IVector_UserActivitySessionHistoryItem *hist_vec = NULL;
+    IUserActivity *activity = NULL;
+    IUserActivity2 *activity2 = NULL;
+    IUserActivity3 *activity3 = NULL;
+    IUserActivityVisualElements *ve = NULL;
+    IUserActivitySession *session = NULL;
+    IClosable *closable = NULL;
+    IUserActivityRequestManagerStatics *rm_statics = NULL;
+    IUserActivityRequestManager *rm = NULL;
+    UserActivityState state = UserActivityState_Published;
+    boolean roamable = FALSE;
+    UINT32 size = 0;
+    HSTRING str, act_id, disp_in, disp_out = NULL, json = NULL;
+    HRESULT hr;
+
+    WindowsCreateString( RuntimeClass_Windows_ApplicationModel_UserActivities_UserActivityChannel,
+                         wcslen( RuntimeClass_Windows_ApplicationModel_UserActivities_UserActivityChannel ), &str );
+    hr = RoGetActivationFactory( str, &IID_IActivationFactory, (void **)&factory );
+    WindowsDeleteString( str );
+    if (FAILED(hr))
+    {
+        win_skip( "UserActivityChannel not registered (%#lx), skipping.\n", hr );
+        return;
+    }
+
+    check_interface( factory, &IID_IUserActivityChannelStatics, TRUE );
+    check_interface( factory, &IID_IUserActivityChannelStatics2, TRUE );
+    check_interface( factory, &IID_IUserActivityChannelStatics3, TRUE );
+    check_interface( factory, &IID_IReferenceTracker_test, FALSE );
+
+    hr = IActivationFactory_QueryInterface( factory, &IID_IUserActivityChannelStatics, (void **)&statics );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IUserActivityChannelStatics_GetDefault( statics, &channel );
+    ok( hr == S_OK && channel != NULL, "GetDefault hr %#lx.\n", hr );
+    if (channel)
+    {
+        check_interface( channel, &IID_IUserActivityChannel2, TRUE );
+        check_interface( channel, &IID_IReferenceTracker_test, FALSE );
+
+        WindowsCreateString( L"test-activity-1", 15, &act_id );
+        hr = IUserActivityChannel_GetOrCreateUserActivityAsync( channel, act_id, &op );
+        ok( hr == S_OK && op != NULL, "GetOrCreateUserActivityAsync hr %#lx.\n", hr );
+        if (op)
+        {
+            check_interface( op, &IID_IAsyncInfo, TRUE );
+            check_interface( op, &IID_IReferenceTracker_test, FALSE );
+            hr = IAsyncOperation_UserActivity_GetResults( op, &activity );
+            ok( hr == S_OK && activity != NULL, "GetResults hr %#lx.\n", hr );
+            IAsyncOperation_UserActivity_Release( op );
+        }
+
+        if (activity)
+        {
+            check_interface( activity, &IID_IUserActivity2, TRUE );
+            check_interface( activity, &IID_IUserActivity3, TRUE );
+            check_interface( activity, &IID_IReferenceTracker_test, FALSE );
+
+            hr = IUserActivity_get_State( activity, &state );
+            ok( hr == S_OK && state == UserActivityState_New, "initial State %d hr %#lx.\n", state, hr );
+
+            hr = IUserActivity_get_VisualElements( activity, &ve );
+            ok( hr == S_OK && ve != NULL, "get_VisualElements hr %#lx.\n", hr );
+            if (ve)
+            {
+                WindowsCreateString( L"Store App", 9, &disp_in );
+                ok( IUserActivityVisualElements_put_DisplayText( ve, disp_in ) == S_OK, "put_DisplayText failed.\n" );
+                WindowsDeleteString( disp_in );
+                ok( IUserActivityVisualElements_get_DisplayText( ve, &disp_out ) == S_OK &&
+                    !wcscmp( WindowsGetStringRawBuffer( disp_out, NULL ), L"Store App" ), "get_DisplayText mismatch.\n" );
+                WindowsDeleteString( disp_out );
+                IUserActivityVisualElements_Release( ve );
+            }
+
+            hr = IUserActivity_SaveAsync( activity, &act_op );
+            ok( hr == S_OK && act_op != NULL, "SaveAsync hr %#lx.\n", hr );
+            if (act_op) IAsyncAction_Release( act_op );
+
+            hr = IUserActivity_get_State( activity, &state );
+            ok( hr == S_OK && state == UserActivityState_Published, "saved State %d hr %#lx.\n", state, hr );
+
+            if (SUCCEEDED(IUserActivity_QueryInterface( activity, &IID_IUserActivity2, (void **)&activity2 )))
+            {
+                hr = IUserActivity2_ToJson( activity2, &json );
+                ok( hr == S_OK && json != NULL, "ToJson hr %#lx.\n", hr );
+                WindowsDeleteString( json );
+                IUserActivity2_Release( activity2 );
+            }
+
+            if (SUCCEEDED(IUserActivity_QueryInterface( activity, &IID_IUserActivity3, (void **)&activity3 )))
+            {
+                hr = IUserActivity3_get_IsRoamable( activity3, &roamable );
+                ok( hr == S_OK && roamable == TRUE, "get_IsRoamable hr %#lx.\n", hr );
+                IUserActivity3_Release( activity3 );
+            }
+
+            hr = IUserActivity_CreateSession( activity, &session );
+            ok( hr == S_OK && session != NULL, "CreateSession hr %#lx.\n", hr );
+            if (session)
+            {
+                check_interface( session, &IID_IClosable, TRUE );
+                if (SUCCEEDED(IUserActivitySession_QueryInterface( session, &IID_IClosable, (void **)&closable )))
+                {
+                    ok( IClosable_Close( closable ) == S_OK, "Close failed.\n" );
+                    IClosable_Release( closable );
+                }
+                IUserActivitySession_Release( session );
+            }
+
+            IUserActivity_Release( activity );
+        }
+
+        if (SUCCEEDED(IUserActivityChannel_QueryInterface( channel, &IID_IUserActivityChannel2, (void **)&channel2 )))
+        {
+            hr = IUserActivityChannel2_GetRecentUserActivitiesAsync( channel2, 10, &hist_op );
+            ok( hr == S_OK && hist_op != NULL, "GetRecentUserActivitiesAsync hr %#lx.\n", hr );
+            if (hist_op)
+            {
+                hr = IAsyncOperation_IVector_UserActivitySessionHistoryItem_GetResults( hist_op, &hist_vec );
+                ok( hr == S_OK && hist_vec != NULL, "hist GetResults hr %#lx.\n", hr );
+                if (hist_vec)
+                {
+                    ok( IVector_UserActivitySessionHistoryItem_get_Size( hist_vec, &size ) == S_OK && size >= 1,
+                        "Expected >= 1 history item, got %u.\n", size );
+                    IVector_UserActivitySessionHistoryItem_Release( hist_vec );
+                }
+                IAsyncOperation_IVector_UserActivitySessionHistoryItem_Release( hist_op );
+            }
+            IUserActivityChannel2_Release( channel2 );
+        }
+
+        hr = IUserActivityChannel_DeleteActivityAsync( channel, act_id, &act_op );
+        ok( hr == S_OK && act_op != NULL, "DeleteActivityAsync hr %#lx.\n", hr );
+        if (act_op) IAsyncAction_Release( act_op );
+        WindowsDeleteString( act_id );
+
+        IUserActivityChannel_Release( channel );
+    }
+    IUserActivityChannelStatics_Release( statics );
+    IActivationFactory_Release( factory );
+
+    WindowsCreateString( RuntimeClass_Windows_ApplicationModel_UserActivities_UserActivityRequestManager,
+                         wcslen( RuntimeClass_Windows_ApplicationModel_UserActivities_UserActivityRequestManager ), &str );
+    hr = RoGetActivationFactory( str, &IID_IUserActivityRequestManagerStatics, (void **)&rm_statics );
+    WindowsDeleteString( str );
+    if (SUCCEEDED(hr))
+    {
+        hr = IUserActivityRequestManagerStatics_GetForCurrentView( rm_statics, &rm );
+        ok( hr == S_OK && rm != NULL, "UserActivityRequestManager GetForCurrentView hr %#lx.\n", hr );
+        if (rm) IUserActivityRequestManager_Release( rm );
+        IUserActivityRequestManagerStatics_Release( rm_statics );
+    }
+}
+
+static void test_HolographicApplicationPreview(void)
+{
+    IHolographicApplicationPreviewStatics *statics = NULL;
+    boolean res = TRUE;
+    HSTRING str;
+    HRESULT hr;
+
+    WindowsCreateString( RuntimeClass_Windows_ApplicationModel_Preview_Holographic_HolographicApplicationPreview,
+                         wcslen( RuntimeClass_Windows_ApplicationModel_Preview_Holographic_HolographicApplicationPreview ), &str );
+    hr = RoGetActivationFactory( str, &IID_IHolographicApplicationPreviewStatics, (void **)&statics );
+    WindowsDeleteString( str );
+    if (FAILED(hr))
+    {
+        win_skip( "HolographicApplicationPreview not registered (%#lx), skipping.\n", hr );
+        return;
+    }
+
+    check_interface( statics, &IID_IReferenceTracker_test, FALSE );
+    hr = IHolographicApplicationPreviewStatics_IsCurrentViewPresentedOnHolographicDisplay( statics, &res );
+    ok( hr == S_OK && res == FALSE, "IsCurrentViewPresentedOnHolographicDisplay hr %#lx res %d.\n", hr, res );
+    res = TRUE;
+    hr = IHolographicApplicationPreviewStatics_IsHolographicActivation( statics, NULL, &res );
+    ok( hr == S_OK && res == FALSE, "IsHolographicActivation hr %#lx res %d.\n", hr, res );
+    IHolographicApplicationPreviewStatics_Release( statics );
+}
+
 START_TEST(twinapi)
 {
     HRESULT hr;
@@ -1368,6 +1741,8 @@ START_TEST(twinapi)
     test_CoreApplication();
     test_ApplicationViewSwitcher();
     test_DataTransferManager();
+    test_UserActivities();
+    test_HolographicApplicationPreview();
     test_UWP_AppLifecycle_E2E();
     test_SubclassCoexistence_ReverseOrder();
 

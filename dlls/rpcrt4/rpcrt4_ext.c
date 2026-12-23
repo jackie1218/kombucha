@@ -859,13 +859,6 @@ void RPC_ENTRY NdrServerCallNdr64(PRPC_MESSAGE rpc_msg)
     RpcRaiseException(RPC_S_CANNOT_SUPPORT);
 }
 
-LONG RPC_ENTRY NdrStubCall3(IRpcStubBuffer *this_ptr, IRpcChannelBuffer *channel,
-        PRPC_MESSAGE rpc_msg, unsigned long *stub_phase)
-{
-    FIXME("(%p, %p, %p, %p)\n", this_ptr, channel, rpc_msg, stub_phase);
-    return E_NOTIMPL;
-}
-
 RPC_STATUS RPC_ENTRY I_RpcFixTransferSyntax(PRPC_MESSAGE msg)
 {
     TRACE("(%p)\n", msg);

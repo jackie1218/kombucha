@@ -40,8 +40,24 @@ HRESULT WINAPI DllGetActivationFactory(HSTRING classid, IActivationFactory **fac
 
     if (!wcscmp( buffer, RuntimeClass_Windows_Media_ClosedCaptioning_ClosedCaptionProperties ))
         IActivationFactory_QueryInterface( captions_factory, &IID_IActivationFactory, (void **)factory );
-    if (!wcscmp( buffer, RuntimeClass_Windows_Media_Transcoding_MediaTranscoder ))
+    else if (!wcscmp( buffer, RuntimeClass_Windows_Media_Transcoding_MediaTranscoder ))
         IActivationFactory_QueryInterface( media_transcoder_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, RuntimeClass_Windows_Media_Core_MediaSource ))
+        IActivationFactory_QueryInterface( media_source_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, RuntimeClass_Windows_Media_Core_TimedTextSource ))
+        IActivationFactory_QueryInterface( timed_text_source_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, RuntimeClass_Windows_Media_Core_TimedTextStyle ))
+        IActivationFactory_QueryInterface( timed_text_style_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, RuntimeClass_Windows_Media_Core_TimedMetadataTrack ))
+        IActivationFactory_QueryInterface( timed_metadata_track_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, RuntimeClass_Windows_Media_Core_TimedTextCue ))
+        IActivationFactory_QueryInterface( timed_text_cue_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, RuntimeClass_Windows_Media_Core_TimedTextLine ))
+        IActivationFactory_QueryInterface( timed_text_line_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, RuntimeClass_Windows_Media_Core_TimedTextRegion ))
+        IActivationFactory_QueryInterface( timed_text_region_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, RuntimeClass_Windows_Media_Core_TimedTextSubformat ))
+        IActivationFactory_QueryInterface( timed_text_subformat_factory, &IID_IActivationFactory, (void **)factory );
 
     if (*factory) return S_OK;
     return CLASS_E_CLASSNOTAVAILABLE;

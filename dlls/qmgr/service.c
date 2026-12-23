@@ -30,10 +30,35 @@ HANDLE stop_event = NULL;
 static SERVICE_STATUS_HANDLE status_handle;
 static SERVICE_STATUS status;
 
+/* Legacy and BITS 10.0 CLSIDs not declared in standard SDK IDL libraries */
+static const CLSID CLSID_BackgroundCopyManagerLegacy =
+    {0x69ad4aee, 0x51be, 0x439b, {0xa9, 0x2c, 0x86, 0xae, 0x49, 0x0e, 0x8b, 0x30}};
+static const CLSID CLSID_BackgroundCopyManager10_0 =
+    {0x4d233817, 0xb456, 0x4e75, {0x83, 0xd2, 0xb1, 0x7d, 0xec, 0x54, 0x4d, 0x12}};
+
+static const CLSID *const bits_clsids[] =
+{
+    &CLSID_BackgroundCopyManagerLegacy,
+    &CLSID_BackgroundCopyManager,
+    &CLSID_BackgroundCopyManager1_5,
+    &CLSID_BackgroundCopyManager2_0,
+    &CLSID_BackgroundCopyManager2_5,
+    &CLSID_BackgroundCopyManager3_0,
+    &CLSID_BackgroundCopyManager4_0,
+    &CLSID_BackgroundCopyManager5_0,
+    &CLSID_BackgroundCopyManager10_0,
+    &CLSID_BackgroundCopyManager10_1,
+    &CLSID_BackgroundCopyManager10_2,
+    &CLSID_BackgroundCopyManager10_3,
+};
+
+static DWORD class_reg_cookies[ARRAY_SIZE(bits_clsids)];
+static UINT class_reg_count;
+
 static VOID
 UpdateStatus(DWORD dwCurrentState, DWORD dwWin32ExitCode, DWORD dwWaitHint)
 {
-    status.dwServiceType = SERVICE_WIN32_OWN_PROCESS;
+    status.dwServiceType = SERVICE_WIN32_SHARE_PROCESS;
     status.dwCurrentState = dwCurrentState;
     if (dwCurrentState == SERVICE_START_PENDING)
         status.dwControlsAccepted = 0;
@@ -41,7 +66,7 @@ UpdateStatus(DWORD dwCurrentState, DWORD dwWin32ExitCode, DWORD dwWaitHint)
         status.dwControlsAccepted
             = (SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_PAUSE_CONTINUE
                | SERVICE_ACCEPT_SHUTDOWN);
-    status.dwWin32ExitCode = 0;
+    status.dwWin32ExitCode = dwWin32ExitCode;
     status.dwServiceSpecificExitCode = 0;
     status.dwCheckPoint = 0;
     status.dwWaitHint = dwWaitHint;
@@ -63,6 +88,9 @@ ServiceHandler(DWORD ctrl, DWORD event_type, LPVOID event_data, LPVOID context)
         UpdateStatus(SERVICE_STOP_PENDING, NO_ERROR, 0);
         SetEvent(stop_event);
         break;
+    case SERVICE_CONTROL_INTERROGATE:
+        UpdateStatus(status.dwCurrentState, NO_ERROR, 0);
+        break;
     default:
         FIXME("ignoring handle service ctrl %lx\n", ctrl);
         UpdateStatus(status.dwCurrentState, NO_ERROR, 0);
@@ -72,12 +100,21 @@ ServiceHandler(DWORD ctrl, DWORD event_type, LPVOID event_data, LPVOID context)
     return NO_ERROR;
 }
 
+static void RevokeClassObjects(void)
+{
+    UINT i;
+
+    for (i = 0; i < class_reg_count; ++i)
+        CoRevokeClassObject(class_reg_cookies[i]);
+    class_reg_count = 0;
+}
+
 /* Main thread of the service */
 static BOOL
 StartCount(void)
 {
     HRESULT hr;
-    DWORD dwReg;
+    UINT i;
 
     TRACE("\n");
 
@@ -88,14 +125,28 @@ StartCount(void)
     hr = CoInitializeSecurity(NULL, -1, NULL, NULL, RPC_C_AUTHN_LEVEL_NONE,
                               RPC_C_IMP_LEVEL_IMPERSONATE, NULL, EOAC_NONE,
                               NULL);
-    if (FAILED(hr))
+    if (FAILED(hr) && hr != RPC_E_TOO_LATE)
+    {
+        CoUninitialize();
         return FALSE;
+    }
 
-    hr = CoRegisterClassObject(&CLSID_BackgroundCopyManager,
-                               (IUnknown *) &BITS_ClassFactory.IClassFactory_iface,
-                               CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE, &dwReg);
-    if (FAILED(hr))
-        return FALSE;
+    class_reg_count = 0;
+    for (i = 0; i < ARRAY_SIZE(bits_clsids); ++i)
+    {
+        hr = CoRegisterClassObject(bits_clsids[i],
+                                   (IUnknown *)&BITS_ClassFactory.IClassFactory_iface,
+                                   CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE,
+                                   &class_reg_cookies[i]);
+        if (FAILED(hr))
+        {
+            ERR("failed to register CLSID %s: 0x%08lx\n", debugstr_guid(bits_clsids[i]), hr);
+            RevokeClassObjects();
+            CoUninitialize();
+            return FALSE;
+        }
+        class_reg_count++;
+    }
 
     return TRUE;
 }
@@ -117,6 +168,7 @@ ServiceMain(DWORD dwArgc, LPWSTR *lpszArgv)
     status_handle = RegisterServiceCtrlHandlerExW(L"BITS", ServiceHandler, NULL);
     if (!status_handle) {
         ERR("failed to register handler: %lu\n", GetLastError());
+        CloseHandle(stop_event);
         return;
     }
 
@@ -124,13 +176,17 @@ ServiceMain(DWORD dwArgc, LPWSTR *lpszArgv)
     if (!StartCount()) {
         ERR("failed starting service thread\n");
         UpdateStatus(SERVICE_STOPPED, NO_ERROR, 0);
+        CloseHandle(stop_event);
         return;
     }
 
     globalMgr.jobEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
     if (!globalMgr.jobEvent) {
         ERR("Couldn't create event: error %ld\n", GetLastError());
+        RevokeClassObjects();
         UpdateStatus(SERVICE_STOPPED, NO_ERROR, 0);
+        CloseHandle(stop_event);
+        CoUninitialize();
         return;
     }
 
@@ -138,13 +194,22 @@ ServiceMain(DWORD dwArgc, LPWSTR *lpszArgv)
     if (!fileTxThread)
     {
         ERR("Failed starting file transfer thread\n");
+        CloseHandle(globalMgr.jobEvent);
+        globalMgr.jobEvent = NULL;
+        RevokeClassObjects();
         UpdateStatus(SERVICE_STOPPED, NO_ERROR, 0);
+        CloseHandle(stop_event);
+        CoUninitialize();
         return;
     }
 
     UpdateStatus(SERVICE_RUNNING, NO_ERROR, 0);
 
     WaitForSingleObject(fileTxThread, INFINITE);
+    CloseHandle(fileTxThread);
+    CloseHandle(globalMgr.jobEvent);
+    globalMgr.jobEvent = NULL;
+    RevokeClassObjects();
     UpdateStatus(SERVICE_STOPPED, NO_ERROR, 0);
     CloseHandle(stop_event);
     TRACE("service stopped\n");

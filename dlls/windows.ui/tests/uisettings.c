@@ -325,6 +325,9 @@ static void test_UISettings(void)
     check_interface( inspectable, &IID_IUISettings, TRUE );
     check_interface( inspectable, &IID_IUISettings2, TRUE );
     check_interface( inspectable, &IID_IUISettings3, TRUE );
+    check_interface( inspectable, &IID_IUISettings4, TRUE );
+    check_interface( inspectable, &IID_IUISettings5, TRUE );
+    check_interface( inspectable, &IID_IUISettings6, TRUE );
     check_interface( inspectable, &IID_IWeakReferenceSource, TRUE );
     check_interface( inspectable, &IID_IWeakReference, FALSE );
 
@@ -337,6 +340,38 @@ static void test_UISettings(void)
     hr = IUISettings2_get_TextScaleFactor( uisettings2, &text_scale_factor );
     ok( hr == S_OK, "got hr %#lx.\n", hr );
     ok( text_scale_factor >= 1.0 && text_scale_factor <= 2.25, "got text_scale_factor %f.\n", text_scale_factor );
+
+    {
+        enum HandPreference hp;
+        Size sz;
+        UINT32 u32;
+        boolean b;
+        EventRegistrationToken tok = {0};
+        IUISettings6 *uisettings6 = NULL;
+
+        ok( IUISettings_get_HandPreference( uisettings, &hp ) == S_OK, "get_HandPreference failed\n" );
+        ok( IUISettings_get_CursorSize( uisettings, &sz ) == S_OK && sz.Width > 0 && sz.Height > 0, "get_CursorSize failed\n" );
+        ok( IUISettings_get_ScrollBarSize( uisettings, &sz ) == S_OK && sz.Width > 0 && sz.Height > 0, "get_ScrollBarSize failed\n" );
+        ok( IUISettings_get_ScrollBarArrowSize( uisettings, &sz ) == S_OK && sz.Width > 0 && sz.Height > 0, "get_ScrollBarArrowSize failed\n" );
+        ok( IUISettings_get_ScrollBarThumbBoxSize( uisettings, &sz ) == S_OK && sz.Width > 0 && sz.Height > 0, "get_ScrollBarThumbBoxSize failed\n" );
+        ok( IUISettings_get_MessageDuration( uisettings, &u32 ) == S_OK && u32 > 0, "get_MessageDuration failed\n" );
+        ok( IUISettings_get_CaretBrowsingEnabled( uisettings, &b ) == S_OK, "get_CaretBrowsingEnabled failed\n" );
+        ok( IUISettings_get_CaretBlinkRate( uisettings, &u32 ) == S_OK && u32 > 0, "get_CaretBlinkRate failed\n" );
+        ok( IUISettings_get_CaretWidth( uisettings, &u32 ) == S_OK && u32 > 0, "get_CaretWidth failed\n" );
+        ok( IUISettings_get_DoubleClickTime( uisettings, &u32 ) == S_OK && u32 > 0, "get_DoubleClickTime failed\n" );
+        ok( IUISettings_get_MouseHoverTime( uisettings, &u32 ) == S_OK && u32 > 0, "get_MouseHoverTime failed\n" );
+        ok( IUISettings2_remove_TextScaleFactorChanged( uisettings2, tok ) == S_OK, "remove_TextScaleFactorChanged failed\n" );
+        ok( IUISettings3_GetColorValue( uisettings3, UIColorType_Complement, &value ) == S_OK, "GetColorValue Complement failed\n" );
+
+        hr = IInspectable_QueryInterface( inspectable, &IID_IUISettings6, (void **)&uisettings6 );
+        ok( hr == S_OK && uisettings6 != NULL, "QI IUISettings6 got %#lx\n", hr );
+        if (uisettings6)
+        {
+            ok( IUISettings6_remove_AnimationsEnabledChanged( uisettings6, tok ) == S_OK, "remove_AnimationsEnabledChanged failed\n" );
+            ok( IUISettings6_remove_MessageDurationChanged( uisettings6, tok ) == S_OK, "remove_MessageDurationChanged failed\n" );
+            IUISettings6_Release( uisettings6 );
+        }
+    }
 
     IUISettings2_Release( uisettings2 );
 
@@ -509,10 +544,84 @@ static void test_AccessibilitySettings(void)
     ok( ret, "SystemParametersInfoW failed, error %lu.\n", GetLastError() );
     ok( value == !!(high_contrast.dwFlags & HCF_HIGHCONTRASTON), "Got unexpected high contrast value.\n" );
 
+    {
+        HSTRING scheme = NULL;
+        EventRegistrationToken tok = {0};
+        hr = IAccessibilitySettings_get_HighContrastScheme( settings, &scheme );
+        ok( hr == S_OK, "get_HighContrastScheme got %#lx.\n", hr );
+        WindowsDeleteString( scheme );
+        hr = IAccessibilitySettings_remove_HighContrastChanged( settings, tok );
+        ok( hr == S_OK, "remove_HighContrastChanged got %#lx.\n", hr );
+    }
+
     IAccessibilitySettings_Release( settings );
     IInspectable_Release( inspectable );
     ref = IActivationFactory_Release( factory );
     ok( ref == 1, "got ref %ld.\n", ref );
+}
+
+static void test_UIViewSettings_and_InputPane(void)
+{
+    HSTRING str;
+    IUIViewSettingsStatics *vs_statics = NULL;
+    IUIViewSettings *vs = NULL;
+    IInputPaneStatics *ip_statics = NULL;
+    IInputPane *ip = NULL;
+    IInputPane2 *ip2 = NULL;
+    enum UserInteractionMode mode = (enum UserInteractionMode)99;
+    Rect rect = { 1.0f, 2.0f, 3.0f, 4.0f };
+    boolean b = TRUE;
+    EventRegistrationToken tok = {0};
+    HRESULT hr;
+
+    WindowsCreateString( RuntimeClass_Windows_UI_ViewManagement_UIViewSettings,
+                         wcslen( RuntimeClass_Windows_UI_ViewManagement_UIViewSettings ), &str );
+    hr = RoGetActivationFactory( str, &IID_IUIViewSettingsStatics, (void **)&vs_statics );
+    WindowsDeleteString( str );
+    ok( hr == S_OK && vs_statics != NULL, "RoGetActivationFactory UIViewSettings got %#lx\n", hr );
+    if (SUCCEEDED(hr) && vs_statics)
+    {
+        hr = IUIViewSettingsStatics_GetForCurrentView( vs_statics, &vs );
+        ok( hr == S_OK && vs != NULL, "UIViewSettings GetForCurrentView got %#lx\n", hr );
+        if (vs)
+        {
+            hr = IUIViewSettings_get_UserInteractionMode( vs, &mode );
+            ok( hr == S_OK && mode == UserInteractionMode_Mouse, "get_UserInteractionMode got %#lx mode=%d\n", hr, mode );
+            IUIViewSettings_Release( vs );
+        }
+        IUIViewSettingsStatics_Release( vs_statics );
+    }
+
+    WindowsCreateString( RuntimeClass_Windows_UI_ViewManagement_InputPane,
+                         wcslen( RuntimeClass_Windows_UI_ViewManagement_InputPane ), &str );
+    hr = RoGetActivationFactory( str, &IID_IInputPaneStatics, (void **)&ip_statics );
+    WindowsDeleteString( str );
+    ok( hr == S_OK && ip_statics != NULL, "RoGetActivationFactory InputPane got %#lx\n", hr );
+    if (SUCCEEDED(hr) && ip_statics)
+    {
+        hr = IInputPaneStatics_GetForCurrentView( ip_statics, &ip );
+        ok( hr == S_OK && ip != NULL, "InputPane GetForCurrentView got %#lx\n", hr );
+        if (ip)
+        {
+            hr = IInputPane_get_OccludedRect( ip, &rect );
+            ok( hr == S_OK && rect.X == 0.0f && rect.Y == 0.0f && rect.Width == 0.0f && rect.Height == 0.0f,
+                "get_OccludedRect got %#lx (%f,%f,%f,%f)\n", hr, rect.X, rect.Y, rect.Width, rect.Height );
+            ok( IInputPane_remove_Showing( ip, tok ) == S_OK, "remove_Showing failed\n" );
+            ok( IInputPane_remove_Hiding( ip, tok ) == S_OK, "remove_Hiding failed\n" );
+            hr = IInputPane_QueryInterface( ip, &IID_IInputPane2, (void **)&ip2 );
+            ok( hr == S_OK && ip2 != NULL, "QI IInputPane2 got %#lx\n", hr );
+            if (ip2)
+            {
+                b = TRUE;
+                ok( IInputPane2_TryShow( ip2, &b ) == S_OK && !b, "TryShow failed\n" );
+                b = TRUE;
+                ok( IInputPane2_TryHide( ip2, &b ) == S_OK && !b, "TryHide failed\n" );
+                IInputPane2_Release( ip2 );
+            }
+            IInputPane_Release( ip );
+        }
+        IInputPaneStatics_Release( ip_statics );
+    }
 }
 
 START_TEST(uisettings)
@@ -525,6 +634,7 @@ START_TEST(uisettings)
     test_UISettings();
     test_UISettings_weak_ref();
     test_AccessibilitySettings();
+    test_UIViewSettings_and_InputPane();
 
     RoUninitialize();
 }

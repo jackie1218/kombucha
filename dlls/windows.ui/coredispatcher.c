@@ -690,12 +690,51 @@ struct cd_accel_entry
     ITypedEventHandler_CoreDispatcher_AcceleratorKeyEventArgs *handler;
 };
 
+struct cd_weak_ref
+{
+    IWeakReference IWeakReference_iface;
+    LONG ref;
+    SRWLOCK lock;
+    IUnknown *target;
+};
+
+static inline struct cd_weak_ref *cdwr_from( IWeakReference *i )
+{ return CONTAINING_RECORD( i, struct cd_weak_ref, IWeakReference_iface ); }
+static HRESULT WINAPI cdwr_QI( IWeakReference *i, REFIID r, void **o )
+{
+    if (!o) return E_POINTER;
+    if (IsEqualGUID( r, &IID_IUnknown ) || IsEqualGUID( r, &IID_IWeakReference ) || IsEqualGUID( r, &IID_IAgileObject ))
+    { *o = i; IWeakReference_AddRef( i ); return S_OK; }
+    *o = NULL; return E_NOINTERFACE;
+}
+static ULONG WINAPI cdwr_AddRef( IWeakReference *i ) { return InterlockedIncrement( &cdwr_from( i )->ref ); }
+static ULONG WINAPI cdwr_Release( IWeakReference *i )
+{ struct cd_weak_ref *w = cdwr_from( i ); ULONG ref = InterlockedDecrement( &w->ref ); if (!ref) free( w ); return ref; }
+static HRESULT WINAPI cdwr_Resolve( IWeakReference *i, REFIID r, IInspectable **o )
+{
+    struct cd_weak_ref *w = cdwr_from( i );
+    HRESULT hr = S_OK;
+    if (!o) return E_POINTER;
+    *o = NULL;
+    AcquireSRWLockShared( &w->lock );
+    if (w->target)
+    {
+        hr = IUnknown_QueryInterface( w->target, r, (void **)o );
+        if (hr == E_NOINTERFACE) hr = S_OK;
+    }
+    ReleaseSRWLockShared( &w->lock );
+    return hr;
+}
+static const IWeakReferenceVtbl cdwr_vtbl = { cdwr_QI, cdwr_AddRef, cdwr_Release, cdwr_Resolve };
+
 struct core_dispatcher
 {
     ICoreDispatcher ICoreDispatcher_iface;
     ICoreDispatcher2 ICoreDispatcher2_iface;
     ICoreDispatcherWithTaskPriority ICoreDispatcherWithTaskPriority_iface;
     ICoreAcceleratorKeys ICoreAcceleratorKeys_iface;
+    IWeakReferenceSource IWeakReferenceSource_iface;
+    struct cd_weak_ref *weak_ref;
     LONG ref;
 
     CRITICAL_SECTION cs;
@@ -1150,6 +1189,13 @@ static HRESULT WINAPI cd_QueryInterface( ICoreDispatcher *iface, REFIID iid, voi
         return S_OK;
     }
 
+    if (IsEqualGUID( iid, &IID_IWeakReferenceSource ))
+    {
+        *out = &impl->IWeakReferenceSource_iface;
+        ICoreDispatcher_AddRef( &impl->ICoreDispatcher_iface );
+        return S_OK;
+    }
+
     FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
     *out = NULL;
     return E_NOINTERFACE;
@@ -1168,6 +1214,16 @@ static ULONG WINAPI cd_Release( ICoreDispatcher *iface )
     if (!ref)
     {
         struct cd_accel_entry *entry, *next;
+
+        if (impl->weak_ref)
+        {
+            struct cd_weak_ref *w = impl->weak_ref;
+            impl->weak_ref = NULL;
+            AcquireSRWLockExclusive( &w->lock );
+            w->target = NULL;
+            ReleaseSRWLockExclusive( &w->lock );
+            IWeakReference_Release( &w->IWeakReference_iface );
+        }
 
         core_dispatcher_close( impl );
         LIST_FOR_EACH_ENTRY_SAFE( entry, next, &impl->accel_handlers, struct cd_accel_entry, entry )
@@ -1654,6 +1710,38 @@ static const struct ICoreAcceleratorKeysVtbl core_accelerator_keys_vtbl =
     cd_accel_remove_AcceleratorKeyActivated,
 };
 
+static HRESULT WINAPI cd_wrs_QI( IWeakReferenceSource *i, REFIID r, void **o )
+{ return cd_QueryInterface( &CONTAINING_RECORD( i, struct core_dispatcher, IWeakReferenceSource_iface )->ICoreDispatcher_iface, r, o ); }
+static ULONG WINAPI cd_wrs_AddRef( IWeakReferenceSource *i )
+{ return cd_AddRef( &CONTAINING_RECORD( i, struct core_dispatcher, IWeakReferenceSource_iface )->ICoreDispatcher_iface ); }
+static ULONG WINAPI cd_wrs_Release( IWeakReferenceSource *i )
+{ return cd_Release( &CONTAINING_RECORD( i, struct core_dispatcher, IWeakReferenceSource_iface )->ICoreDispatcher_iface ); }
+static HRESULT WINAPI cd_wrs_GetWeakReference( IWeakReferenceSource *i, IWeakReference **out )
+{
+    struct core_dispatcher *impl = CONTAINING_RECORD( i, struct core_dispatcher, IWeakReferenceSource_iface );
+    struct cd_weak_ref *w;
+    if (!out) return E_POINTER;
+    *out = NULL;
+    w = impl->weak_ref;
+    if (!w)
+    {
+        struct cd_weak_ref *nw = calloc( 1, sizeof(*nw) );
+        if (!nw) return E_OUTOFMEMORY;
+        nw->IWeakReference_iface.lpVtbl = &cdwr_vtbl;
+        nw->ref = 1;
+        InitializeSRWLock( &nw->lock );
+        nw->target = (IUnknown *)&impl->ICoreDispatcher_iface;
+        w = InterlockedCompareExchangePointer( (void **)&impl->weak_ref, nw, NULL );
+        if (w) free( nw );
+        else w = nw;
+    }
+    *out = &w->IWeakReference_iface;
+    IWeakReference_AddRef( *out );
+    return S_OK;
+}
+static const IWeakReferenceSourceVtbl core_dispatcher_wrs_vtbl =
+{ cd_wrs_QI, cd_wrs_AddRef, cd_wrs_Release, cd_wrs_GetWeakReference };
+
 HRESULT core_dispatcher_create( DWORD owner_tid, HWND hwnd, struct core_dispatcher **out )
 {
     struct core_dispatcher *impl;
@@ -1663,6 +1751,7 @@ HRESULT core_dispatcher_create( DWORD owner_tid, HWND hwnd, struct core_dispatch
     impl->ICoreDispatcher2_iface.lpVtbl = &core_dispatcher2_vtbl;
     impl->ICoreDispatcherWithTaskPriority_iface.lpVtbl = &core_dispatcher_prio_vtbl;
     impl->ICoreAcceleratorKeys_iface.lpVtbl = &core_accelerator_keys_vtbl;
+    impl->IWeakReferenceSource_iface.lpVtbl = &core_dispatcher_wrs_vtbl;
     impl->ref = 1;
     impl->owner_tid = owner_tid;
     impl->hwnd = hwnd;

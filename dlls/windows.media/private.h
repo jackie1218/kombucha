@@ -28,22 +28,33 @@
 #include "winstring.h"
 
 #include "activation.h"
+#include "roapi.h"
 
 #define WIDL_using_Windows_Foundation
 #define WIDL_using_Windows_Foundation_Collections
-#include "windows.foundation.h"
 #define WIDL_using_Windows_UI
-#include "windows.ui.h"
 #define WIDL_using_Windows_Media_ClosedCaptioning
-#include "windows.media.closedcaptioning.h"
+#define WIDL_using_Windows_Media_Core
 #define WIDL_using_Windows_Storage_Streams
 #define WIDL_using_Windows_Storage
 #define WIDL_using_Windows_Media_MediaProperties
 #define WIDL_using_Windows_Media_Transcoding
+#include "windows.foundation.h"
+#include "windows.ui.h"
+#include "windows.media.closedcaptioning.h"
 #include "windows.media.transcoding.h"
+#include "windows.media.core.h"
 
 extern IActivationFactory *captions_factory;
 extern IActivationFactory *media_transcoder_factory;
+extern IActivationFactory *media_source_factory;
+extern IActivationFactory *timed_text_source_factory;
+extern IActivationFactory *timed_text_style_factory;
+extern IActivationFactory *timed_metadata_track_factory;
+extern IActivationFactory *timed_text_cue_factory;
+extern IActivationFactory *timed_text_line_factory;
+extern IActivationFactory *timed_text_region_factory;
+extern IActivationFactory *timed_text_subformat_factory;
 
 #define DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from, iface_mem, expr )             \
     static inline impl_type *impl_from( iface_type *iface )                                        \

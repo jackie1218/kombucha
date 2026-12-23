@@ -44,10 +44,17 @@ namespace Windows.Globalization.NumberFormatting {
     interface ICurrencyFormatter;
     interface ICurrencyFormatter2;
     interface ICurrencyFormatterFactory;
+    interface ISignificantDigitsNumberRounder;
+    interface IIncrementNumberRounder;
+    interface INumeralSystemTranslator;
+    interface INumeralSystemTranslatorFactory;
     runtimeclass DecimalFormatter;
     runtimeclass PercentFormatter;
     runtimeclass PermilleFormatter;
     runtimeclass CurrencyFormatter;
+    runtimeclass SignificantDigitsNumberRounder;
+    runtimeclass IncrementNumberRounder;
+    runtimeclass NumeralSystemTranslator;
 
     [contract(Windows.Foundation.UniversalApiContract, 1.0)]
     enum CurrencyFormatterMode
@@ -321,5 +328,93 @@ namespace Windows.Globalization.NumberFormatting {
         interface Windows.Globalization.NumberFormatting.ISignificantDigitsOption;
         interface Windows.Globalization.NumberFormatting.INumberRounderOption;
         interface Windows.Globalization.NumberFormatting.ISignedZeroOption;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Globalization.NumberFormatting.SignificantDigitsNumberRounder),
+        uuid(f5941bca-6646-4913-8c76-1b191ff94dfd)
+    ]
+    interface ISignificantDigitsNumberRounder : IInspectable
+    {
+        [propget] HRESULT RoundingAlgorithm([out, retval] Windows.Globalization.NumberFormatting.RoundingAlgorithm *value);
+        [propput] HRESULT RoundingAlgorithm([in] Windows.Globalization.NumberFormatting.RoundingAlgorithm value);
+        [propget] HRESULT SignificantDigits([out, retval] UINT32 *value);
+        [propput] HRESULT SignificantDigits([in] UINT32 value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Globalization.NumberFormatting.IncrementNumberRounder),
+        uuid(70a64ff8-66ab-4155-9da1-739e46764543)
+    ]
+    interface IIncrementNumberRounder : IInspectable
+    {
+        [propget] HRESULT RoundingAlgorithm([out, retval] Windows.Globalization.NumberFormatting.RoundingAlgorithm *value);
+        [propput] HRESULT RoundingAlgorithm([in] Windows.Globalization.NumberFormatting.RoundingAlgorithm value);
+        [propget] HRESULT Increment([out, retval] DOUBLE *value);
+        [propput] HRESULT Increment([in] DOUBLE value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Globalization.NumberFormatting.NumeralSystemTranslator),
+        uuid(28f5bc2c-8c23-4234-ad2e-fa5a3a426e9b)
+    ]
+    interface INumeralSystemTranslator : IInspectable
+    {
+        [propget] HRESULT Languages([out, retval] Windows.Foundation.Collections.IVectorView<HSTRING> **value);
+        [propget] HRESULT ResolvedLanguage([out, retval] HSTRING *value);
+        [propget] HRESULT NumeralSystem([out, retval] HSTRING *value);
+        [propput] HRESULT NumeralSystem([in] HSTRING value);
+        HRESULT TranslateNumerals([in] HSTRING value, [out, retval] HSTRING *result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Globalization.NumberFormatting.NumeralSystemTranslator),
+        uuid(9630c8da-36ef-4d88-a85c-6f0d98d620a6)
+    ]
+    interface INumeralSystemTranslatorFactory : IInspectable
+    {
+        HRESULT Create(
+            [in] Windows.Foundation.Collections.IIterable<HSTRING> *languages,
+            [out, retval] Windows.Globalization.NumberFormatting.NumeralSystemTranslator **result);
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass SignificantDigitsNumberRounder
+    {
+        [default] interface Windows.Globalization.NumberFormatting.INumberRounder;
+        interface Windows.Globalization.NumberFormatting.ISignificantDigitsNumberRounder;
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass IncrementNumberRounder
+    {
+        [default] interface Windows.Globalization.NumberFormatting.INumberRounder;
+        interface Windows.Globalization.NumberFormatting.IIncrementNumberRounder;
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 1.0),
+        activatable(Windows.Globalization.NumberFormatting.INumeralSystemTranslatorFactory, Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass NumeralSystemTranslator
+    {
+        [default] interface Windows.Globalization.NumberFormatting.INumeralSystemTranslator;
     }
 }

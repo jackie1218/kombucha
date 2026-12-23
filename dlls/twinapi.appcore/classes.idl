@@ -28,11 +28,17 @@ import "windows.globalization.idl";
 import "windows.storage.streams.idl";
 import "windows.ui.windowmanagement.idl";
 import "windows.security.exchangeactivesyncprovisioning.idl";
+import "windows.system.idl";
 import "windows.system.profile.idl";
 import "windows.system.userprofile.idl";
+import "windows.security.credentials.idl";
 import "windows.ui.viewmanagement.idl";
+import "windows.applicationmodel.activation.idl";
 import "windows.applicationmodel.core.idl";
 import "windows.applicationmodel.datatransfer.idl";
+import "windows.applicationmodel.useractivities.idl";
+import "windows.applicationmodel.preview.holographic.idl";
+import "windows.ui.startscreen.idl";
 
 namespace Windows.Security.ExchangeActiveSyncProvisioning {
     runtimeclass EasClientDeviceInformation;
@@ -52,4 +58,17 @@ namespace Windows.ApplicationModel.Core {
 }
 namespace Windows.ApplicationModel.DataTransfer {
     runtimeclass DataTransferManager;
+    runtimeclass ShareUIOptions;
+    runtimeclass ShareProvider;
+}
+namespace Windows.ApplicationModel.UserActivities {
+    runtimeclass UserActivityChannel;
+    runtimeclass UserActivityRequestManager;
+}
+namespace Windows.ApplicationModel.Preview.Holographic {
+    runtimeclass HolographicApplicationPreview;
+}
+namespace Windows.UI.StartScreen {
+    runtimeclass JumpList;
+    runtimeclass JumpListItem;
 }

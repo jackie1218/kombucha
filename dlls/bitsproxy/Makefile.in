@@ -1,0 +1,7 @@
+MODULE    = bitsproxy.dll
+IMPORTS   = rpcrt4
+
+SOURCES = \
+	bitsproxy.idl
+
+dlldata_EXTRADEFS = -DWINE_REGISTER_DLL -DPROXY_CLSID=CLSID_PSFactoryBuffer

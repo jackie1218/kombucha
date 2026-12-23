@@ -502,6 +502,10 @@ static void populate_manifest_metadata(const WCHAR *manifest_path, struct appmod
                 if (raw_dn) { appmodel_resolve_ms_resource(raw_dn, d->full_name, &d->app_display_name); free(raw_dn); }
                 if (raw_desc) { appmodel_resolve_ms_resource(raw_desc, d->full_name, &d->app_description); free(raw_desc); }
                 d->app_logo_rel = xml_attr_dup(vos, voe, "Square150x150Logo");
+                if (!d->app_logo_rel) d->app_logo_rel = xml_attr_dup(vos, voe, "Logo");
+                if (!d->app_logo_rel) d->app_logo_rel = xml_attr_dup(vos, voe, "Square44x44Logo");
+                if (!d->app_logo_rel) d->app_logo_rel = xml_attr_dup(vos, voe, "Square30x30Logo");
+                if (!d->app_logo_rel) d->app_logo_rel = xml_attr_dup(vos, voe, "SmallLogo");
             }
             /* Parse <FileType> elements inside <FileTypeAssociation> */
             {
@@ -900,6 +904,7 @@ static HRESULT WINAPI ma_QI(void *iface, REFIID iid, void **out)
 {
     struct model_async_obj *impl = iface;
     if (!out) return E_POINTER;
+    if (appmodel_is_reference_tracker(iid)) { *out = NULL; return E_NOINTERFACE; }
     if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
         IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &impl->iid_op))
     {
@@ -1032,7 +1037,7 @@ static const IAsyncInfoVtbl mai_vtbl =
     mai_get_Id, mai_get_Status, mai_get_ErrorCode, mai_Cancel, mai_Close,
 };
 
-static HRESULT model_async_obj_create(REFIID iid_op, HRESULT hr_res, IUnknown *result, void **out)
+HRESULT appmodel_async_obj_create(REFIID iid_op, HRESULT hr_res, IUnknown *result, void **out)
 {
     struct model_async_obj *impl;
     if (!out) return E_INVALIDARG;
@@ -1050,6 +1055,158 @@ static HRESULT model_async_obj_create(REFIID iid_op, HRESULT hr_res, IUnknown *r
     CoCreateFreeThreadedMarshaler((IUnknown *)impl, &impl->ftm);
     InterlockedIncrement(&model_module_ref);
     *out = impl;
+    return S_OK;
+}
+
+static HRESULT model_async_obj_create(REFIID iid_op, HRESULT hr_res, IUnknown *result, void **out)
+{
+    return appmodel_async_obj_create(iid_op, hr_res, result, out);
+}
+
+/* Completed IAsyncAction */
+struct model_async_action
+{
+    IAsyncAction IAsyncAction_iface;
+    IAsyncInfo IAsyncInfo_iface;
+    IUnknown *ftm;
+    LONG ref;
+    SRWLOCK lock;
+    UINT32 id;
+    AsyncStatus status;
+    HRESULT error_code;
+    IAsyncActionCompletedHandler *handler;
+    BOOL handler_set;
+};
+
+static inline struct model_async_action *maa_from_act(IAsyncAction *i)
+{
+    return CONTAINING_RECORD(i, struct model_async_action, IAsyncAction_iface);
+}
+
+static HRESULT WINAPI maa_QI(IAsyncAction *iface, REFIID iid, void **out)
+{
+    struct model_async_action *impl = maa_from_act(iface);
+    if (!out) return E_POINTER;
+    if (appmodel_is_reference_tracker(iid)) { *out = NULL; return E_NOINTERFACE; }
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IAsyncAction))
+    {
+        *out = &impl->IAsyncAction_iface; IInspectable_AddRef(*out); return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IAsyncInfo))
+    {
+        *out = &impl->IAsyncInfo_iface; IInspectable_AddRef(*out); return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IMarshal) && impl->ftm) return IUnknown_QueryInterface(impl->ftm, iid, out);
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI maa_AddRef(IAsyncAction *i) { return InterlockedIncrement(&maa_from_act(i)->ref); }
+static ULONG WINAPI maa_Release(IAsyncAction *i)
+{
+    struct model_async_action *impl = maa_from_act(i);
+    ULONG ref = InterlockedDecrement(&impl->ref);
+    if (!ref)
+    {
+        if (impl->handler) IAsyncActionCompletedHandler_Release(impl->handler);
+        if (impl->ftm) IUnknown_Release(impl->ftm);
+        free(impl);
+        InterlockedDecrement(&model_module_ref);
+    }
+    return ref;
+}
+
+static HRESULT WINAPI maa_GetIids(IAsyncAction *i, ULONG *c, IID **id)
+{
+    const IID list[] = { IID_IAsyncAction, IID_IAsyncInfo };
+    return appmodel_alloc_iids(list, ARRAY_SIZE(list), c, id);
+}
+static HRESULT WINAPI maa_GetRCN(IAsyncAction *i, HSTRING *n)
+{
+    if (!n) return E_INVALIDARG;
+    return WindowsCreateString(L"Windows.Foundation.IAsyncAction", 31, n);
+}
+static HRESULT WINAPI maa_GetTL(IAsyncAction *i, TrustLevel *l) { if (!l) return E_INVALIDARG; *l = BaseTrust; return S_OK; }
+
+static HRESULT WINAPI maa_put_Completed(IAsyncAction *i, IAsyncActionCompletedHandler *handler)
+{
+    struct model_async_action *impl = maa_from_act(i);
+    AsyncStatus st;
+    AcquireSRWLockExclusive(&impl->lock);
+    if (impl->handler_set) { ReleaseSRWLockExclusive(&impl->lock); return E_ILLEGAL_DELEGATE_ASSIGNMENT; }
+    impl->handler_set = TRUE;
+    impl->handler = handler;
+    if (handler) IAsyncActionCompletedHandler_AddRef(handler);
+    st = impl->status;
+    ReleaseSRWLockExclusive(&impl->lock);
+    if (handler) IAsyncActionCompletedHandler_Invoke(handler, i, st);
+    return S_OK;
+}
+
+static HRESULT WINAPI maa_get_Completed(IAsyncAction *i, IAsyncActionCompletedHandler **handler)
+{
+    struct model_async_action *impl = maa_from_act(i);
+    if (!handler) return E_INVALIDARG;
+    AcquireSRWLockShared(&impl->lock);
+    *handler = impl->handler;
+    if (*handler) IAsyncActionCompletedHandler_AddRef(*handler);
+    ReleaseSRWLockShared(&impl->lock);
+    return S_OK;
+}
+
+static HRESULT WINAPI maa_GetResults(IAsyncAction *i)
+{
+    struct model_async_action *impl = maa_from_act(i);
+    HRESULT hr;
+    AcquireSRWLockShared(&impl->lock);
+    hr = impl->error_code;
+    ReleaseSRWLockShared(&impl->lock);
+    return hr;
+}
+
+static const IAsyncActionVtbl maa_vtbl =
+{
+    maa_QI, maa_AddRef, maa_Release, maa_GetIids, maa_GetRCN, maa_GetTL,
+    maa_put_Completed, maa_get_Completed, maa_GetResults,
+};
+
+DEFINE_IINSPECTABLE_(maai, IAsyncInfo, struct model_async_action, maai_from_info, IAsyncInfo_iface, &impl->IAsyncAction_iface)
+static HRESULT WINAPI maai_get_Id(IAsyncInfo *i, UINT32 *id) { if (!id) return E_INVALIDARG; *id = maai_from_info(i)->id; return S_OK; }
+static HRESULT WINAPI maai_get_Status(IAsyncInfo *i, AsyncStatus *st) { if (!st) return E_INVALIDARG; *st = maai_from_info(i)->status; return S_OK; }
+static HRESULT WINAPI maai_get_ErrorCode(IAsyncInfo *i, HRESULT *hr) { if (!hr) return E_INVALIDARG; *hr = maai_from_info(i)->error_code; return S_OK; }
+static HRESULT WINAPI maai_Cancel(IAsyncInfo *i) { return S_OK; }
+static HRESULT WINAPI maai_Close(IAsyncInfo *i)
+{
+    struct model_async_action *impl = maai_from_info(i);
+    AcquireSRWLockExclusive(&impl->lock);
+    if (impl->handler) { IAsyncActionCompletedHandler_Release(impl->handler); impl->handler = NULL; }
+    ReleaseSRWLockExclusive(&impl->lock);
+    return S_OK;
+}
+
+static const IAsyncInfoVtbl maai_vtbl =
+{
+    maai_QueryInterface, maai_AddRef, maai_Release,
+    maai_GetIids, maai_GetRuntimeClassName, maai_GetTrustLevel,
+    maai_get_Id, maai_get_Status, maai_get_ErrorCode, maai_Cancel, maai_Close,
+};
+
+HRESULT appmodel_async_action_create(HRESULT hr_res, IAsyncAction **out)
+{
+    struct model_async_action *impl;
+    if (!out) return E_INVALIDARG;
+    if (!(impl = calloc(1, sizeof(*impl)))) return E_OUTOFMEMORY;
+    impl->IAsyncAction_iface.lpVtbl = &maa_vtbl;
+    impl->IAsyncInfo_iface.lpVtbl = &maai_vtbl;
+    impl->ref = 1;
+    InitializeSRWLock(&impl->lock);
+    impl->id = (UINT32)InterlockedIncrement(&model_async_id);
+    impl->error_code = hr_res;
+    impl->status = SUCCEEDED(hr_res) ? Completed : Error;
+    CoCreateFreeThreadedMarshaler((IUnknown *)&impl->IAsyncAction_iface, &impl->ftm);
+    InterlockedIncrement(&model_module_ref);
+    *out = &impl->IAsyncAction_iface;
     return S_OK;
 }
 
@@ -1425,8 +1582,8 @@ static const struct miter_able_vtbl mva_vtbl =
     mva_QI, mva_AddRef, mva_Release, mva_GetIids, mva_GetRCN, mva_GetTL, mva_First,
 };
 
-static HRESULT model_vec_create(REFIID iid_vec, REFIID iid_iterable, REFIID iid_iterator,
-                                IUnknown **items, UINT32 count, void **out)
+HRESULT appmodel_vec_create(REFIID iid_vec, REFIID iid_iterable, REFIID iid_iterator,
+                            IUnknown **items, UINT32 count, void **out)
 {
     struct model_vec *impl;
     if (!out) return E_INVALIDARG;
@@ -1447,6 +1604,12 @@ static HRESULT model_vec_create(REFIID iid_vec, REFIID iid_iterable, REFIID iid_
     InterlockedIncrement(&model_module_ref);
     *out = impl;
     return S_OK;
+}
+
+static HRESULT model_vec_create(REFIID iid_vec, REFIID iid_iterable, REFIID iid_iterator,
+                                IUnknown **items, UINT32 count, void **out)
+{
+    return appmodel_vec_create(iid_vec, iid_iterable, iid_iterator, items, count, out);
 }
 
 /* =====================================================================
@@ -2264,6 +2427,8 @@ struct package
     IPackage7 IPackage7_iface;
     IPackage8 IPackage8_iface;
     IPackage9 IPackage9_iface;
+    IWeakReferenceSource IWeakReferenceSource_iface;
+    struct appmodel_weak_ref *weak_ref;
     IUnknown *ftm;
     LONG ref;
     struct appmodel_package_data data;
@@ -2294,7 +2459,9 @@ static HRESULT WINAPI package_QueryInterface(IPackage *iface, REFIID iid, void *
     if (IsEqualGUID(iid, &IID_IPackage7)) { *out = &impl->IPackage7_iface; IInspectable_AddRef(*out); return S_OK; }
     if (IsEqualGUID(iid, &IID_IPackage8)) { *out = &impl->IPackage8_iface; IInspectable_AddRef(*out); return S_OK; }
     if (IsEqualGUID(iid, &IID_IPackage9)) { *out = &impl->IPackage9_iface; IInspectable_AddRef(*out); return S_OK; }
+    if (IsEqualGUID(iid, &IID_IWeakReferenceSource)) { *out = &impl->IWeakReferenceSource_iface; IInspectable_AddRef(*out); return S_OK; }
     if (IsEqualGUID(iid, &IID_IMarshal) && impl->ftm) return IUnknown_QueryInterface(impl->ftm, iid, out);
+    if (appmodel_is_reference_tracker(iid)) { *out = NULL; return E_NOINTERFACE; }
 
     FIXME("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(iid));
     *out = NULL;
@@ -2313,6 +2480,7 @@ static ULONG WINAPI package_Release(IPackage *iface)
 
     if (!ref)
     {
+        appmodel_weak_ref_invalidate(&impl->weak_ref);
         if (impl->ftm) IUnknown_Release(impl->ftm);
         appmodel_package_data_free(&impl->data);
         free(impl);
@@ -2533,6 +2701,395 @@ static const IPackage5Vtbl pkg5_vtbl =
     pkg5_StageContentGroupsWithPriorityAsync, pkg5_SetInUseAsync,
 };
 
+/* PackageUpdateAvailabilityResult */
+struct pkg_update_avail_result
+{
+    IPackageUpdateAvailabilityResult IPackageUpdateAvailabilityResult_iface;
+    IUnknown *ftm;
+    LONG ref;
+    PackageUpdateAvailability availability;
+    HRESULT extended_error;
+};
+
+static inline struct pkg_update_avail_result *impl_from_IPackageUpdateAvailabilityResult(IPackageUpdateAvailabilityResult *i)
+{
+    return CONTAINING_RECORD(i, struct pkg_update_avail_result, IPackageUpdateAvailabilityResult_iface);
+}
+
+static HRESULT WINAPI pua_QI(IPackageUpdateAvailabilityResult *iface, REFIID iid, void **out)
+{
+    struct pkg_update_avail_result *impl = impl_from_IPackageUpdateAvailabilityResult(iface);
+    if (!out) return E_POINTER;
+    if (appmodel_is_reference_tracker(iid)) { *out = NULL; return E_NOINTERFACE; }
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IPackageUpdateAvailabilityResult))
+    {
+        *out = &impl->IPackageUpdateAvailabilityResult_iface;
+        IInspectable_AddRef(*out);
+        return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IMarshal) && impl->ftm) return IUnknown_QueryInterface(impl->ftm, iid, out);
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG WINAPI pua_AddRef(IPackageUpdateAvailabilityResult *i)
+{
+    return InterlockedIncrement(&impl_from_IPackageUpdateAvailabilityResult(i)->ref);
+}
+static ULONG WINAPI pua_Release(IPackageUpdateAvailabilityResult *i)
+{
+    struct pkg_update_avail_result *impl = impl_from_IPackageUpdateAvailabilityResult(i);
+    ULONG ref = InterlockedDecrement(&impl->ref);
+    if (!ref)
+    {
+        if (impl->ftm) IUnknown_Release(impl->ftm);
+        free(impl);
+        InterlockedDecrement(&model_module_ref);
+    }
+    return ref;
+}
+static HRESULT WINAPI pua_GetIids(IPackageUpdateAvailabilityResult *i, ULONG *c, IID **id)
+{
+    const IID list[] = { IID_IPackageUpdateAvailabilityResult };
+    return appmodel_alloc_iids(list, ARRAY_SIZE(list), c, id);
+}
+static HRESULT WINAPI pua_GetRCN(IPackageUpdateAvailabilityResult *i, HSTRING *n)
+{
+    if (!n) return E_INVALIDARG;
+    return WindowsCreateString(RuntimeClass_Windows_ApplicationModel_PackageUpdateAvailabilityResult,
+                               (UINT32)wcslen(RuntimeClass_Windows_ApplicationModel_PackageUpdateAvailabilityResult), n);
+}
+static HRESULT WINAPI pua_GetTL(IPackageUpdateAvailabilityResult *i, TrustLevel *l) { if (!l) return E_INVALIDARG; *l = BaseTrust; return S_OK; }
+static HRESULT WINAPI pua_get_Availability(IPackageUpdateAvailabilityResult *i, PackageUpdateAvailability *v)
+{
+    if (!v) return E_INVALIDARG;
+    *v = impl_from_IPackageUpdateAvailabilityResult(i)->availability;
+    return S_OK;
+}
+static HRESULT WINAPI pua_get_ExtendedError(IPackageUpdateAvailabilityResult *i, HRESULT *v)
+{
+    if (!v) return E_INVALIDARG;
+    *v = impl_from_IPackageUpdateAvailabilityResult(i)->extended_error;
+    return S_OK;
+}
+
+static const IPackageUpdateAvailabilityResultVtbl pua_vtbl =
+{
+    pua_QI, pua_AddRef, pua_Release, pua_GetIids, pua_GetRCN, pua_GetTL,
+    pua_get_Availability, pua_get_ExtendedError,
+};
+
+static HRESULT pkg_update_avail_result_create(PackageUpdateAvailability avail, HRESULT ext_err,
+                                              IPackageUpdateAvailabilityResult **out)
+{
+    struct pkg_update_avail_result *impl = calloc(1, sizeof(*impl));
+    if (!impl) return E_OUTOFMEMORY;
+    impl->IPackageUpdateAvailabilityResult_iface.lpVtbl = &pua_vtbl;
+    impl->ref = 1;
+    impl->availability = avail;
+    impl->extended_error = ext_err;
+    CoCreateFreeThreadedMarshaler((IUnknown *)&impl->IPackageUpdateAvailabilityResult_iface, &impl->ftm);
+    InterlockedIncrement(&model_module_ref);
+    *out = &impl->IPackageUpdateAvailabilityResult_iface;
+    return S_OK;
+}
+
+/* Mutable IVector<Package*> */
+struct pkg_mutable_vec
+{
+    IVector_Package IVector_Package_iface;
+    IIterable_Package IIterable_Package_iface;
+    IUnknown *ftm;
+    LONG ref;
+    SRWLOCK lock;
+    IPackage **items;
+    UINT32 count;
+    UINT32 capacity;
+};
+
+static inline struct pkg_mutable_vec *impl_from_IVector_Package(IVector_Package *i)
+{
+    return CONTAINING_RECORD(i, struct pkg_mutable_vec, IVector_Package_iface);
+}
+
+static HRESULT WINAPI pmv_QI(IVector_Package *iface, REFIID iid, void **out)
+{
+    struct pkg_mutable_vec *impl = impl_from_IVector_Package(iface);
+    if (!out) return E_POINTER;
+    if (appmodel_is_reference_tracker(iid)) { *out = NULL; return E_NOINTERFACE; }
+    if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
+        IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &IID_IVector_Package))
+    {
+        *out = &impl->IVector_Package_iface; IInspectable_AddRef(*out); return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IIterable_Package))
+    {
+        *out = &impl->IIterable_Package_iface; IInspectable_AddRef(*out); return S_OK;
+    }
+    if (IsEqualGUID(iid, &IID_IMarshal) && impl->ftm) return IUnknown_QueryInterface(impl->ftm, iid, out);
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG WINAPI pmv_AddRef(IVector_Package *i) { return InterlockedIncrement(&impl_from_IVector_Package(i)->ref); }
+static ULONG WINAPI pmv_Release(IVector_Package *i)
+{
+    struct pkg_mutable_vec *impl = impl_from_IVector_Package(i);
+    ULONG ref = InterlockedDecrement(&impl->ref);
+    if (!ref)
+    {
+        UINT32 k;
+        for (k = 0; k < impl->count; k++) if (impl->items[k]) IPackage_Release(impl->items[k]);
+        free(impl->items);
+        if (impl->ftm) IUnknown_Release(impl->ftm);
+        free(impl);
+        InterlockedDecrement(&model_module_ref);
+    }
+    return ref;
+}
+static HRESULT WINAPI pmv_GetIids(IVector_Package *i, ULONG *c, IID **id)
+{
+    const IID list[] = { IID_IVector_Package, IID_IIterable_Package };
+    return appmodel_alloc_iids(list, ARRAY_SIZE(list), c, id);
+}
+static HRESULT WINAPI pmv_GetRCN(IVector_Package *i, HSTRING *n)
+{
+    if (!n) return E_INVALIDARG;
+    return WindowsCreateString(L"Windows.Foundation.Collections.IVector`1<Windows.ApplicationModel.Package>", 74, n);
+}
+static HRESULT WINAPI pmv_GetTL(IVector_Package *i, TrustLevel *l) { if (!l) return E_INVALIDARG; *l = BaseTrust; return S_OK; }
+
+static HRESULT WINAPI pmv_GetAt(IVector_Package *i, UINT32 index, IPackage **out)
+{
+    struct pkg_mutable_vec *impl = impl_from_IVector_Package(i);
+    if (!out) return E_INVALIDARG;
+    *out = NULL;
+    AcquireSRWLockShared(&impl->lock);
+    if (index >= impl->count) { ReleaseSRWLockShared(&impl->lock); return E_BOUNDS; }
+    *out = impl->items[index];
+    if (*out) IPackage_AddRef(*out);
+    ReleaseSRWLockShared(&impl->lock);
+    return S_OK;
+}
+static HRESULT WINAPI pmv_get_Size(IVector_Package *i, UINT32 *size)
+{
+    struct pkg_mutable_vec *impl = impl_from_IVector_Package(i);
+    if (!size) return E_INVALIDARG;
+    AcquireSRWLockShared(&impl->lock);
+    *size = impl->count;
+    ReleaseSRWLockShared(&impl->lock);
+    return S_OK;
+}
+static HRESULT WINAPI pmv_GetView(IVector_Package *i, IVectorView_Package **view)
+{
+    struct pkg_mutable_vec *impl = impl_from_IVector_Package(i);
+    IUnknown **copy = NULL;
+    UINT32 count, k;
+    HRESULT hr;
+    if (!view) return E_INVALIDARG;
+    *view = NULL;
+    AcquireSRWLockShared(&impl->lock);
+    count = impl->count;
+    if (count)
+    {
+        if (!(copy = calloc(count, sizeof(*copy)))) { ReleaseSRWLockShared(&impl->lock); return E_OUTOFMEMORY; }
+        for (k = 0; k < count; k++)
+        {
+            copy[k] = (IUnknown *)impl->items[k];
+            if (copy[k]) IUnknown_AddRef(copy[k]);
+        }
+    }
+    ReleaseSRWLockShared(&impl->lock);
+    hr = model_vec_create(&IID_IVectorView_Package, &IID_IIterable_Package, &IID_IIterator_Package,
+                          copy, count, (void **)view);
+    if (FAILED(hr) && copy)
+        for (k = 0; k < count; k++) if (copy[k]) IUnknown_Release(copy[k]);
+    free(copy);
+    return hr;
+}
+static HRESULT WINAPI pmv_IndexOf(IVector_Package *i, IPackage *val, UINT32 *index, boolean *found)
+{
+    struct pkg_mutable_vec *impl = impl_from_IVector_Package(i);
+    UINT32 k;
+    if (!index || !found) return E_INVALIDARG;
+    *index = 0;
+    *found = FALSE;
+    AcquireSRWLockShared(&impl->lock);
+    for (k = 0; k < impl->count; k++)
+    {
+        if (impl->items[k] == val) { *index = k; *found = TRUE; break; }
+    }
+    ReleaseSRWLockShared(&impl->lock);
+    return S_OK;
+}
+static HRESULT WINAPI pmv_SetAt(IVector_Package *i, UINT32 index, IPackage *val)
+{
+    struct pkg_mutable_vec *impl = impl_from_IVector_Package(i);
+    IPackage *old;
+    AcquireSRWLockExclusive(&impl->lock);
+    if (index >= impl->count) { ReleaseSRWLockExclusive(&impl->lock); return E_BOUNDS; }
+    old = impl->items[index];
+    impl->items[index] = val;
+    if (val) IPackage_AddRef(val);
+    ReleaseSRWLockExclusive(&impl->lock);
+    if (old) IPackage_Release(old);
+    return S_OK;
+}
+static HRESULT WINAPI pmv_InsertAt(IVector_Package *i, UINT32 index, IPackage *val)
+{
+    struct pkg_mutable_vec *impl = impl_from_IVector_Package(i);
+    AcquireSRWLockExclusive(&impl->lock);
+    if (index > impl->count) { ReleaseSRWLockExclusive(&impl->lock); return E_BOUNDS; }
+    if (impl->count == impl->capacity)
+    {
+        UINT32 nc = impl->capacity ? impl->capacity * 2 : 4;
+        IPackage **ni = realloc(impl->items, nc * sizeof(*ni));
+        if (!ni) { ReleaseSRWLockExclusive(&impl->lock); return E_OUTOFMEMORY; }
+        impl->items = ni;
+        impl->capacity = nc;
+    }
+    if (index < impl->count)
+        memmove(&impl->items[index + 1], &impl->items[index], (impl->count - index) * sizeof(*impl->items));
+    impl->items[index] = val;
+    if (val) IPackage_AddRef(val);
+    impl->count++;
+    ReleaseSRWLockExclusive(&impl->lock);
+    return S_OK;
+}
+static HRESULT WINAPI pmv_RemoveAt(IVector_Package *i, UINT32 index)
+{
+    struct pkg_mutable_vec *impl = impl_from_IVector_Package(i);
+    IPackage *old;
+    AcquireSRWLockExclusive(&impl->lock);
+    if (index >= impl->count) { ReleaseSRWLockExclusive(&impl->lock); return E_BOUNDS; }
+    old = impl->items[index];
+    if (index + 1 < impl->count)
+        memmove(&impl->items[index], &impl->items[index + 1], (impl->count - index - 1) * sizeof(*impl->items));
+    impl->count--;
+    ReleaseSRWLockExclusive(&impl->lock);
+    if (old) IPackage_Release(old);
+    return S_OK;
+}
+static HRESULT WINAPI pmv_Append(IVector_Package *i, IPackage *val)
+{
+    struct pkg_mutable_vec *impl = impl_from_IVector_Package(i);
+    AcquireSRWLockExclusive(&impl->lock);
+    if (impl->count == impl->capacity)
+    {
+        UINT32 nc = impl->capacity ? impl->capacity * 2 : 4;
+        IPackage **ni = realloc(impl->items, nc * sizeof(*ni));
+        if (!ni) { ReleaseSRWLockExclusive(&impl->lock); return E_OUTOFMEMORY; }
+        impl->items = ni;
+        impl->capacity = nc;
+    }
+    impl->items[impl->count++] = val;
+    if (val) IPackage_AddRef(val);
+    ReleaseSRWLockExclusive(&impl->lock);
+    return S_OK;
+}
+static HRESULT WINAPI pmv_RemoveAtEnd(IVector_Package *i)
+{
+    struct pkg_mutable_vec *impl = impl_from_IVector_Package(i);
+    IPackage *old;
+    AcquireSRWLockExclusive(&impl->lock);
+    if (!impl->count) { ReleaseSRWLockExclusive(&impl->lock); return E_BOUNDS; }
+    old = impl->items[--impl->count];
+    ReleaseSRWLockExclusive(&impl->lock);
+    if (old) IPackage_Release(old);
+    return S_OK;
+}
+static HRESULT WINAPI pmv_Clear(IVector_Package *i)
+{
+    struct pkg_mutable_vec *impl = impl_from_IVector_Package(i);
+    IPackage **old_items;
+    UINT32 old_count, k;
+    AcquireSRWLockExclusive(&impl->lock);
+    old_items = impl->items;
+    old_count = impl->count;
+    impl->items = NULL;
+    impl->count = 0;
+    impl->capacity = 0;
+    ReleaseSRWLockExclusive(&impl->lock);
+    for (k = 0; k < old_count; k++) if (old_items[k]) IPackage_Release(old_items[k]);
+    free(old_items);
+    return S_OK;
+}
+static HRESULT WINAPI pmv_GetMany(IVector_Package *i, UINT32 start, UINT32 cap, IPackage **out, UINT32 *actual)
+{
+    struct pkg_mutable_vec *impl = impl_from_IVector_Package(i);
+    UINT32 k, n = 0;
+    if (!actual) return E_INVALIDARG;
+    *actual = 0;
+    AcquireSRWLockShared(&impl->lock);
+    if (start < impl->count)
+    {
+        n = impl->count - start;
+        if (n > cap) n = cap;
+        for (k = 0; k < n; k++)
+        {
+            out[k] = impl->items[start + k];
+            if (out[k]) IPackage_AddRef(out[k]);
+        }
+    }
+    ReleaseSRWLockShared(&impl->lock);
+    *actual = n;
+    return S_OK;
+}
+static HRESULT WINAPI pmv_ReplaceAll(IVector_Package *i, UINT32 count, IPackage **items)
+{
+    UINT32 k;
+    HRESULT hr = pmv_Clear(i);
+    if (FAILED(hr)) return hr;
+    for (k = 0; k < count; k++)
+        if (FAILED(hr = pmv_Append(i, items[k]))) return hr;
+    return S_OK;
+}
+
+static const IVector_PackageVtbl pmv_vtbl =
+{
+    pmv_QI, pmv_AddRef, pmv_Release, pmv_GetIids, pmv_GetRCN, pmv_GetTL,
+    pmv_GetAt, pmv_get_Size, pmv_GetView, pmv_IndexOf, pmv_SetAt, pmv_InsertAt,
+    pmv_RemoveAt, pmv_Append, pmv_RemoveAtEnd, pmv_Clear, pmv_GetMany, pmv_ReplaceAll,
+};
+
+DEFINE_IINSPECTABLE(pmvi, IIterable_Package, struct pkg_mutable_vec, IVector_Package_iface)
+static HRESULT WINAPI pmvi_First(IIterable_Package *i, IIterator_Package **iter)
+{
+    struct pkg_mutable_vec *impl = impl_from_IIterable_Package(i);
+    IVectorView_Package *view = NULL;
+    IIterable_Package *view_iter = NULL;
+    HRESULT hr;
+    if (!iter) return E_INVALIDARG;
+    *iter = NULL;
+    if (FAILED(hr = pmv_GetView(&impl->IVector_Package_iface, &view))) return hr;
+    hr = IVectorView_Package_QueryInterface(view, &IID_IIterable_Package, (void **)&view_iter);
+    IVectorView_Package_Release(view);
+    if (FAILED(hr)) return hr;
+    hr = IIterable_Package_First(view_iter, iter);
+    IIterable_Package_Release(view_iter);
+    return hr;
+}
+
+static const IIterable_PackageVtbl pmvi_vtbl =
+{
+    pmvi_QueryInterface, pmvi_AddRef, pmvi_Release,
+    pmvi_GetIids, pmvi_GetRuntimeClassName, pmvi_GetTrustLevel,
+    pmvi_First,
+};
+
+static HRESULT pkg_mutable_vec_create(IVector_Package **out)
+{
+    struct pkg_mutable_vec *impl = calloc(1, sizeof(*impl));
+    if (!impl) return E_OUTOFMEMORY;
+    impl->IVector_Package_iface.lpVtbl = &pmv_vtbl;
+    impl->IIterable_Package_iface.lpVtbl = &pmvi_vtbl;
+    impl->ref = 1;
+    InitializeSRWLock(&impl->lock);
+    CoCreateFreeThreadedMarshaler((IUnknown *)&impl->IVector_Package_iface, &impl->ftm);
+    InterlockedIncrement(&model_module_ref);
+    *out = &impl->IVector_Package_iface;
+    return S_OK;
+}
+
 /* IPackage6 */
 DEFINE_IINSPECTABLE(pkg6, IPackage6, struct package, IPackage_iface)
 static HRESULT WINAPI pkg6_GetAppInstallerInfo(IPackage6 *i, IAppInstallerInfo **res)
@@ -2543,7 +3100,12 @@ static HRESULT WINAPI pkg6_GetAppInstallerInfo(IPackage6 *i, IAppInstallerInfo *
 }
 static HRESULT WINAPI pkg6_CheckUpdateAvailabilityAsync(IPackage6 *i, IAsyncOperation_PackageUpdateAvailabilityResult **op)
 {
-    return E_NOTIMPL;
+    IPackageUpdateAvailabilityResult *res = NULL;
+    HRESULT hr;
+    if (!op) return E_INVALIDARG;
+    *op = NULL;
+    hr = pkg_update_avail_result_create(PackageUpdateAvailability_NoUpdates, S_OK, &res);
+    return model_async_obj_create(&IID_IAsyncOperation_PackageUpdateAvailabilityResult, hr, (IUnknown *)res, (void **)op);
 }
 static const IPackage6Vtbl pkg6_vtbl =
 {
@@ -2603,7 +3165,7 @@ static HRESULT WINAPI pkg9_FindRelatedPackages(IPackage9 *i, IVector_Package **r
 {
     if (!res) return E_INVALIDARG;
     *res = NULL;
-    return E_NOTIMPL;
+    return pkg_mutable_vec_create(res);
 }
 static HRESULT WINAPI pkg9_get_SourceUriSchemeName(IPackage9 *i, HSTRING *v) { return dup_hstr_field(L"", v); }
 static const IPackage9Vtbl pkg9_vtbl =
@@ -2611,6 +3173,8 @@ static const IPackage9Vtbl pkg9_vtbl =
     pkg9_QueryInterface, pkg9_AddRef, pkg9_Release, pkg9_GetIids, pkg9_GetRuntimeClassName, pkg9_GetTrustLevel,
     pkg9_FindRelatedPackages, pkg9_get_SourceUriSchemeName,
 };
+
+DEFINE_APPMODEL_WEAK_REF_SOURCE(package, struct package, IPackage_iface)
 
 HRESULT appmodel_create_package_from_data(const struct appmodel_package_data *data, IPackage **out)
 {
@@ -2634,6 +3198,7 @@ HRESULT appmodel_create_package_from_data(const struct appmodel_package_data *da
     impl->IPackage7_iface.lpVtbl = &pkg7_vtbl;
     impl->IPackage8_iface.lpVtbl = &pkg8_vtbl;
     impl->IPackage9_iface.lpVtbl = &pkg9_vtbl;
+    impl->IWeakReferenceSource_iface.lpVtbl = &package_weak_vtbl;
     impl->ref = 1;
     CoCreateFreeThreadedMarshaler((IUnknown *)&impl->IPackage_iface, &impl->ftm);
     InterlockedIncrement(&model_module_ref);
@@ -2673,6 +3238,7 @@ static HRESULT WINAPI factory_QueryInterface(IActivationFactory *iface, REFIID i
     {
         *out = &impl->IPackageStatics_iface; IInspectable_AddRef(*out); return S_OK;
     }
+    if (appmodel_is_reference_tracker(iid)) { *out = NULL; return E_NOINTERFACE; }
 
     FIXME("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(iid));
     *out = NULL;

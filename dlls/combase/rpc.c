@@ -493,8 +493,8 @@ static HRESULT create_server(REFCLSID rclsid, HANDLE *process)
     REGSAM              opposite = (arch == 64) ? KEY_WOW64_32KEY : KEY_WOW64_64KEY;
     BOOL                is_wow64 = FALSE, is_opposite = FALSE;
     HRESULT             hr;
-    WCHAR               command[MAX_PATH + ARRAY_SIZE(embeddingW)];
-    DWORD               size = (MAX_PATH+1) * sizeof(WCHAR);
+    WCHAR               command[MAX_PATH * 2 + ARRAY_SIZE(embeddingW)];
+    DWORD               size = (MAX_PATH * 2) * sizeof(WCHAR);
     STARTUPINFOW        sinfo;
     PROCESS_INFORMATION pinfo;
     LONG ret;
@@ -509,16 +509,29 @@ static HRESULT create_server(REFCLSID rclsid, HANDLE *process)
     }
     if (FAILED(hr))
     {
-        ERR("class %s not registered\n", debugstr_guid(rclsid));
-        return hr;
+        WCHAR pkg_exe[MAX_PATH];
+        if (combase_pkg_lookup_local_server(rclsid, pkg_exe, ARRAY_SIZE(pkg_exe)))
+        {
+            TRACE("Found packaged ExeServer %s for %s\n", debugstr_w(pkg_exe), debugstr_guid(rclsid));
+            swprintf(command, ARRAY_SIZE(command), L"\"%s\"", pkg_exe);
+            is_opposite = FALSE;
+            hr = S_OK;
+        }
+        else
+        {
+            ERR("class %s not registered\n", debugstr_guid(rclsid));
+            return hr;
+        }
     }
-
-    ret = RegQueryValueExW(key, NULL, NULL, NULL, (LPBYTE)command, &size);
-    RegCloseKey(key);
-    if (ret)
+    else
     {
-        WARN("No default value for LocalServer32 key\n");
-        return REGDB_E_CLASSNOTREG; /* FIXME: check retval */
+        ret = RegQueryValueExW(key, NULL, NULL, NULL, (LPBYTE)command, &size);
+        RegCloseKey(key);
+        if (ret)
+        {
+            WARN("No default value for LocalServer32 key\n");
+            return REGDB_E_CLASSNOTREG; /* FIXME: check retval */
+        }
     }
 
     memset(&sinfo, 0, sizeof(sinfo));

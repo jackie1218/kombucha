@@ -1,0 +1,9 @@
+MODULE  = windowmanagementapi.dll
+IMPORTS = combase user32
+
+SOURCES = \
+	appwindow.c \
+	classes.idl \
+	main.c \
+	presentation.c \
+	windowing_env.c

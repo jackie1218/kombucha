@@ -19,6 +19,7 @@
 
 #include "initguid.h"
 #include "private.h"
+#include "weakreference.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(display);
 
@@ -767,6 +768,8 @@ static HRESULT create_advanced_color_info( IAdvancedColorInfo **out )
  * Windows.Graphics.Display.DisplayInformation Instance
  * ============================================================================ */
 
+struct display_info_weak_ref;
+
 struct display_info
 {
     IDisplayInformation IDisplayInformation_iface;
@@ -775,7 +778,9 @@ struct display_info
     IDisplayInformation4 IDisplayInformation4_iface;
     IDisplayInformation5 IDisplayInformation5_iface;
     IAgileObject IAgileObject_iface;
+    IWeakReferenceSource IWeakReferenceSource_iface;
     LONG ref;
+    struct display_info_weak_ref *weak_ref;
     HWND hwnd;
     HMONITOR monitor;
     DisplayOrientations last_orientation;
@@ -997,6 +1002,12 @@ static HRESULT WINAPI display_info_QueryInterface( IDisplayInformation *iface, R
         IAgileObject_AddRef( *out );
         return S_OK;
     }
+    if (IsEqualGUID( iid, &IID_IWeakReferenceSource ))
+    {
+        *out = &impl->IWeakReferenceSource_iface;
+        IWeakReferenceSource_AddRef( *out );
+        return S_OK;
+    }
 
     FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
     *out = NULL;
@@ -1011,6 +1022,129 @@ static ULONG WINAPI display_info_AddRef( IDisplayInformation *iface )
     return ref;
 }
 
+struct display_info_weak_ref
+{
+    IWeakReference IWeakReference_iface;
+    LONG ref;
+    struct display_info *target;
+};
+
+static inline struct display_info_weak_ref *impl_from_IWeakReference( IWeakReference *iface )
+{
+    return CONTAINING_RECORD( iface, struct display_info_weak_ref, IWeakReference_iface );
+}
+
+static HRESULT WINAPI display_info_wr_QueryInterface( IWeakReference *iface, REFIID iid, void **out )
+{
+    if (!out) return E_POINTER;
+    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IWeakReference ) || IsEqualGUID( iid, &IID_IAgileObject ))
+    {
+        *out = iface;
+        IWeakReference_AddRef( iface );
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI display_info_wr_AddRef( IWeakReference *iface )
+{
+    return InterlockedIncrement( &impl_from_IWeakReference( iface )->ref );
+}
+
+static ULONG WINAPI display_info_wr_Release( IWeakReference *iface )
+{
+    struct display_info_weak_ref *wr = impl_from_IWeakReference( iface );
+    ULONG ref = InterlockedDecrement( &wr->ref );
+    if (!ref) free( wr );
+    return ref;
+}
+
+static HRESULT WINAPI display_info_wr_Resolve( IWeakReference *iface, REFIID iid, IInspectable **out )
+{
+    struct display_info_weak_ref *wr = impl_from_IWeakReference( iface );
+    struct display_info *target;
+    HRESULT hr = S_OK;
+    if (!out) return E_POINTER;
+    *out = NULL;
+    EnterCriticalSection( &display_info_cs );
+    target = wr->target;
+    if (target && InterlockedIncrement( &target->ref ) > 1)
+    {
+        LeaveCriticalSection( &display_info_cs );
+        hr = IDisplayInformation_QueryInterface( &target->IDisplayInformation_iface, iid, (void **)out );
+        IDisplayInformation_Release( &target->IDisplayInformation_iface );
+        return hr;
+    }
+    if (target) InterlockedDecrement( &target->ref );
+    LeaveCriticalSection( &display_info_cs );
+    return S_OK;
+}
+
+static const IWeakReferenceVtbl display_info_wr_vtbl =
+{
+    display_info_wr_QueryInterface,
+    display_info_wr_AddRef,
+    display_info_wr_Release,
+    display_info_wr_Resolve,
+};
+
+static inline struct display_info *impl_from_IWeakReferenceSource( IWeakReferenceSource *iface )
+{
+    return CONTAINING_RECORD( iface, struct display_info, IWeakReferenceSource_iface );
+}
+
+static ULONG WINAPI display_info_Release( IDisplayInformation *iface );
+
+static HRESULT WINAPI display_info_wrs_QueryInterface( IWeakReferenceSource *iface, REFIID iid, void **out )
+{
+    return display_info_QueryInterface( &impl_from_IWeakReferenceSource( iface )->IDisplayInformation_iface, iid, out );
+}
+
+static ULONG WINAPI display_info_wrs_AddRef( IWeakReferenceSource *iface )
+{
+    return display_info_AddRef( &impl_from_IWeakReferenceSource( iface )->IDisplayInformation_iface );
+}
+
+static ULONG WINAPI display_info_wrs_Release( IWeakReferenceSource *iface )
+{
+    return display_info_Release( &impl_from_IWeakReferenceSource( iface )->IDisplayInformation_iface );
+}
+
+static HRESULT WINAPI display_info_wrs_GetWeakReference( IWeakReferenceSource *iface, IWeakReference **out )
+{
+    struct display_info *impl = impl_from_IWeakReferenceSource( iface );
+    struct display_info_weak_ref *wr;
+    if (!out) return E_POINTER;
+    EnterCriticalSection( &display_info_cs );
+    if (!impl->weak_ref)
+    {
+        wr = calloc( 1, sizeof(*wr) );
+        if (!wr)
+        {
+            LeaveCriticalSection( &display_info_cs );
+            *out = NULL;
+            return E_OUTOFMEMORY;
+        }
+        wr->IWeakReference_iface.lpVtbl = &display_info_wr_vtbl;
+        wr->ref = 1;
+        wr->target = impl;
+        impl->weak_ref = wr;
+    }
+    *out = &impl->weak_ref->IWeakReference_iface;
+    IWeakReference_AddRef( *out );
+    LeaveCriticalSection( &display_info_cs );
+    return S_OK;
+}
+
+static const IWeakReferenceSourceVtbl display_info_wrs_vtbl =
+{
+    display_info_wrs_QueryInterface,
+    display_info_wrs_AddRef,
+    display_info_wrs_Release,
+    display_info_wrs_GetWeakReference,
+};
+
 static ULONG WINAPI display_info_Release( IDisplayInformation *iface )
 {
     struct display_info *impl = impl_from_IDisplayInformation( iface );
@@ -1020,6 +1154,14 @@ static ULONG WINAPI display_info_Release( IDisplayInformation *iface )
 
     if (!ref)
     {
+        struct display_info_weak_ref *wr;
+        EnterCriticalSection( &display_info_cs );
+        wr = impl->weak_ref;
+        impl->weak_ref = NULL;
+        if (wr) wr->target = NULL;
+        LeaveCriticalSection( &display_info_cs );
+        if (wr) IWeakReference_Release( &wr->IWeakReference_iface );
+
         clear_display_handlers( &impl->orientation_handlers );
         clear_display_handlers( &impl->dpi_handlers );
         clear_display_handlers( &impl->stereo_handlers );
@@ -1466,6 +1608,7 @@ static struct display_info *create_display_info_obj( HWND hwnd, HMONITOR monitor
     impl->IDisplayInformation4_iface.lpVtbl = &display_info4_vtbl;
     impl->IDisplayInformation5_iface.lpVtbl = &display_info5_vtbl;
     impl->IAgileObject_iface.lpVtbl = &display_info_agile_vtbl;
+    impl->IWeakReferenceSource_iface.lpVtbl = &display_info_wrs_vtbl;
     impl->ref = 1;
     impl->hwnd = hwnd;
     impl->monitor = monitor;
@@ -1831,6 +1974,343 @@ static struct display_info_statics display_info_statics =
 
 static IActivationFactory *display_info_factory = &display_info_statics.IActivationFactory_iface;
 
+/* ============================================================================
+ * Windows.Graphics.Display.DisplayProperties (Win8/8.1 static class)
+ * ============================================================================ */
+
+struct display_props_statics
+{
+    IActivationFactory IActivationFactory_iface;
+    IDisplayPropertiesStatics IDisplayPropertiesStatics_iface;
+    IAgileObject IAgileObject_iface;
+    LONG ref;
+    LONG64 next_token;
+};
+
+static inline struct display_props_statics *dp_from_IActivationFactory( IActivationFactory *iface )
+{
+    return CONTAINING_RECORD( iface, struct display_props_statics, IActivationFactory_iface );
+}
+
+static inline struct display_props_statics *dp_from_IAgileObject( IAgileObject *iface )
+{
+    return CONTAINING_RECORD( iface, struct display_props_statics, IAgileObject_iface );
+}
+
+static HRESULT WINAPI dp_factory_QueryInterface( IActivationFactory *iface, REFIID iid, void **out )
+{
+    struct display_props_statics *impl = dp_from_IActivationFactory( iface );
+
+    if (!out) return E_POINTER;
+    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
+        IsEqualGUID( iid, &IID_IActivationFactory ))
+    {
+        *out = &impl->IActivationFactory_iface;
+        IActivationFactory_AddRef( iface );
+        return S_OK;
+    }
+    if (IsEqualGUID( iid, &IID_IDisplayPropertiesStatics ))
+    {
+        *out = &impl->IDisplayPropertiesStatics_iface;
+        IDisplayPropertiesStatics_AddRef( &impl->IDisplayPropertiesStatics_iface );
+        return S_OK;
+    }
+    if (IsEqualGUID( iid, &IID_IAgileObject ))
+    {
+        *out = &impl->IAgileObject_iface;
+        IAgileObject_AddRef( &impl->IAgileObject_iface );
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI dp_factory_AddRef( IActivationFactory *iface )
+{
+    struct display_props_statics *impl = dp_from_IActivationFactory( iface );
+    return InterlockedIncrement( &impl->ref );
+}
+
+static ULONG WINAPI dp_factory_Release( IActivationFactory *iface )
+{
+    struct display_props_statics *impl = dp_from_IActivationFactory( iface );
+    return InterlockedDecrement( &impl->ref );
+}
+
+static HRESULT WINAPI dp_factory_GetIids( IActivationFactory *iface, ULONG *iid_count, IID **iids )
+{
+    const IID supported[] = { IID_IActivationFactory, IID_IDisplayPropertiesStatics };
+    if (!iid_count || !iids) return E_INVALIDARG;
+    *iid_count = ARRAY_SIZE(supported);
+    if (!(*iids = CoTaskMemAlloc( sizeof(supported) ))) return E_OUTOFMEMORY;
+    memcpy( *iids, supported, sizeof(supported) );
+    return S_OK;
+}
+
+static HRESULT WINAPI dp_factory_GetRuntimeClassName( IActivationFactory *iface, HSTRING *class_name )
+{
+    if (!class_name) return E_INVALIDARG;
+    *class_name = NULL;
+    return E_ILLEGAL_METHOD_CALL;
+}
+
+static HRESULT WINAPI dp_factory_GetTrustLevel( IActivationFactory *iface, TrustLevel *trust_level )
+{
+    if (!trust_level) return E_INVALIDARG;
+    *trust_level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI dp_factory_ActivateInstance( IActivationFactory *iface, IInspectable **instance )
+{
+    if (!instance) return E_POINTER;
+    *instance = NULL;
+    return E_NOTIMPL;
+}
+
+static const struct IActivationFactoryVtbl dp_factory_vtbl =
+{
+    dp_factory_QueryInterface,
+    dp_factory_AddRef,
+    dp_factory_Release,
+    dp_factory_GetIids,
+    dp_factory_GetRuntimeClassName,
+    dp_factory_GetTrustLevel,
+    dp_factory_ActivateInstance,
+};
+
+DEFINE_IINSPECTABLE( dp_statics, IDisplayPropertiesStatics, struct display_props_statics, IActivationFactory_iface )
+
+static IDisplayInformation *dp_try_get_current_info( void )
+{
+    IDisplayInformation *di = NULL;
+    if (SUCCEEDED( display_info_statics_GetForCurrentView( &display_info_statics.IDisplayInformationStatics_iface, &di ) ))
+        return di;
+    return NULL;
+}
+
+static HRESULT WINAPI dp_statics_get_CurrentOrientation( IDisplayPropertiesStatics *iface, DisplayOrientations *value )
+{
+    IDisplayInformation *di;
+    if (!value) return E_POINTER;
+    if ((di = dp_try_get_current_info()))
+    {
+        HRESULT hr = IDisplayInformation_get_CurrentOrientation( di, value );
+        IDisplayInformation_Release( di );
+        return hr;
+    }
+    *value = DisplayOrientations_Landscape;
+    return S_OK;
+}
+
+static HRESULT WINAPI dp_statics_get_NativeOrientation( IDisplayPropertiesStatics *iface, DisplayOrientations *value )
+{
+    IDisplayInformation *di;
+    if (!value) return E_POINTER;
+    if ((di = dp_try_get_current_info()))
+    {
+        HRESULT hr = IDisplayInformation_get_NativeOrientation( di, value );
+        IDisplayInformation_Release( di );
+        return hr;
+    }
+    *value = DisplayOrientations_Landscape;
+    return S_OK;
+}
+
+static HRESULT WINAPI dp_statics_get_AutoRotationPreferences( IDisplayPropertiesStatics *iface, DisplayOrientations *value )
+{
+    return display_info_statics_get_AutoRotationPreferences( &display_info_statics.IDisplayInformationStatics_iface, value );
+}
+
+static HRESULT WINAPI dp_statics_put_AutoRotationPreferences( IDisplayPropertiesStatics *iface, DisplayOrientations value )
+{
+    return display_info_statics_put_AutoRotationPreferences( &display_info_statics.IDisplayInformationStatics_iface, value );
+}
+
+static HRESULT dp_add_event_stub( struct display_props_statics *impl, IDisplayPropertiesEventHandler *handler,
+                                  EventRegistrationToken *token )
+{
+    if (!handler || !token) return E_POINTER;
+    token->value = InterlockedIncrement64( &impl->next_token );
+    return S_OK;
+}
+
+static HRESULT WINAPI dp_statics_add_OrientationChanged( IDisplayPropertiesStatics *iface,
+        IDisplayPropertiesEventHandler *handler, EventRegistrationToken *token )
+{
+    return dp_add_event_stub( impl_from_IDisplayPropertiesStatics( iface ), handler, token );
+}
+
+static HRESULT WINAPI dp_statics_remove_OrientationChanged( IDisplayPropertiesStatics *iface, EventRegistrationToken token )
+{
+    return S_OK;
+}
+
+static HRESULT WINAPI dp_statics_get_ResolutionScale( IDisplayPropertiesStatics *iface, ResolutionScale *value )
+{
+    IDisplayInformation *di;
+    if (!value) return E_POINTER;
+    if ((di = dp_try_get_current_info()))
+    {
+        HRESULT hr = IDisplayInformation_get_ResolutionScale( di, value );
+        IDisplayInformation_Release( di );
+        return hr;
+    }
+    *value = ResolutionScale_Scale100Percent;
+    return S_OK;
+}
+
+static HRESULT WINAPI dp_statics_get_LogicalDpi( IDisplayPropertiesStatics *iface, FLOAT *value )
+{
+    IDisplayInformation *di;
+    if (!value) return E_POINTER;
+    if ((di = dp_try_get_current_info()))
+    {
+        HRESULT hr = IDisplayInformation_get_LogicalDpi( di, value );
+        IDisplayInformation_Release( di );
+        return hr;
+    }
+    *value = 96.0f;
+    return S_OK;
+}
+
+static HRESULT WINAPI dp_statics_add_LogicalDpiChanged( IDisplayPropertiesStatics *iface,
+        IDisplayPropertiesEventHandler *handler, EventRegistrationToken *token )
+{
+    return dp_add_event_stub( impl_from_IDisplayPropertiesStatics( iface ), handler, token );
+}
+
+static HRESULT WINAPI dp_statics_remove_LogicalDpiChanged( IDisplayPropertiesStatics *iface, EventRegistrationToken token )
+{
+    return S_OK;
+}
+
+static HRESULT WINAPI dp_statics_get_StereoEnabled( IDisplayPropertiesStatics *iface, boolean *value )
+{
+    IDisplayInformation *di;
+    if (!value) return E_POINTER;
+    if ((di = dp_try_get_current_info()))
+    {
+        HRESULT hr = IDisplayInformation_get_StereoEnabled( di, value );
+        IDisplayInformation_Release( di );
+        return hr;
+    }
+    *value = FALSE;
+    return S_OK;
+}
+
+static HRESULT WINAPI dp_statics_add_StereoEnabledChanged( IDisplayPropertiesStatics *iface,
+        IDisplayPropertiesEventHandler *handler, EventRegistrationToken *token )
+{
+    return dp_add_event_stub( impl_from_IDisplayPropertiesStatics( iface ), handler, token );
+}
+
+static HRESULT WINAPI dp_statics_remove_StereoEnabledChanged( IDisplayPropertiesStatics *iface, EventRegistrationToken token )
+{
+    return S_OK;
+}
+
+static HRESULT WINAPI dp_statics_GetColorProfileAsync( IDisplayPropertiesStatics *iface,
+        IAsyncOperation_IRandomAccessStream **async_info )
+{
+    IDisplayInformation *di;
+    if (!async_info) return E_POINTER;
+    *async_info = NULL;
+    if ((di = dp_try_get_current_info()))
+    {
+        HRESULT hr = IDisplayInformation_GetColorProfileAsync( di, async_info );
+        IDisplayInformation_Release( di );
+        return hr;
+    }
+    return E_NOTIMPL;
+}
+
+static HRESULT WINAPI dp_statics_add_ColorProfileChanged( IDisplayPropertiesStatics *iface,
+        IDisplayPropertiesEventHandler *handler, EventRegistrationToken *token )
+{
+    return dp_add_event_stub( impl_from_IDisplayPropertiesStatics( iface ), handler, token );
+}
+
+static HRESULT WINAPI dp_statics_remove_ColorProfileChanged( IDisplayPropertiesStatics *iface, EventRegistrationToken token )
+{
+    return S_OK;
+}
+
+static HRESULT WINAPI dp_statics_add_DisplayContentsInvalidated( IDisplayPropertiesStatics *iface,
+        IDisplayPropertiesEventHandler *handler, EventRegistrationToken *token )
+{
+    return dp_add_event_stub( impl_from_IDisplayPropertiesStatics( iface ), handler, token );
+}
+
+static HRESULT WINAPI dp_statics_remove_DisplayContentsInvalidated( IDisplayPropertiesStatics *iface, EventRegistrationToken token )
+{
+    return S_OK;
+}
+
+static const struct IDisplayPropertiesStaticsVtbl dp_statics_vtbl =
+{
+    dp_statics_QueryInterface,
+    dp_statics_AddRef,
+    dp_statics_Release,
+    dp_statics_GetIids,
+    dp_statics_GetRuntimeClassName,
+    dp_statics_GetTrustLevel,
+    dp_statics_get_CurrentOrientation,
+    dp_statics_get_NativeOrientation,
+    dp_statics_get_AutoRotationPreferences,
+    dp_statics_put_AutoRotationPreferences,
+    dp_statics_add_OrientationChanged,
+    dp_statics_remove_OrientationChanged,
+    dp_statics_get_ResolutionScale,
+    dp_statics_get_LogicalDpi,
+    dp_statics_add_LogicalDpiChanged,
+    dp_statics_remove_LogicalDpiChanged,
+    dp_statics_get_StereoEnabled,
+    dp_statics_add_StereoEnabledChanged,
+    dp_statics_remove_StereoEnabledChanged,
+    dp_statics_GetColorProfileAsync,
+    dp_statics_add_ColorProfileChanged,
+    dp_statics_remove_ColorProfileChanged,
+    dp_statics_add_DisplayContentsInvalidated,
+    dp_statics_remove_DisplayContentsInvalidated,
+};
+
+static HRESULT WINAPI dp_agile_QueryInterface( IAgileObject *iface, REFIID iid, void **out )
+{
+    struct display_props_statics *impl = dp_from_IAgileObject( iface );
+    return IActivationFactory_QueryInterface( &impl->IActivationFactory_iface, iid, out );
+}
+
+static ULONG WINAPI dp_agile_AddRef( IAgileObject *iface )
+{
+    struct display_props_statics *impl = dp_from_IAgileObject( iface );
+    return IActivationFactory_AddRef( &impl->IActivationFactory_iface );
+}
+
+static ULONG WINAPI dp_agile_Release( IAgileObject *iface )
+{
+    struct display_props_statics *impl = dp_from_IAgileObject( iface );
+    return IActivationFactory_Release( &impl->IActivationFactory_iface );
+}
+
+static const struct IAgileObjectVtbl dp_agile_vtbl =
+{
+    dp_agile_QueryInterface,
+    dp_agile_AddRef,
+    dp_agile_Release,
+};
+
+static struct display_props_statics display_props_statics =
+{
+    {&dp_factory_vtbl},
+    {&dp_statics_vtbl},
+    {&dp_agile_vtbl},
+    1,
+    1,
+};
+
+static IActivationFactory *display_props_factory = &display_props_statics.IActivationFactory_iface;
+
 HRESULT WINAPI DllGetClassObject( REFCLSID clsid, REFIID riid, void **out )
 {
     FIXME( "clsid %s, riid %s, out %p stub!\n", debugstr_guid( clsid ), debugstr_guid( riid ), out );
@@ -1848,6 +2328,18 @@ HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **fa
 
     if (!wcscmp( name, RuntimeClass_Windows_Graphics_Display_DisplayInformation ))
         IActivationFactory_QueryInterface( display_info_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( name, RuntimeClass_Windows_Graphics_Display_DisplayProperties ))
+        IActivationFactory_QueryInterface( display_props_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( name, RuntimeClass_Windows_Graphics_Imaging_BitmapDecoder ))
+        IActivationFactory_QueryInterface( bitmap_decoder_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( name, RuntimeClass_Windows_Graphics_Imaging_BitmapEncoder ))
+        IActivationFactory_QueryInterface( bitmap_encoder_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( name, RuntimeClass_Windows_Graphics_Imaging_BitmapTransform ))
+        IActivationFactory_QueryInterface( bitmap_transform_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( name, RuntimeClass_Windows_Graphics_Imaging_BitmapPropertySet ))
+        IActivationFactory_QueryInterface( bitmap_property_set_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( name, RuntimeClass_Windows_Graphics_Imaging_BitmapTypedValue ))
+        IActivationFactory_QueryInterface( bitmap_typed_value_factory, &IID_IActivationFactory, (void **)factory );
 
     return *factory ? S_OK : CLASS_E_CLASSNOTAVAILABLE;
 }

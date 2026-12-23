@@ -919,6 +919,12 @@ void CDECL _FindAndUnlinkFrame(frame_info *fi)
 
     TRACE("(%p)\n", fi);
 
+    if (!cur)
+    {
+        ERR("frame list empty for %p\n", fi);
+        return;
+    }
+
     if (cur == fi)
     {
         data->frame_info_head = cur->next;
@@ -1429,8 +1435,51 @@ int CDECL __FrameUnwindFilter(EXCEPTION_POINTERS *eptrs)
  */
 void * CDECL __GetPlatformExceptionInfo(int *is_std_exception)
 {
+    EXCEPTION_RECORD *rec = msvcrt_get_thread_data()->exc_record;
+    const cxx_exception_type *et;
+    void *object;
+
+    TRACE("(%p)\n", is_std_exception);
+
     if (is_std_exception)
         *is_std_exception = 0;
+
+    if (!rec || !is_cxx_exception(rec))
+        return NULL;
+
+    et = (const cxx_exception_type *)rec->ExceptionInformation[2];
+    object = (void *)rec->ExceptionInformation[1];
+    if (!et)
+        return NULL;
+
+    if (et->flags & TYPE_FLAG_WINRT)
+    {
+        if (object && *(void **)object)
+            return *(*(winrt_exception_info ***)object - 1);
+        return NULL;
+    }
+
+    if (is_std_exception)
+    {
+        uintptr_t base = (CXX_EXCEPTION_PARAMS == 4) ? rec->ExceptionInformation[3] : 0;
+        const cxx_type_info_table *tit = cxx_rva(et->type_info_table, base);
+        UINT i;
+
+        if (tit)
+        {
+            for (i = 0; i < tit->count; i++)
+            {
+                const cxx_type_info *cti = cxx_rva(tit->info[i], base);
+                const type_info *ti = cti ? cxx_rva(cti->type_info, base) : NULL;
+                if (ti && !strcmp(ti->mangled, ".?AVbad_alloc@std@@"))
+                {
+                    *is_std_exception = 1;
+                    break;
+                }
+            }
+        }
+    }
+
     return NULL;
 }
 

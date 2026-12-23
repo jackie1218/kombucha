@@ -1,0 +1,5 @@
+TESTDLL = windows.applicationmodel.datatransfer.dll
+IMPORTS = combase user32
+
+SOURCES = \
+	datatransfer.c

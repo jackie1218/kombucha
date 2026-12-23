@@ -96,8 +96,9 @@ static HRESULT WINAPI factory_GetRuntimeClassName( IActivationFactory *iface, HS
 
 static HRESULT WINAPI factory_GetTrustLevel( IActivationFactory *iface, TrustLevel *trust_level )
 {
-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
-    return E_NOTIMPL;
+    if (!trust_level) return E_INVALIDARG;
+    *trust_level = BaseTrust;
+    return S_OK;
 }
 
 static HRESULT WINAPI factory_ActivateInstance( IActivationFactory *iface, IInspectable **instance )
@@ -508,10 +509,20 @@ static const struct ISystemMediaTransportControlsDisplayUpdaterVtbl display_upda
     display_updater_Update,
 };
 
+struct mc_weak_ref
+{
+    IWeakReference IWeakReference_iface;
+    LONG ref;
+    SRWLOCK lock;
+    struct media_control *target;
+};
+
 struct media_control
 {
     ISystemMediaTransportControls ISystemMediaTransportControls_iface;
+    IWeakReferenceSource IWeakReferenceSource_iface;
     LONG ref;
+    struct mc_weak_ref *weak_ref;
 
     HWND window;
     MediaPlaybackStatus media_playback_status;
@@ -521,6 +532,131 @@ struct media_control
     boolean is_previous_enabled;
     boolean is_next_enabled;
     boolean is_enabled;
+};
+
+static inline struct mc_weak_ref *impl_from_IWeakReference( IWeakReference *iface )
+{
+    return CONTAINING_RECORD( iface, struct mc_weak_ref, IWeakReference_iface );
+}
+
+static HRESULT WINAPI mc_weak_ref_QueryInterface( IWeakReference *iface, REFIID iid, void **out )
+{
+    if (!out) return E_POINTER;
+    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IWeakReference ))
+    {
+        *out = iface;
+        IWeakReference_AddRef( iface );
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI mc_weak_ref_AddRef( IWeakReference *iface )
+{
+    return InterlockedIncrement( &impl_from_IWeakReference( iface )->ref );
+}
+
+static ULONG WINAPI mc_weak_ref_Release( IWeakReference *iface )
+{
+    struct mc_weak_ref *impl = impl_from_IWeakReference( iface );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    if (!ref) free( impl );
+    return ref;
+}
+
+static HRESULT WINAPI mc_weak_ref_Resolve( IWeakReference *iface, REFIID iid, IInspectable **out )
+{
+    struct mc_weak_ref *impl = impl_from_IWeakReference( iface );
+    struct media_control *target = NULL;
+    HRESULT hr = S_OK;
+
+    if (!out) return E_POINTER;
+    *out = NULL;
+
+    AcquireSRWLockShared( &impl->lock );
+    if (impl->target)
+    {
+        LONG cur = impl->target->ref;
+        while (cur > 0)
+        {
+            LONG prev = InterlockedCompareExchange( &impl->target->ref, cur + 1, cur );
+            if (prev == cur) { target = impl->target; break; }
+            cur = prev;
+        }
+    }
+    ReleaseSRWLockShared( &impl->lock );
+
+    if (!target) return S_OK;
+    hr = ISystemMediaTransportControls_QueryInterface( &target->ISystemMediaTransportControls_iface, iid, (void **)out );
+    ISystemMediaTransportControls_Release( &target->ISystemMediaTransportControls_iface );
+    return hr;
+}
+
+static const struct IWeakReferenceVtbl mc_weak_ref_vtbl =
+{
+    mc_weak_ref_QueryInterface,
+    mc_weak_ref_AddRef,
+    mc_weak_ref_Release,
+    mc_weak_ref_Resolve,
+};
+
+static inline struct media_control *impl_from_IWeakReferenceSource( IWeakReferenceSource *iface )
+{
+    return CONTAINING_RECORD( iface, struct media_control, IWeakReferenceSource_iface );
+}
+
+static HRESULT WINAPI mc_weak_src_QueryInterface( IWeakReferenceSource *iface, REFIID iid, void **out )
+{
+    struct media_control *impl = impl_from_IWeakReferenceSource( iface );
+    return ISystemMediaTransportControls_QueryInterface( &impl->ISystemMediaTransportControls_iface, iid, out );
+}
+
+static ULONG WINAPI mc_weak_src_AddRef( IWeakReferenceSource *iface )
+{
+    struct media_control *impl = impl_from_IWeakReferenceSource( iface );
+    return ISystemMediaTransportControls_AddRef( &impl->ISystemMediaTransportControls_iface );
+}
+
+static ULONG WINAPI mc_weak_src_Release( IWeakReferenceSource *iface )
+{
+    struct media_control *impl = impl_from_IWeakReferenceSource( iface );
+    return ISystemMediaTransportControls_Release( &impl->ISystemMediaTransportControls_iface );
+}
+
+static HRESULT WINAPI mc_weak_src_GetWeakReference( IWeakReferenceSource *iface, IWeakReference **out )
+{
+    struct media_control *impl = impl_from_IWeakReferenceSource( iface );
+    struct mc_weak_ref *wr;
+
+    if (!out) return E_POINTER;
+    *out = NULL;
+
+    wr = impl->weak_ref;
+    if (!wr)
+    {
+        struct mc_weak_ref *created = calloc( 1, sizeof(*created) );
+        if (!created) return E_OUTOFMEMORY;
+        created->IWeakReference_iface.lpVtbl = &mc_weak_ref_vtbl;
+        created->ref = 1;
+        InitializeSRWLock( &created->lock );
+        created->target = impl;
+        wr = InterlockedCompareExchangePointer( (void *volatile *)&impl->weak_ref, created, NULL );
+        if (wr) free( created );
+        else wr = created;
+    }
+
+    IWeakReference_AddRef( &wr->IWeakReference_iface );
+    *out = &wr->IWeakReference_iface;
+    return S_OK;
+}
+
+static const struct IWeakReferenceSourceVtbl mc_weak_src_vtbl =
+{
+    mc_weak_src_QueryInterface,
+    mc_weak_src_AddRef,
+    mc_weak_src_Release,
+    mc_weak_src_GetWeakReference,
 };
 
 static inline struct media_control *impl_from_ISystemMediaTransportControls( ISystemMediaTransportControls *iface )
@@ -544,6 +680,13 @@ static HRESULT WINAPI media_control_QueryInterface( ISystemMediaTransportControl
         return S_OK;
     }
 
+    if (IsEqualGUID( iid, &IID_IWeakReferenceSource ))
+    {
+        *out = &impl->IWeakReferenceSource_iface;
+        IWeakReferenceSource_AddRef( *out );
+        return S_OK;
+    }
+
     FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
     *out = NULL;
     return E_NOINTERFACE;
@@ -564,7 +707,18 @@ static ULONG WINAPI media_control_Release( ISystemMediaTransportControls *iface 
 
     TRACE( "iface %p decreasing refcount to %lu.\n", iface, ref );
 
-    if (!ref) free( impl );
+    if (!ref)
+    {
+        struct mc_weak_ref *wr = InterlockedExchangePointer( (void *volatile *)&impl->weak_ref, NULL );
+        if (wr)
+        {
+            AcquireSRWLockExclusive( &wr->lock );
+            wr->target = NULL;
+            ReleaseSRWLockExclusive( &wr->lock );
+            IWeakReference_Release( &wr->IWeakReference_iface );
+        }
+        free( impl );
+    }
     return ref;
 }
 
@@ -582,8 +736,9 @@ static HRESULT WINAPI media_control_GetRuntimeClassName( ISystemMediaTransportCo
 
 static HRESULT WINAPI media_control_GetTrustLevel( ISystemMediaTransportControls *iface, TrustLevel *trust_level )
 {
-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
-    return E_NOTIMPL;
+    if (!trust_level) return E_INVALIDARG;
+    *trust_level = BaseTrust;
+    return S_OK;
 }
 
 static HRESULT WINAPI media_control_get_PlaybackStatus( ISystemMediaTransportControls *iface, MediaPlaybackStatus *value )
@@ -827,13 +982,14 @@ static HRESULT WINAPI media_control_add_PropertyChanged( ISystemMediaTransportCo
     ITypedEventHandler_SystemMediaTransportControls_SystemMediaTransportControlsPropertyChangedEventArgs *handler, EventRegistrationToken *token )
 {
     FIXME( "iface %p, handler %p, token %p stub!\n", iface, handler, token );
-    return E_NOTIMPL;
+    if (token) *token = dummy_token;
+    return S_OK;
 }
 
 static HRESULT WINAPI media_control_remove_PropertyChanged( ISystemMediaTransportControls *iface, EventRegistrationToken token )
 {
     FIXME( "iface %p, token %#I64x stub!\n", iface, token.value );
-    return E_NOTIMPL;
+    return S_OK;
 }
 
 static const struct ISystemMediaTransportControlsVtbl media_control_vtbl =
@@ -891,6 +1047,7 @@ static HRESULT WINAPI media_control_statics_GetForWindow( ISystemMediaTransportC
     if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
 
     impl->ISystemMediaTransportControls_iface.lpVtbl = &media_control_vtbl;
+    impl->IWeakReferenceSource_iface.lpVtbl = &mc_weak_src_vtbl;
     impl->ref = 2;
     impl->window = window;
 

@@ -1,0 +1,5 @@
+TESTDLL   = windows.applicationmodel.store.preview.dosettings.dll
+IMPORTS   = combase ole32
+
+SOURCES = \
+	dosettings.c

@@ -1,0 +1,5 @@
+TESTDLL = windows.system.launcher.dll
+IMPORTS = combase
+
+SOURCES = \
+	launcher.c

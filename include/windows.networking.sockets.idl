@@ -24,6 +24,15 @@ import "windowscontracts.idl";
 
 namespace Windows.Networking.Sockets {
     typedef enum SocketProtectionLevel SocketProtectionLevel;
+    typedef enum SocketSslErrorSeverity SocketSslErrorSeverity;
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum SocketSslErrorSeverity
+    {
+        None      = 0,
+        Ignorable = 1,
+        Fatal     = 2,
+    };
 
     [contract(Windows.Foundation.UniversalApiContract, 1.0)]
     enum SocketProtectionLevel

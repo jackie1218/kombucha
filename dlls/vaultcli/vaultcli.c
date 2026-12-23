@@ -1427,6 +1427,8 @@ HRESULT WINAPI DllGetClassObject( REFCLSID rclsid, REFIID riid, LPVOID *ppv )
     return CLASS_E_CLASSNOTAVAILABLE;
 }
 
+extern HRESULT vaultcli_get_activation_factory( HSTRING classid, IActivationFactory **factory );
+
 HRESULT WINAPI DllGetActivationFactory( HSTRING activatableClassId, IActivationFactory **factory )
 {
     BOOL has_null = FALSE;
@@ -1442,7 +1444,7 @@ HRESULT WINAPI DllGetActivationFactory( HSTRING activatableClassId, IActivationF
     if (FAILED( WindowsStringHasEmbeddedNull( activatableClassId, &has_null ) ) || has_null)
         return E_INVALIDARG;
 
-    return CLASS_E_CLASSNOTAVAILABLE;
+    return vaultcli_get_activation_factory( activatableClassId, factory );
 }
 
 /***********************************************************************

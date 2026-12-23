@@ -1,0 +1,14 @@
+MODULE    = installservice.dll
+IMPORTS   = combase ole32 advapi32 winhttp
+
+SOURCES = \
+	async.c \
+	classes.idl \
+	installservice.rc \
+	item.c \
+	main.c \
+	manager.c \
+	options.c \
+	service.c \
+	vector.c \
+	worker.c

@@ -55,4 +55,39 @@ namespace Windows.Globalization.NumberFormatting {
     runtimeclass CurrencyFormatter;
     runtimeclass PercentFormatter;
     runtimeclass PermilleFormatter;
+    runtimeclass SignificantDigitsNumberRounder;
+    runtimeclass IncrementNumberRounder;
+    runtimeclass NumeralSystemTranslator;
+}
+namespace Windows.Globalization.Fonts {
+    interface ILanguageFontGroup;
+    runtimeclass LanguageFontGroup;
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Globalization.Fonts.LanguageFontGroup),
+        uuid(f33a7fc3-3a5c-4aea-b9ff-b39fb242f7f6)
+    ]
+    interface ILanguageFontGroup : IInspectable
+    {
+    }
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Globalization.Fonts.LanguageFontGroup),
+        uuid(fcaeac67-4e77-49c7-b856-dde934fc735b)
+    ]
+    interface ILanguageFontGroupFactory : IInspectable
+    {
+        HRESULT CreateLanguageFontGroup([in] HSTRING language_tag, [out, retval] Windows.Globalization.Fonts.LanguageFontGroup **result);
+    }
+    [
+        activatable(Windows.Globalization.Fonts.ILanguageFontGroupFactory, Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass LanguageFontGroup
+    {
+        [default] interface Windows.Globalization.Fonts.ILanguageFontGroup;
+    }
 }

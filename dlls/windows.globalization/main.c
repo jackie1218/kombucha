@@ -2180,6 +2180,14 @@ HRESULT WINAPI DllGetActivationFactory(HSTRING classid, IActivationFactory **fac
         *factory = permille_formatter_factory;
     else if (!wcscmp(name, RuntimeClass_Windows_Globalization_NumberFormatting_CurrencyFormatter))
         *factory = currency_formatter_factory;
+    else if (!wcscmp(name, RuntimeClass_Windows_Globalization_NumberFormatting_SignificantDigitsNumberRounder))
+        *factory = significant_digits_rounder_factory;
+    else if (!wcscmp(name, RuntimeClass_Windows_Globalization_NumberFormatting_IncrementNumberRounder))
+        *factory = increment_rounder_factory;
+    else if (!wcscmp(name, RuntimeClass_Windows_Globalization_NumberFormatting_NumeralSystemTranslator))
+        *factory = numeral_system_translator_factory;
+    else if (!wcscmp(name, L"Windows.Globalization.Fonts.LanguageFontGroup"))
+        *factory = language_font_group_factory;
 
     if (*factory)
     {

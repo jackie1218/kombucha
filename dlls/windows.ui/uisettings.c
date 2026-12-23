@@ -25,7 +25,16 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(ui);
 
-static EventRegistrationToken dummy_cookie = {.value = 0xdeadbeef};
+#ifndef SPI_GETMESSAGEDURATION
+#define SPI_GETMESSAGEDURATION 0x2016
+#endif
+
+struct uisettings_handler_entry
+{
+    struct list entry;
+    EventRegistrationToken token;
+    IUnknown *handler;
+};
 
 struct uisettings
 {
@@ -34,7 +43,11 @@ struct uisettings
     IUISettings3 IUISettings3_iface;
     IUISettings4 IUISettings4_iface;
     IUISettings5 IUISettings5_iface;
+    IUISettings6 IUISettings6_iface;
     struct weak_reference_source weak_reference_source;
+    SRWLOCK lock;
+    struct list event_handlers;
+    LONG64 next_token;
 };
 
 static inline struct uisettings *impl_from_IUISettings( IUISettings *iface )
@@ -73,6 +86,10 @@ static HRESULT WINAPI uisettings_QueryInterface( IUISettings *iface, REFIID iid,
     {
         *out = &impl->IUISettings5_iface;
     }
+    else if (IsEqualGUID( iid, &IID_IUISettings6 ))
+    {
+        *out = &impl->IUISettings6_iface;
+    }
     else if (IsEqualGUID( iid, &IID_IWeakReferenceSource ))
     {
         *out = &impl->weak_reference_source.IWeakReferenceSource_iface;
@@ -96,6 +113,51 @@ static ULONG WINAPI uisettings_AddRef( IUISettings *iface )
     return ref;
 }
 
+static HRESULT uisettings_add_event_handler( struct uisettings *impl, IUnknown *handler,
+                                             EventRegistrationToken *cookie )
+{
+    struct uisettings_handler_entry *e;
+
+    if (!handler || !cookie) return E_INVALIDARG;
+    cookie->value = 0;
+
+    if (!(e = calloc( 1, sizeof(*e) ))) return E_OUTOFMEMORY;
+    e->token.value = InterlockedIncrement64( &impl->next_token );
+    e->handler = handler;
+    IUnknown_AddRef( handler );
+
+    AcquireSRWLockExclusive( &impl->lock );
+    list_add_tail( &impl->event_handlers, &e->entry );
+    ReleaseSRWLockExclusive( &impl->lock );
+
+    *cookie = e->token;
+    return S_OK;
+}
+
+static HRESULT uisettings_remove_event_handler( struct uisettings *impl, EventRegistrationToken cookie )
+{
+    struct uisettings_handler_entry *e, *found = NULL;
+
+    AcquireSRWLockExclusive( &impl->lock );
+    LIST_FOR_EACH_ENTRY( e, &impl->event_handlers, struct uisettings_handler_entry, entry )
+    {
+        if (e->token.value == cookie.value)
+        {
+            list_remove( &e->entry );
+            found = e;
+            break;
+        }
+    }
+    ReleaseSRWLockExclusive( &impl->lock );
+
+    if (found)
+    {
+        if (found->handler) IUnknown_Release( found->handler );
+        free( found );
+    }
+    return S_OK;
+}
+
 static ULONG WINAPI uisettings_Release( IUISettings *iface )
 {
     struct uisettings *impl = impl_from_IUISettings( iface );
@@ -103,62 +165,126 @@ static ULONG WINAPI uisettings_Release( IUISettings *iface )
 
     TRACE( "iface %p, ref %lu.\n", iface, ref );
 
-    if (!ref) free( impl );
+    if (!ref)
+    {
+        struct uisettings_handler_entry *e, *next;
+        LIST_FOR_EACH_ENTRY_SAFE( e, next, &impl->event_handlers, struct uisettings_handler_entry, entry )
+        {
+            list_remove( &e->entry );
+            if (e->handler) IUnknown_Release( e->handler );
+            free( e );
+        }
+        free( impl );
+    }
     return ref;
 }
 
 static HRESULT WINAPI uisettings_GetIids( IUISettings *iface, ULONG *iid_count, IID **iids )
 {
-    FIXME( "iface %p, iid_count %p, iids %p stub!\n", iface, iid_count, iids );
-    return E_NOTIMPL;
+    IID *arr;
+    if (!iid_count || !iids) return E_INVALIDARG;
+    if (!(arr = CoTaskMemAlloc( 6 * sizeof(*arr) ))) return E_OUTOFMEMORY;
+    arr[0] = IID_IUISettings;
+    arr[1] = IID_IUISettings2;
+    arr[2] = IID_IUISettings3;
+    arr[3] = IID_IUISettings4;
+    arr[4] = IID_IUISettings5;
+    arr[5] = IID_IUISettings6;
+    *iid_count = 6;
+    *iids = arr;
+    return S_OK;
 }
 
 static HRESULT WINAPI uisettings_GetRuntimeClassName( IUISettings *iface, HSTRING *class_name )
 {
-    FIXME( "iface %p, class_name %p stub!\n", iface, class_name );
-    return E_NOTIMPL;
+    if (!class_name) return E_INVALIDARG;
+    return WindowsCreateString( RuntimeClass_Windows_UI_ViewManagement_UISettings,
+                                wcslen( RuntimeClass_Windows_UI_ViewManagement_UISettings ),
+                                class_name );
 }
 
 static HRESULT WINAPI uisettings_GetTrustLevel( IUISettings *iface, TrustLevel *trust_level )
 {
-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
-    return E_NOTIMPL;
+    if (!trust_level) return E_INVALIDARG;
+    *trust_level = BaseTrust;
+    return S_OK;
 }
 
 static HRESULT WINAPI uisettings_get_HandPreference( IUISettings *iface, enum HandPreference *value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    BOOL right_drop = FALSE;
+
+    TRACE( "iface %p, value %p.\n", iface, value );
+    if (!value) return E_INVALIDARG;
+    if (SystemParametersInfoW( SPI_GETMENUDROPALIGNMENT, 0, &right_drop, 0 ) && right_drop)
+        *value = HandPreference_LeftHanded;
+    else
+        *value = HandPreference_RightHanded;
+    return S_OK;
 }
 
 static HRESULT WINAPI uisettings_get_CursorSize( IUISettings *iface, struct Size *value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    int cx, cy;
+
+    TRACE( "iface %p, value %p.\n", iface, value );
+    if (!value) return E_INVALIDARG;
+    cx = GetSystemMetrics( SM_CXCURSOR );
+    cy = GetSystemMetrics( SM_CYCURSOR );
+    value->Width = cx > 0 ? (FLOAT)cx : 32.0f;
+    value->Height = cy > 0 ? (FLOAT)cy : 32.0f;
+    return S_OK;
 }
 
 static HRESULT WINAPI uisettings_get_ScrollBarSize( IUISettings *iface, struct Size *value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    int cx, cy;
+
+    TRACE( "iface %p, value %p.\n", iface, value );
+    if (!value) return E_INVALIDARG;
+    cx = GetSystemMetrics( SM_CXVSCROLL );
+    cy = GetSystemMetrics( SM_CYHSCROLL );
+    value->Width = cx > 0 ? (FLOAT)cx : 17.0f;
+    value->Height = cy > 0 ? (FLOAT)cy : 17.0f;
+    return S_OK;
 }
 
 static HRESULT WINAPI uisettings_get_ScrollBarArrowSize( IUISettings *iface, struct Size *value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    int cx, cy;
+
+    TRACE( "iface %p, value %p.\n", iface, value );
+    if (!value) return E_INVALIDARG;
+    cx = GetSystemMetrics( SM_CXHSCROLL );
+    cy = GetSystemMetrics( SM_CYVSCROLL );
+    value->Width = cx > 0 ? (FLOAT)cx : 17.0f;
+    value->Height = cy > 0 ? (FLOAT)cy : 17.0f;
+    return S_OK;
 }
 
 static HRESULT WINAPI uisettings_get_ScrollBarThumbBoxSize( IUISettings *iface, struct Size *value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    int cx, cy;
+
+    TRACE( "iface %p, value %p.\n", iface, value );
+    if (!value) return E_INVALIDARG;
+    cx = GetSystemMetrics( SM_CXHTHUMB );
+    cy = GetSystemMetrics( SM_CYVTHUMB );
+    value->Width = cx > 0 ? (FLOAT)cx : 17.0f;
+    value->Height = cy > 0 ? (FLOAT)cy : 17.0f;
+    return S_OK;
 }
 
 static HRESULT WINAPI uisettings_get_MessageDuration( IUISettings *iface, UINT32 *value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    DWORD duration = 5;
+
+    TRACE( "iface %p, value %p.\n", iface, value );
+    if (!value) return E_INVALIDARG;
+    if (!SystemParametersInfoW( SPI_GETMESSAGEDURATION, 0, &duration, 0 ) || !duration)
+        duration = 5;
+    *value = duration;
+    return S_OK;
 }
 
 static HRESULT WINAPI uisettings_get_AnimationsEnabled( IUISettings *iface, boolean *value )
@@ -176,32 +302,56 @@ static HRESULT WINAPI uisettings_get_AnimationsEnabled( IUISettings *iface, bool
 
 static HRESULT WINAPI uisettings_get_CaretBrowsingEnabled( IUISettings *iface, boolean *value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    TRACE( "iface %p, value %p.\n", iface, value );
+    if (!value) return E_INVALIDARG;
+    *value = FALSE;
+    return S_OK;
 }
 
 static HRESULT WINAPI uisettings_get_CaretBlinkRate( IUISettings *iface, UINT32 *value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    UINT rate;
+
+    TRACE( "iface %p, value %p.\n", iface, value );
+    if (!value) return E_INVALIDARG;
+    rate = GetCaretBlinkTime();
+    *value = rate ? rate : 530;
+    return S_OK;
 }
 
 static HRESULT WINAPI uisettings_get_CaretWidth( IUISettings *iface, UINT32 *value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    DWORD width = 1;
+
+    TRACE( "iface %p, value %p.\n", iface, value );
+    if (!value) return E_INVALIDARG;
+    if (!SystemParametersInfoW( SPI_GETCARETWIDTH, 0, &width, 0 ) || !width)
+        width = 1;
+    *value = width;
+    return S_OK;
 }
 
 static HRESULT WINAPI uisettings_get_DoubleClickTime( IUISettings *iface, UINT32 *value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    UINT dct;
+
+    TRACE( "iface %p, value %p.\n", iface, value );
+    if (!value) return E_INVALIDARG;
+    dct = GetDoubleClickTime();
+    *value = dct ? dct : 500;
+    return S_OK;
 }
 
 static HRESULT WINAPI uisettings_get_MouseHoverTime( IUISettings *iface, UINT32 *value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    DWORD mht = 400;
+
+    TRACE( "iface %p, value %p.\n", iface, value );
+    if (!value) return E_INVALIDARG;
+    if (!SystemParametersInfoW( SPI_GETMOUSEHOVERTIME, 0, &mht, 0 ) || !mht)
+        mht = 400;
+    *value = mht;
+    return S_OK;
 }
 
 static void colorref_to_winui_color( COLORREF colorref, Color *color )
@@ -285,15 +435,16 @@ static HRESULT WINAPI uisettings2_get_TextScaleFactor( IUISettings2 *iface, DOUB
 static HRESULT WINAPI uisettings2_add_TextScaleFactorChanged( IUISettings2 *iface, ITypedEventHandler_UISettings_IInspectable *handler,
         EventRegistrationToken *cookie )
 {
-    FIXME( "iface %p, handler %p, cookie %p stub!\n", iface, handler, cookie );
-    *cookie = dummy_cookie;
-    return S_OK;
+    struct uisettings *impl = impl_from_IUISettings2( iface );
+    TRACE( "iface %p, handler %p, cookie %p.\n", iface, handler, cookie );
+    return uisettings_add_event_handler( impl, (IUnknown *)handler, cookie );
 }
 
 static HRESULT WINAPI uisettings2_remove_TextScaleFactorChanged( IUISettings2 *iface, EventRegistrationToken cookie )
 {
-    FIXME( "iface %p, cookie %#I64x stub!\n", iface, cookie.value );
-    return E_NOTIMPL;
+    struct uisettings *impl = impl_from_IUISettings2( iface );
+    TRACE( "iface %p, cookie %#I64x.\n", iface, cookie.value );
+    return uisettings_remove_event_handler( impl, cookie );
 }
 
 static const struct IUISettings2Vtbl uisettings2_vtbl =
@@ -408,9 +559,13 @@ static HRESULT WINAPI uisettings3_GetColorValue( IUISettings3 *iface, UIColorTyp
     case UIColorType_AccentLight3:
         get_accent_palette_color( 0, value );
         break;
+    case UIColorType_Complement:
+        theme = get_app_theme();
+        set_color_value( 255, theme ? 255 : 0, theme ? 255 : 0, theme ? 255 : 0, value );
+        break;
     default:
         FIXME( "type %d not implemented.\n", type );
-        return E_NOTIMPL;
+        return E_INVALIDARG;
     }
 
     TRACE( "Returning value.A = %d, value.R = %d, value.G = %d, value.B = %d\n", value->A, value->R, value->G, value->B );
@@ -419,15 +574,16 @@ static HRESULT WINAPI uisettings3_GetColorValue( IUISettings3 *iface, UIColorTyp
 
 static HRESULT WINAPI uisettings3_add_ColorValuesChanged( IUISettings3 *iface, ITypedEventHandler_UISettings_IInspectable *handler, EventRegistrationToken *cookie )
 {
-    FIXME( "iface %p, handler %p, cookie %p stub!\n", iface, handler, cookie );
-    *cookie = dummy_cookie;
-    return S_OK;
+    struct uisettings *impl = impl_from_IUISettings3( iface );
+    TRACE( "iface %p, handler %p, cookie %p.\n", iface, handler, cookie );
+    return uisettings_add_event_handler( impl, (IUnknown *)handler, cookie );
 }
 
 static HRESULT WINAPI uisettings3_remove_ColorValuesChanged( IUISettings3 *iface, EventRegistrationToken cookie )
 {
-    FIXME( "iface %p, cookie %#I64x stub!\n", iface, cookie.value );
-    return S_OK;
+    struct uisettings *impl = impl_from_IUISettings3( iface );
+    TRACE( "iface %p, cookie %#I64x.\n", iface, cookie.value );
+    return uisettings_remove_event_handler( impl, cookie );
 }
 
 static const struct IUISettings3Vtbl uisettings3_vtbl =
@@ -456,15 +612,16 @@ static HRESULT WINAPI uisettings4_get_AdvancedEffectsEnabled( IUISettings4 *ifac
 
 static HRESULT WINAPI uisettings4_add_AdvancedEffectsEnabledChanged( IUISettings4 *iface, ITypedEventHandler_UISettings_IInspectable *handler, EventRegistrationToken *cookie )
 {
-    FIXME( "iface %p, handler %p, cookie %p stub!\n", iface, handler, cookie );
-    *cookie = dummy_cookie;
-    return S_OK;
+    struct uisettings *impl = impl_from_IUISettings4( iface );
+    TRACE( "iface %p, handler %p, cookie %p.\n", iface, handler, cookie );
+    return uisettings_add_event_handler( impl, (IUnknown *)handler, cookie );
 }
 
 static HRESULT WINAPI uisettings4_remove_AdvancedEffectsEnabledChanged( IUISettings4 *iface, EventRegistrationToken cookie )
 {
-    FIXME( "iface %p, cookie %#I64x stub!\n", iface, cookie.value );
-    return S_OK;
+    struct uisettings *impl = impl_from_IUISettings4( iface );
+    TRACE( "iface %p, cookie %#I64x.\n", iface, cookie.value );
+    return uisettings_remove_event_handler( impl, cookie );
 }
 
 static const struct IUISettings4Vtbl uisettings4_vtbl =
@@ -494,15 +651,16 @@ static HRESULT WINAPI uisettings5_get_AutoHideScrollBars( IUISettings5 *iface, b
 static HRESULT WINAPI uisettings5_add_AutoHideScrollBarsChanged( IUISettings5 *iface, ITypedEventHandler_UISettings_UISettingsAutoHideScrollBarsChangedEventArgs *handler,
                                                                  EventRegistrationToken *cookie )
 {
-    FIXME( "iface %p, handler %p, cookie %p stub!\n", iface, handler, cookie );
-    *cookie = dummy_cookie;
-    return S_OK;
+    struct uisettings *impl = impl_from_IUISettings5( iface );
+    TRACE( "iface %p, handler %p, cookie %p.\n", iface, handler, cookie );
+    return uisettings_add_event_handler( impl, (IUnknown *)handler, cookie );
 }
 
 static HRESULT WINAPI uisettings5_remove_AutoHideScrollBarsChanged( IUISettings5 *iface, EventRegistrationToken cookie )
 {
-    FIXME( "iface %p, cookie %#I64x stub!\n", iface, cookie.value );
-    return S_OK;
+    struct uisettings *impl = impl_from_IUISettings5( iface );
+    TRACE( "iface %p, cookie %#I64x.\n", iface, cookie.value );
+    return uisettings_remove_event_handler( impl, cookie );
 }
 
 static const struct IUISettings5Vtbl uisettings5_vtbl =
@@ -518,6 +676,56 @@ static const struct IUISettings5Vtbl uisettings5_vtbl =
     uisettings5_get_AutoHideScrollBars,
     uisettings5_add_AutoHideScrollBarsChanged,
     uisettings5_remove_AutoHideScrollBarsChanged,
+};
+
+DEFINE_IINSPECTABLE( uisettings6, IUISettings6, struct uisettings, IUISettings_iface );
+
+static HRESULT WINAPI uisettings6_add_AnimationsEnabledChanged( IUISettings6 *iface,
+        ITypedEventHandler_UISettings_UISettingsAnimationsEnabledChangedEventArgs *handler,
+        EventRegistrationToken *cookie )
+{
+    struct uisettings *impl = impl_from_IUISettings6( iface );
+    TRACE( "iface %p, handler %p, cookie %p.\n", iface, handler, cookie );
+    return uisettings_add_event_handler( impl, (IUnknown *)handler, cookie );
+}
+
+static HRESULT WINAPI uisettings6_remove_AnimationsEnabledChanged( IUISettings6 *iface, EventRegistrationToken cookie )
+{
+    struct uisettings *impl = impl_from_IUISettings6( iface );
+    TRACE( "iface %p, cookie %#I64x.\n", iface, cookie.value );
+    return uisettings_remove_event_handler( impl, cookie );
+}
+
+static HRESULT WINAPI uisettings6_add_MessageDurationChanged( IUISettings6 *iface,
+        ITypedEventHandler_UISettings_UISettingsMessageDurationChangedEventArgs *handler,
+        EventRegistrationToken *cookie )
+{
+    struct uisettings *impl = impl_from_IUISettings6( iface );
+    TRACE( "iface %p, handler %p, cookie %p.\n", iface, handler, cookie );
+    return uisettings_add_event_handler( impl, (IUnknown *)handler, cookie );
+}
+
+static HRESULT WINAPI uisettings6_remove_MessageDurationChanged( IUISettings6 *iface, EventRegistrationToken cookie )
+{
+    struct uisettings *impl = impl_from_IUISettings6( iface );
+    TRACE( "iface %p, cookie %#I64x.\n", iface, cookie.value );
+    return uisettings_remove_event_handler( impl, cookie );
+}
+
+static const struct IUISettings6Vtbl uisettings6_vtbl =
+{
+    uisettings6_QueryInterface,
+    uisettings6_AddRef,
+    uisettings6_Release,
+    /* IInspectable methods */
+    uisettings6_GetIids,
+    uisettings6_GetRuntimeClassName,
+    uisettings6_GetTrustLevel,
+    /* IUISettings6 methods */
+    uisettings6_add_AnimationsEnabledChanged,
+    uisettings6_remove_AnimationsEnabledChanged,
+    uisettings6_add_MessageDurationChanged,
+    uisettings6_remove_MessageDurationChanged,
 };
 
 struct uisettings_statics
@@ -569,14 +777,21 @@ static ULONG WINAPI factory_Release( IActivationFactory *iface )
 
 static HRESULT WINAPI factory_GetIids( IActivationFactory *iface, ULONG *iid_count, IID **iids )
 {
-    FIXME( "iface %p, iid_count %p, iids %p stub!\n", iface, iid_count, iids );
-    return E_NOTIMPL;
+    IID *arr;
+    if (!iid_count || !iids) return E_INVALIDARG;
+    if (!(arr = CoTaskMemAlloc( sizeof(*arr) ))) return E_OUTOFMEMORY;
+    arr[0] = IID_IActivationFactory;
+    *iid_count = 1;
+    *iids = arr;
+    return S_OK;
 }
 
 static HRESULT WINAPI factory_GetRuntimeClassName( IActivationFactory *iface, HSTRING *class_name )
 {
-    FIXME( "iface %p, class_name %p stub!\n", iface, class_name );
-    return E_NOTIMPL;
+    if (!class_name) return E_INVALIDARG;
+    return WindowsCreateString( RuntimeClass_Windows_UI_ViewManagement_UISettings,
+                                wcslen( RuntimeClass_Windows_UI_ViewManagement_UISettings ),
+                                class_name );
 }
 
 static HRESULT WINAPI factory_GetTrustLevel( IActivationFactory *iface, TrustLevel *trust_level )
@@ -604,6 +819,10 @@ static HRESULT WINAPI factory_ActivateInstance( IActivationFactory *iface, IInsp
     impl->IUISettings3_iface.lpVtbl = &uisettings3_vtbl;
     impl->IUISettings4_iface.lpVtbl = &uisettings4_vtbl;
     impl->IUISettings5_iface.lpVtbl = &uisettings5_vtbl;
+    impl->IUISettings6_iface.lpVtbl = &uisettings6_vtbl;
+    InitializeSRWLock( &impl->lock );
+    list_init( &impl->event_handlers );
+    impl->next_token = 0;
 
     if (FAILED(hr = weak_reference_source_init( &impl->weak_reference_source,
                                                 (IUnknown *)&impl->IUISettings_iface )))

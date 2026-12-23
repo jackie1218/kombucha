@@ -45,8 +45,356 @@ import "windows.storage.fileproperties.idl";
 import "windows.storage.streams.idl";
 import "windows.ui.idl";
 
+namespace Windows.Media.MediaProperties {
+    runtimeclass AudioEncodingProperties;
+}
+
 namespace Windows.Media.Core {
+    typedef enum MediaSourceState MediaSourceState;
+    typedef enum MediaTrackKind MediaTrackKind;
+    typedef enum TimedMetadataKind TimedMetadataKind;
+    typedef enum TimedMetadataTrackErrorCode TimedMetadataTrackErrorCode;
+    typedef enum TimedTextBoutenPosition TimedTextBoutenPosition;
+    typedef enum TimedTextBoutenType TimedTextBoutenType;
+    typedef enum TimedTextDisplayAlignment TimedTextDisplayAlignment;
+    typedef enum TimedTextFlowDirection TimedTextFlowDirection;
+    typedef enum TimedTextFontStyle TimedTextFontStyle;
+    typedef enum TimedTextLineAlignment TimedTextLineAlignment;
+    typedef enum TimedTextRubyAlign TimedTextRubyAlign;
+    typedef enum TimedTextRubyPosition TimedTextRubyPosition;
+    typedef enum TimedTextRubyReserve TimedTextRubyReserve;
+    typedef enum TimedTextScrollMode TimedTextScrollMode;
+    typedef enum TimedTextUnit TimedTextUnit;
+    typedef enum TimedTextWeight TimedTextWeight;
+    typedef enum TimedTextWrapping TimedTextWrapping;
+    typedef enum TimedTextWritingMode TimedTextWritingMode;
+
+    typedef struct TimedTextDouble TimedTextDouble;
+    typedef struct TimedTextPadding TimedTextPadding;
+    typedef struct TimedTextPoint TimedTextPoint;
+    typedef struct TimedTextSize TimedTextSize;
+
+    interface IAudioTrack;
+    interface IMediaCue;
+    interface IMediaCueEventArgs;
     interface IMediaSource;
+    interface IMediaSource2;
+    interface IMediaSource3;
+    interface IMediaSource4;
+    interface IMediaSource5;
+    interface IMediaSourceError;
+    interface IMediaSourceOpenOperationCompletedEventArgs;
+    interface IMediaSourceStateChangedEventArgs;
+    interface IMediaSourceStatics;
+    interface IMediaSourceStatics2;
+    interface IMediaSourceStatics3;
+    interface IMediaSourceStatics4;
+    interface IMediaTrack;
+    interface ISingleSelectMediaTrackList;
+    interface ITimedMetadataTrack;
+    interface ITimedMetadataTrack2;
+    interface ITimedMetadataTrackFactory;
+    interface ITimedTextBouten;
+    interface ITimedTextCue;
+    interface ITimedTextLine;
+    interface ITimedTextRegion;
+    interface ITimedTextRuby;
+    interface ITimedTextSource;
+    interface ITimedTextSourceResolveResultEventArgs;
+    interface ITimedTextSourceStatics;
+    interface ITimedTextSourceStatics2;
+    interface ITimedTextStyle;
+    interface ITimedTextStyle2;
+    interface ITimedTextStyle3;
+    interface ITimedTextSubformat;
+
+    runtimeclass AudioTrack;
+    runtimeclass MediaCueEventArgs;
+    runtimeclass MediaSource;
+    runtimeclass MediaSourceError;
+    runtimeclass MediaSourceOpenOperationCompletedEventArgs;
+    runtimeclass MediaSourceStateChangedEventArgs;
+    runtimeclass TimedMetadataTrack;
+    runtimeclass TimedTextBouten;
+    runtimeclass TimedTextCue;
+    runtimeclass TimedTextLine;
+    runtimeclass TimedTextRegion;
+    runtimeclass TimedTextRuby;
+    runtimeclass TimedTextSource;
+    runtimeclass TimedTextSourceResolveResultEventArgs;
+    runtimeclass TimedTextStyle;
+    runtimeclass TimedTextSubformat;
+
+    declare {
+        interface Windows.Foundation.Collections.IIterable<Windows.Media.Core.IMediaCue *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Media.Core.TimedMetadataTrack *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Media.Core.TimedTextLine *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Media.Core.TimedTextSource *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Media.Core.TimedTextSubformat *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Media.Core.IMediaCue *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Media.Core.TimedMetadataTrack *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Media.Core.TimedTextLine *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Media.Core.TimedTextSource *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Media.Core.TimedTextSubformat *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Media.Core.IMediaCue *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Media.Core.TimedMetadataTrack *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Media.Core.TimedTextLine *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Media.Core.TimedTextSource *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Media.Core.TimedTextSubformat *>;
+        interface Windows.Foundation.Collections.IVector<Windows.Media.Core.TimedMetadataTrack *>;
+        interface Windows.Foundation.Collections.IVector<Windows.Media.Core.TimedTextLine *>;
+        interface Windows.Foundation.Collections.IVector<Windows.Media.Core.TimedTextSource *>;
+        interface Windows.Foundation.Collections.IVector<Windows.Media.Core.TimedTextSubformat *>;
+        interface Windows.Foundation.Collections.IObservableVector<Windows.Media.Core.TimedMetadataTrack *>;
+        interface Windows.Foundation.Collections.IObservableVector<Windows.Media.Core.TimedTextSource *>;
+        interface Windows.Foundation.Collections.VectorChangedEventHandler<Windows.Media.Core.TimedMetadataTrack *>;
+        interface Windows.Foundation.Collections.VectorChangedEventHandler<Windows.Media.Core.TimedTextSource *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.Media.Core.AudioTrack *, IInspectable *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.Media.Core.ISingleSelectMediaTrackList *, IInspectable *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.Media.Core.MediaSource *, Windows.Media.Core.MediaSourceOpenOperationCompletedEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.Media.Core.MediaSource *, Windows.Media.Core.MediaSourceStateChangedEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.Media.Core.TimedMetadataTrack *, IInspectable *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.Media.Core.TimedMetadataTrack *, Windows.Media.Core.MediaCueEventArgs *>;
+        interface Windows.Foundation.TypedEventHandler<Windows.Media.Core.TimedTextSource *, Windows.Media.Core.TimedTextSourceResolveResultEventArgs *>;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 2.0)
+    ]
+    enum MediaSourceState
+    {
+        Initial = 0,
+        Opening = 1,
+        Opened  = 2,
+        Failed  = 3,
+        Closed  = 4,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum MediaTrackKind
+    {
+        Audio         = 0,
+        Video         = 1,
+        TimedMetadata = 2,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum TimedMetadataKind
+    {
+        Caption       = 0,
+        Chapter       = 1,
+        Custom        = 2,
+        Data          = 3,
+        Description   = 4,
+        Subtitle      = 5,
+        ImageSubtitle = 6,
+        Speech        = 7,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum TimedMetadataTrackErrorCode
+    {
+        None            = 0,
+        DataFormatError = 1,
+        NetworkError    = 2,
+        InternalError   = 3,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 6.0)
+    ]
+    enum TimedTextBoutenPosition
+    {
+        Before  = 0,
+        After   = 1,
+        Outside = 2,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 6.0)
+    ]
+    enum TimedTextBoutenType
+    {
+        None         = 0,
+        Auto         = 1,
+        FilledCircle = 2,
+        OpenCircle   = 3,
+        FilledDot    = 4,
+        OpenDot      = 5,
+        FilledSesame = 6,
+        OpenSesame   = 7,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum TimedTextDisplayAlignment
+    {
+        Before = 0,
+        After  = 1,
+        Center = 2,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum TimedTextFlowDirection
+    {
+        LeftToRight = 0,
+        RightToLeft = 1,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0)
+    ]
+    enum TimedTextFontStyle
+    {
+        Normal  = 0,
+        Oblique = 1,
+        Italic  = 2,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum TimedTextLineAlignment
+    {
+        Start  = 0,
+        End    = 1,
+        Center = 2,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 6.0)
+    ]
+    enum TimedTextRubyAlign
+    {
+        Center       = 0,
+        Start        = 1,
+        End          = 2,
+        SpaceAround  = 3,
+        SpaceBetween = 4,
+        WithBase     = 5,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 6.0)
+    ]
+    enum TimedTextRubyPosition
+    {
+        Before  = 0,
+        After   = 1,
+        Outside = 2,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 6.0)
+    ]
+    enum TimedTextRubyReserve
+    {
+        None    = 0,
+        Before  = 1,
+        After   = 2,
+        Both    = 3,
+        Outside = 4,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum TimedTextScrollMode
+    {
+        Popon  = 0,
+        Rollup = 1,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum TimedTextUnit
+    {
+        Pixels     = 0,
+        Percentage = 1,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum TimedTextWeight
+    {
+        Normal = 400,
+        Bold   = 700,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum TimedTextWrapping
+    {
+        NoWrap = 0,
+        Wrap   = 1,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum TimedTextWritingMode
+    {
+        LeftRightTopBottom = 0,
+        RightLeftTopBottom = 1,
+        TopBottomRightLeft = 2,
+        TopBottomLeftRight = 3,
+        LeftRight          = 4,
+        RightLeft          = 5,
+        TopBottom          = 6,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    struct TimedTextDouble
+    {
+        DOUBLE Value;
+        Windows.Media.Core.TimedTextUnit Unit;
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    struct TimedTextPadding
+    {
+        DOUBLE Before;
+        DOUBLE After;
+        DOUBLE Start;
+        DOUBLE End;
+        Windows.Media.Core.TimedTextUnit Unit;
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    struct TimedTextPoint
+    {
+        DOUBLE X;
+        DOUBLE Y;
+        Windows.Media.Core.TimedTextUnit Unit;
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    struct TimedTextSize
+    {
+        DOUBLE Height;
+        DOUBLE Width;
+        Windows.Media.Core.TimedTextUnit Unit;
+    };
 
     [
         contract(Windows.Foundation.UniversalApiContract, 1.0),
@@ -54,5 +402,641 @@ namespace Windows.Media.Core {
     ]
     interface IMediaSource : IInspectable
     {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(03e1fafc-c931-491a-b46b-c10ee8c256b7)
+    ]
+    interface IMediaTrack : IInspectable
+    {
+        [propget] HRESULT Id([out, retval] HSTRING *value);
+        [propget] HRESULT Language([out, retval] HSTRING *value);
+        [propget] HRESULT TrackKind([out, retval] Windows.Media.Core.MediaTrackKind *value);
+        [propput] HRESULT Label([in] HSTRING value);
+        [propget] HRESULT Label([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(77206f1f-c34f-494f-8077-2bad9ff4ecf1)
+    ]
+    interface ISingleSelectMediaTrackList : IInspectable
+    {
+        [eventadd] HRESULT SelectedIndexChanged([in] Windows.Foundation.TypedEventHandler<Windows.Media.Core.ISingleSelectMediaTrackList *, IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT SelectedIndexChanged([in] EventRegistrationToken token);
+        [propput] HRESULT SelectedIndex([in] INT32 value);
+        [propget] HRESULT SelectedIndex([out, retval] INT32 *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Media.Core.AudioTrack),
+        uuid(f23b6e77-3ef7-40de-b943-068b1321701d)
+    ]
+    interface IAudioTrack : IInspectable
+    {
+        [eventadd] HRESULT OpenFailed([in] Windows.Foundation.TypedEventHandler<Windows.Media.Core.AudioTrack *, IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT OpenFailed([in] EventRegistrationToken token);
+        HRESULT GetEncodingProperties([out, retval] Windows.Media.MediaProperties.AudioEncodingProperties **value);
+        [propget] HRESULT PlaybackItem([out, retval] IInspectable **value);
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+        [propget] HRESULT SupportInfo([out, retval] IInspectable **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(c7d15e5d-59dc-431f-a0ee-27744323b36d)
+    ]
+    interface IMediaCue : IInspectable
+    {
+        [propput] HRESULT StartTime([in] Windows.Foundation.TimeSpan value);
+        [propget] HRESULT StartTime([out, retval] Windows.Foundation.TimeSpan *value);
+        [propput] HRESULT Duration([in] Windows.Foundation.TimeSpan value);
+        [propget] HRESULT Duration([out, retval] Windows.Foundation.TimeSpan *value);
+        [propput] HRESULT Id([in] HSTRING value);
+        [propget] HRESULT Id([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Media.Core.MediaCueEventArgs),
+        uuid(d12f47f7-5fa4-4e68-9fe5-32160dcee57e)
+    ]
+    interface IMediaCueEventArgs : IInspectable
+    {
+        [propget] HRESULT Cue([out, retval] Windows.Media.Core.IMediaCue **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Media.Core.MediaSourceError),
+        uuid(5c0a8965-37c5-4e9d-8d21-1cdee90cecc6)
+    ]
+    interface IMediaSourceError : IInspectable
+    {
+        [propget] HRESULT ExtendedError([out, retval] HRESULT *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Media.Core.MediaSourceOpenOperationCompletedEventArgs),
+        uuid(fc682ceb-e281-477c-a8e0-1acd654114c8)
+    ]
+    interface IMediaSourceOpenOperationCompletedEventArgs : IInspectable
+    {
+        [propget] HRESULT Error([out, retval] Windows.Media.Core.MediaSourceError **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 2.0),
+        exclusiveto(Windows.Media.Core.MediaSourceStateChangedEventArgs),
+        uuid(0a30af82-9071-4bac-bc39-ca2a93b717a9)
+    ]
+    interface IMediaSourceStateChangedEventArgs : IInspectable
+    {
+        [propget] HRESULT OldState([out, retval] Windows.Media.Core.MediaSourceState *value);
+        [propget] HRESULT NewState([out, retval] Windows.Media.Core.MediaSourceState *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Media.Core.MediaSource),
+        uuid(2eb61048-655f-4c37-b813-b4e45dfa0abe)
+    ]
+    interface IMediaSource2 : IInspectable
+        requires Windows.Foundation.IClosable
+    {
+        [eventadd] HRESULT OpenOperationCompleted([in] Windows.Foundation.TypedEventHandler<Windows.Media.Core.MediaSource *, Windows.Media.Core.MediaSourceOpenOperationCompletedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT OpenOperationCompleted([in] EventRegistrationToken token);
+        [propget] HRESULT CustomProperties([out, retval] Windows.Foundation.Collections.ValueSet **value);
+        [propget] HRESULT Duration([out, retval] Windows.Foundation.IReference<Windows.Foundation.TimeSpan> **value);
+        [propget] HRESULT IsOpen([out, retval] boolean *value);
+        [propget] HRESULT ExternalTimedTextSources([out, retval] Windows.Foundation.Collections.IObservableVector<Windows.Media.Core.TimedTextSource *> **value);
+        [propget] HRESULT ExternalTimedMetadataTracks([out, retval] Windows.Foundation.Collections.IObservableVector<Windows.Media.Core.TimedMetadataTrack *> **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 2.0),
+        exclusiveto(Windows.Media.Core.MediaSource),
+        uuid(b59f0d9b-4b6e-41ed-bbb4-7c7509a994ad)
+    ]
+    interface IMediaSource3 : IInspectable
+        requires Windows.Media.Core.IMediaSource2, Windows.Foundation.IClosable
+    {
+        [eventadd] HRESULT StateChanged([in] Windows.Foundation.TypedEventHandler<Windows.Media.Core.MediaSource *, Windows.Media.Core.MediaSourceStateChangedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT StateChanged([in] EventRegistrationToken token);
+        [propget] HRESULT State([out, retval] Windows.Media.Core.MediaSourceState *value);
+        HRESULT Reset();
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.Media.Core.MediaSource),
+        uuid(bdafad57-8eff-4c63-85a6-84de0ae3e4f2)
+    ]
+    interface IMediaSource4 : IInspectable
+        requires Windows.Media.Core.IMediaSource3, Windows.Media.Core.IMediaSource2, Windows.Foundation.IClosable
+    {
+        [propget] HRESULT AdaptiveMediaSource([out, retval] IInspectable **value);
+        [propget] HRESULT MediaStreamSource([out, retval] IInspectable **value);
+        [propget] HRESULT MseStreamSource([out, retval] IInspectable **value);
+        [propget] HRESULT Uri([out, retval] Windows.Foundation.Uri **value);
+        HRESULT OpenAsync([out, retval] Windows.Foundation.IAsyncAction **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.Media.Core.MediaSource),
+        uuid(331a22ae-ed2e-4a22-94c8-b743a92b3022)
+    ]
+    interface IMediaSource5 : IInspectable
+    {
+        [propget] HRESULT DownloadOperation([out, retval] IInspectable **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Media.Core.MediaSource),
+        uuid(f77d6fa4-4652-410e-b1d8-e9a5e245a45c)
+    ]
+    interface IMediaSourceStatics : IInspectable
+    {
+        HRESULT CreateFromAdaptiveMediaSource([in] IInspectable *media_source, [out, retval] Windows.Media.Core.MediaSource **result);
+        HRESULT CreateFromMediaStreamSource([in] IInspectable *media_source, [out, retval] Windows.Media.Core.MediaSource **result);
+        HRESULT CreateFromMseStreamSource([in] IInspectable *media_source, [out, retval] Windows.Media.Core.MediaSource **result);
+        HRESULT CreateFromIMediaSource([in] Windows.Media.Core.IMediaSource *media_source, [out, retval] Windows.Media.Core.MediaSource **result);
+        HRESULT CreateFromStorageFile([in] Windows.Storage.IStorageFile *file, [out, retval] Windows.Media.Core.MediaSource **result);
+        HRESULT CreateFromStream([in] Windows.Storage.Streams.IRandomAccessStream *stream, [in] HSTRING content_type, [out, retval] Windows.Media.Core.MediaSource **result);
+        HRESULT CreateFromStreamReference([in] Windows.Storage.Streams.IRandomAccessStreamReference *stream, [in] HSTRING content_type, [out, retval] Windows.Media.Core.MediaSource **result);
+        HRESULT CreateFromUri([in] Windows.Foundation.Uri *uri, [out, retval] Windows.Media.Core.MediaSource **result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 2.0),
+        exclusiveto(Windows.Media.Core.MediaSource),
+        uuid(eee161a4-7f13-4896-b8cb-df0de5bcb9f1)
+    ]
+    interface IMediaSourceStatics2 : IInspectable
+    {
+        HRESULT CreateFromMediaBinder([in] IInspectable *binder, [out, retval] Windows.Media.Core.MediaSource **result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0),
+        exclusiveto(Windows.Media.Core.MediaSource),
+        uuid(453a30d6-2bea-4122-9f73-eace04526e35)
+    ]
+    interface IMediaSourceStatics3 : IInspectable
+    {
+        HRESULT CreateFromMediaFrameSource([in] IInspectable *frame_source, [out, retval] Windows.Media.Core.MediaSource **result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.Media.Core.MediaSource),
+        uuid(281b3bfc-e50a-4428-a500-9c4ed918d3f0)
+    ]
+    interface IMediaSourceStatics4 : IInspectable
+    {
+        HRESULT CreateFromDownloadOperation([in] IInspectable *download_operation, [out, retval] Windows.Media.Core.MediaSource **result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Media.Core.TimedMetadataTrack),
+        uuid(9e6aed9e-f67a-49a9-b330-cf03b0e9cf07)
+    ]
+    interface ITimedMetadataTrack : IInspectable
+        requires Windows.Media.Core.IMediaTrack
+    {
+        [eventadd] HRESULT CueEntered([in] Windows.Foundation.TypedEventHandler<Windows.Media.Core.TimedMetadataTrack *, Windows.Media.Core.MediaCueEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT CueEntered([in] EventRegistrationToken token);
+        [eventadd] HRESULT CueExited([in] Windows.Foundation.TypedEventHandler<Windows.Media.Core.TimedMetadataTrack *, Windows.Media.Core.MediaCueEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT CueExited([in] EventRegistrationToken token);
+        [eventadd] HRESULT TrackFailed([in] Windows.Foundation.TypedEventHandler<Windows.Media.Core.TimedMetadataTrack *, IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT TrackFailed([in] EventRegistrationToken token);
+        [propget] HRESULT Cues([out, retval] Windows.Foundation.Collections.IVectorView<Windows.Media.Core.IMediaCue *> **value);
+        [propget] HRESULT ActiveCues([out, retval] Windows.Foundation.Collections.IVectorView<Windows.Media.Core.IMediaCue *> **value);
+        [propget] HRESULT TimedMetadataKind([out, retval] Windows.Media.Core.TimedMetadataKind *value);
+        [propget] HRESULT DispatchType([out, retval] HSTRING *value);
+        HRESULT AddCue([in] Windows.Media.Core.IMediaCue *cue);
+        HRESULT RemoveCue([in] Windows.Media.Core.IMediaCue *cue);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.Media.Core.TimedMetadataTrack),
+        uuid(21b4b648-9f9d-40ba-a8f3-1a92753aef0b)
+    ]
+    interface ITimedMetadataTrack2 : IInspectable
+        requires Windows.Media.Core.ITimedMetadataTrack, Windows.Media.Core.IMediaTrack
+    {
+        [propget] HRESULT PlaybackItem([out, retval] IInspectable **value);
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Media.Core.TimedMetadataTrack),
+        uuid(8dd57611-97b3-4e1f-852c-0f482c81ad26)
+    ]
+    interface ITimedMetadataTrackFactory : IInspectable
+    {
+        HRESULT Create([in] HSTRING id, [in] HSTRING language, [in] Windows.Media.Core.TimedMetadataKind kind, [out, retval] Windows.Media.Core.TimedMetadataTrack **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 6.0),
+        exclusiveto(Windows.Media.Core.TimedTextBouten),
+        uuid(d9062783-5597-5092-820c-8f738e0f774a)
+    ]
+    interface ITimedTextBouten : IInspectable
+    {
+        [propget] HRESULT Type([out, retval] Windows.Media.Core.TimedTextBoutenType *value);
+        [propput] HRESULT Type([in] Windows.Media.Core.TimedTextBoutenType value);
+        [propget] HRESULT Color([out, retval] Windows.UI.Color *value);
+        [propput] HRESULT Color([in] Windows.UI.Color value);
+        [propget] HRESULT Position([out, retval] Windows.Media.Core.TimedTextBoutenPosition *value);
+        [propput] HRESULT Position([in] Windows.Media.Core.TimedTextBoutenPosition value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 6.0),
+        exclusiveto(Windows.Media.Core.TimedTextRuby),
+        uuid(10335c29-5b3c-5693-9959-d05a0bd24628)
+    ]
+    interface ITimedTextRuby : IInspectable
+    {
+        [propget] HRESULT Text([out, retval] HSTRING *value);
+        [propput] HRESULT Text([in] HSTRING value);
+        [propget] HRESULT Position([out, retval] Windows.Media.Core.TimedTextRubyPosition *value);
+        [propput] HRESULT Position([in] Windows.Media.Core.TimedTextRubyPosition value);
+        [propget] HRESULT Align([out, retval] Windows.Media.Core.TimedTextRubyAlign *value);
+        [propput] HRESULT Align([in] Windows.Media.Core.TimedTextRubyAlign value);
+        [propget] HRESULT Reserve([out, retval] Windows.Media.Core.TimedTextRubyReserve *value);
+        [propput] HRESULT Reserve([in] Windows.Media.Core.TimedTextRubyReserve value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Media.Core.TimedTextStyle),
+        uuid(1bb2384d-a825-40c2-a7f5-281eaedf3b55)
+    ]
+    interface ITimedTextStyle : IInspectable
+    {
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+        [propput] HRESULT Name([in] HSTRING value);
+        [propget] HRESULT FontFamily([out, retval] HSTRING *value);
+        [propput] HRESULT FontFamily([in] HSTRING value);
+        [propget] HRESULT FontSize([out, retval] Windows.Media.Core.TimedTextDouble *value);
+        [propput] HRESULT FontSize([in] Windows.Media.Core.TimedTextDouble value);
+        [propget] HRESULT FontWeight([out, retval] Windows.Media.Core.TimedTextWeight *value);
+        [propput] HRESULT FontWeight([in] Windows.Media.Core.TimedTextWeight value);
+        [propget] HRESULT Foreground([out, retval] Windows.UI.Color *value);
+        [propput] HRESULT Foreground([in] Windows.UI.Color value);
+        [propget] HRESULT Background([out, retval] Windows.UI.Color *value);
+        [propput] HRESULT Background([in] Windows.UI.Color value);
+        [propget] HRESULT IsBackgroundAlwaysShown([out, retval] boolean *value);
+        [propput] HRESULT IsBackgroundAlwaysShown([in] boolean value);
+        [propget] HRESULT FlowDirection([out, retval] Windows.Media.Core.TimedTextFlowDirection *value);
+        [propput] HRESULT FlowDirection([in] Windows.Media.Core.TimedTextFlowDirection value);
+        [propget] HRESULT LineAlignment([out, retval] Windows.Media.Core.TimedTextLineAlignment *value);
+        [propput] HRESULT LineAlignment([in] Windows.Media.Core.TimedTextLineAlignment value);
+        [propget] HRESULT OutlineColor([out, retval] Windows.UI.Color *value);
+        [propput] HRESULT OutlineColor([in] Windows.UI.Color value);
+        [propget] HRESULT OutlineThickness([out, retval] Windows.Media.Core.TimedTextDouble *value);
+        [propput] HRESULT OutlineThickness([in] Windows.Media.Core.TimedTextDouble value);
+        [propget] HRESULT OutlineRadius([out, retval] Windows.Media.Core.TimedTextDouble *value);
+        [propput] HRESULT OutlineRadius([in] Windows.Media.Core.TimedTextDouble value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0),
+        exclusiveto(Windows.Media.Core.TimedTextStyle),
+        uuid(655f492d-6111-4787-89cc-686fece57e14)
+    ]
+    interface ITimedTextStyle2 : IInspectable
+    {
+        [propget] HRESULT FontStyle([out, retval] Windows.Media.Core.TimedTextFontStyle *value);
+        [propput] HRESULT FontStyle([in] Windows.Media.Core.TimedTextFontStyle value);
+        [propget] HRESULT IsUnderlineEnabled([out, retval] boolean *value);
+        [propput] HRESULT IsUnderlineEnabled([in] boolean value);
+        [propget] HRESULT IsLineThroughEnabled([out, retval] boolean *value);
+        [propput] HRESULT IsLineThroughEnabled([in] boolean value);
+        [propget] HRESULT IsOverlineEnabled([out, retval] boolean *value);
+        [propput] HRESULT IsOverlineEnabled([in] boolean value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 6.0),
+        exclusiveto(Windows.Media.Core.TimedTextStyle),
+        uuid(f803f93b-3e99-595e-bbb7-78a2fa13c270)
+    ]
+    interface ITimedTextStyle3 : IInspectable
+    {
+        [propget] HRESULT Ruby([out, retval] Windows.Media.Core.TimedTextRuby **value);
+        [propget] HRESULT Bouten([out, retval] Windows.Media.Core.TimedTextBouten **value);
+        [propget] HRESULT IsTextCombined([out, retval] boolean *value);
+        [propput] HRESULT IsTextCombined([in] boolean value);
+        [propget] HRESULT FontAngleInDegrees([out, retval] DOUBLE *value);
+        [propput] HRESULT FontAngleInDegrees([in] DOUBLE value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Media.Core.TimedTextRegion),
+        uuid(1ed0881f-8a06-4222-9f59-b21bf40124b4)
+    ]
+    interface ITimedTextRegion : IInspectable
+    {
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+        [propput] HRESULT Name([in] HSTRING value);
+        [propget] HRESULT Position([out, retval] Windows.Media.Core.TimedTextPoint *value);
+        [propput] HRESULT Position([in] Windows.Media.Core.TimedTextPoint value);
+        [propget] HRESULT Extent([out, retval] Windows.Media.Core.TimedTextSize *value);
+        [propput] HRESULT Extent([in] Windows.Media.Core.TimedTextSize value);
+        [propget] HRESULT Background([out, retval] Windows.UI.Color *value);
+        [propput] HRESULT Background([in] Windows.UI.Color value);
+        [propget] HRESULT WritingMode([out, retval] Windows.Media.Core.TimedTextWritingMode *value);
+        [propput] HRESULT WritingMode([in] Windows.Media.Core.TimedTextWritingMode value);
+        [propget] HRESULT DisplayAlignment([out, retval] Windows.Media.Core.TimedTextDisplayAlignment *value);
+        [propput] HRESULT DisplayAlignment([in] Windows.Media.Core.TimedTextDisplayAlignment value);
+        [propget] HRESULT LineHeight([out, retval] Windows.Media.Core.TimedTextDouble *value);
+        [propput] HRESULT LineHeight([in] Windows.Media.Core.TimedTextDouble value);
+        [propget] HRESULT IsOverflowClipped([out, retval] boolean *value);
+        [propput] HRESULT IsOverflowClipped([in] boolean value);
+        [propget] HRESULT Padding([out, retval] Windows.Media.Core.TimedTextPadding *value);
+        [propput] HRESULT Padding([in] Windows.Media.Core.TimedTextPadding value);
+        [propget] HRESULT TextWrapping([out, retval] Windows.Media.Core.TimedTextWrapping *value);
+        [propput] HRESULT TextWrapping([in] Windows.Media.Core.TimedTextWrapping value);
+        [propget] HRESULT ZIndex([out, retval] INT32 *value);
+        [propput] HRESULT ZIndex([in] INT32 value);
+        [propget] HRESULT ScrollMode([out, retval] Windows.Media.Core.TimedTextScrollMode *value);
+        [propput] HRESULT ScrollMode([in] Windows.Media.Core.TimedTextScrollMode value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Media.Core.TimedTextSubformat),
+        uuid(d713502f-3261-4722-a0c2-b937b2390f14)
+    ]
+    interface ITimedTextSubformat : IInspectable
+    {
+        [propget] HRESULT StartIndex([out, retval] INT32 *value);
+        [propput] HRESULT StartIndex([in] INT32 value);
+        [propget] HRESULT Length([out, retval] INT32 *value);
+        [propput] HRESULT Length([in] INT32 value);
+        [propget] HRESULT SubformatStyle([out, retval] Windows.Media.Core.TimedTextStyle **value);
+        [propput] HRESULT SubformatStyle([in] Windows.Media.Core.TimedTextStyle *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Media.Core.TimedTextLine),
+        uuid(978d7ce2-7308-4c66-be50-65777289f5df)
+    ]
+    interface ITimedTextLine : IInspectable
+    {
+        [propget] HRESULT Text([out, retval] HSTRING *value);
+        [propput] HRESULT Text([in] HSTRING value);
+        [propget] HRESULT Subformats([out, retval] Windows.Foundation.Collections.IVector<Windows.Media.Core.TimedTextSubformat *> **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Media.Core.TimedTextCue),
+        uuid(51c79e51-3b86-494d-b359-bb2ea7aca9a9)
+    ]
+    interface ITimedTextCue : IInspectable
+        requires Windows.Media.Core.IMediaCue
+    {
+        [propget] HRESULT CueRegion([out, retval] Windows.Media.Core.TimedTextRegion **value);
+        [propput] HRESULT CueRegion([in] Windows.Media.Core.TimedTextRegion *value);
+        [propget] HRESULT CueStyle([out, retval] Windows.Media.Core.TimedTextStyle **value);
+        [propput] HRESULT CueStyle([in] Windows.Media.Core.TimedTextStyle *value);
+        [propget] HRESULT Lines([out, retval] Windows.Foundation.Collections.IVector<Windows.Media.Core.TimedTextLine *> **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Media.Core.TimedTextSourceResolveResultEventArgs),
+        uuid(48907c9c-dcd8-4c33-9ad3-6cdce7b1c566)
+    ]
+    interface ITimedTextSourceResolveResultEventArgs : IInspectable
+    {
+        [propget] HRESULT Error([out, retval] IInspectable **value);
+        [propget] HRESULT Tracks([out, retval] Windows.Foundation.Collections.IVectorView<Windows.Media.Core.TimedMetadataTrack *> **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Media.Core.TimedTextSource),
+        uuid(c4ed9ba6-101f-404d-a949-82f33fcd93b7)
+    ]
+    interface ITimedTextSource : IInspectable
+    {
+        [eventadd] HRESULT Resolved([in] Windows.Foundation.TypedEventHandler<Windows.Media.Core.TimedTextSource *, Windows.Media.Core.TimedTextSourceResolveResultEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT Resolved([in] EventRegistrationToken token);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Media.Core.TimedTextSource),
+        uuid(7e311853-9aba-4ac4-bb98-2fb176c3bfdd)
+    ]
+    interface ITimedTextSourceStatics : IInspectable
+    {
+        [overload("CreateFromStream")] HRESULT CreateFromStream([in] Windows.Storage.Streams.IRandomAccessStream *stream, [out, retval] Windows.Media.Core.TimedTextSource **value);
+        [overload("CreateFromUri")] HRESULT CreateFromUri([in] Windows.Foundation.Uri *uri, [out, retval] Windows.Media.Core.TimedTextSource **value);
+        [overload("CreateFromStream")] HRESULT CreateFromStreamWithLanguage([in] Windows.Storage.Streams.IRandomAccessStream *stream, [in] HSTRING default_language, [out, retval] Windows.Media.Core.TimedTextSource **value);
+        [overload("CreateFromUri")] HRESULT CreateFromUriWithLanguage([in] Windows.Foundation.Uri *uri, [in] HSTRING default_language, [out, retval] Windows.Media.Core.TimedTextSource **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 2.0),
+        exclusiveto(Windows.Media.Core.TimedTextSource),
+        uuid(b66b7602-923e-43fa-9633-587075812db5)
+    ]
+    interface ITimedTextSourceStatics2 : IInspectable
+    {
+        [overload("CreateFromStreamWithIndex")] HRESULT CreateFromStreamWithIndex([in] Windows.Storage.Streams.IRandomAccessStream *stream, [in] Windows.Storage.Streams.IRandomAccessStream *index_stream, [out, retval] Windows.Media.Core.TimedTextSource **value);
+        [overload("CreateFromUriWithIndex")] HRESULT CreateFromUriWithIndex([in] Windows.Foundation.Uri *uri, [in] Windows.Foundation.Uri *index_uri, [out, retval] Windows.Media.Core.TimedTextSource **value);
+        [overload("CreateFromStreamWithIndex")] HRESULT CreateFromStreamWithIndexAndLanguage([in] Windows.Storage.Streams.IRandomAccessStream *stream, [in] Windows.Storage.Streams.IRandomAccessStream *index_stream, [in] HSTRING default_language, [out, retval] Windows.Media.Core.TimedTextSource **value);
+        [overload("CreateFromUriWithIndex")] HRESULT CreateFromUriWithIndexAndLanguage([in] Windows.Foundation.Uri *uri, [in] Windows.Foundation.Uri *index_uri, [in] HSTRING default_language, [out, retval] Windows.Media.Core.TimedTextSource **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass AudioTrack
+    {
+        [default] interface Windows.Media.Core.IMediaTrack;
+        [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Media.Core.IAudioTrack;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass MediaCueEventArgs
+    {
+        [default] interface Windows.Media.Core.IMediaCueEventArgs;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass MediaSourceError
+    {
+        [default] interface Windows.Media.Core.IMediaSourceError;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass MediaSourceOpenOperationCompletedEventArgs
+    {
+        [default] interface Windows.Media.Core.IMediaSourceOpenOperationCompletedEventArgs;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 2.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass MediaSourceStateChangedEventArgs
+    {
+        [default] interface Windows.Media.Core.IMediaSourceStateChangedEventArgs;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.Media.Core.IMediaSourceStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.Media.Core.IMediaSourceStatics2, Windows.Foundation.UniversalApiContract, 2.0),
+        static(Windows.Media.Core.IMediaSourceStatics3, Windows.Foundation.UniversalApiContract, 4.0),
+        static(Windows.Media.Core.IMediaSourceStatics4, Windows.Foundation.UniversalApiContract, 5.0),
+        threading(both)
+    ]
+    runtimeclass MediaSource
+    {
+        [default] interface Windows.Media.Core.IMediaSource2;
+        interface Windows.Foundation.IClosable;
+        [contract(Windows.Foundation.UniversalApiContract, 2.0)] interface Windows.Media.Core.IMediaSource3;
+        [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.Media.Core.IMediaSource4;
+        [contract(Windows.Foundation.UniversalApiContract, 5.0)] interface Windows.Media.Core.IMediaSource5;
+    }
+
+    [
+        activatable(Windows.Media.Core.ITimedMetadataTrackFactory, Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass TimedMetadataTrack
+    {
+        [default] interface Windows.Media.Core.ITimedMetadataTrack;
+        interface Windows.Media.Core.IMediaTrack;
+        [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.Media.Core.ITimedMetadataTrack2;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 6.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass TimedTextBouten
+    {
+        [default] interface Windows.Media.Core.ITimedTextBouten;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 6.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass TimedTextRuby
+    {
+        [default] interface Windows.Media.Core.ITimedTextRuby;
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass TimedTextCue
+    {
+        [default] interface Windows.Media.Core.ITimedTextCue;
+        interface Windows.Media.Core.IMediaCue;
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass TimedTextLine
+    {
+        [default] interface Windows.Media.Core.ITimedTextLine;
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass TimedTextRegion
+    {
+        [default] interface Windows.Media.Core.ITimedTextRegion;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.Media.Core.ITimedTextSourceStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.Media.Core.ITimedTextSourceStatics2, Windows.Foundation.UniversalApiContract, 2.0),
+        threading(both)
+    ]
+    runtimeclass TimedTextSource
+    {
+        [default] interface Windows.Media.Core.ITimedTextSource;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass TimedTextSourceResolveResultEventArgs
+    {
+        [default] interface Windows.Media.Core.ITimedTextSourceResolveResultEventArgs;
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass TimedTextStyle
+    {
+        [default] interface Windows.Media.Core.ITimedTextStyle;
+        [contract(Windows.Foundation.UniversalApiContract, 4.0)] interface Windows.Media.Core.ITimedTextStyle2;
+        [contract(Windows.Foundation.UniversalApiContract, 6.0)] interface Windows.Media.Core.ITimedTextStyle3;
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 1.0),
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass TimedTextSubformat
+    {
+        [default] interface Windows.Media.Core.ITimedTextSubformat;
     }
 }

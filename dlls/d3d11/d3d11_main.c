@@ -157,6 +157,8 @@ HRESULT WINAPI D3D11CoreCreateDevice(IDXGIFactory *factory, IDXGIAdapter *adapte
         return E_FAIL;
     }
 
+    impl_from_ID3D11Device(*device)->creation_flags = flags;
+
     if (!(d3d_device = impl_from_ID3D11Device(*device)))
     {
         ERR("Failed to retrieve device impl, returning E_FAIL.\n");

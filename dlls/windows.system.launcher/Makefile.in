@@ -1,0 +1,6 @@
+MODULE  = windows.system.launcher.dll
+IMPORTS = combase shell32 shlwapi advapi32
+
+SOURCES = \
+	classes.idl \
+	main.c

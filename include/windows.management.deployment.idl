@@ -1,5 +1,6 @@
 /*
  * Copyright 2023 Rémi Bernon for CodeWeavers
+ * Copyright 2026 Wine contributors
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -25,35 +26,86 @@ import "windows.applicationmodel.idl";
 
 namespace Windows.Management.Deployment {
 
+    typedef enum AddPackageByAppInstallerOptions AddPackageByAppInstallerOptions;
     typedef enum DeploymentOptions DeploymentOptions;
     typedef enum DeploymentProgressState DeploymentProgressState;
     typedef enum PackageInstallState PackageInstallState;
+    typedef enum PackageOperationPriority PackageOperationPriority;
     typedef enum PackageState PackageState;
+    typedef enum PackageStatus PackageStatus;
+    typedef enum PackageStubPreference PackageStubPreference;
     typedef enum PackageTypes PackageTypes;
     typedef enum RemovalOptions RemovalOptions;
+    typedef enum StubPackageOption StubPackageOption;
 
     typedef struct DeploymentProgress DeploymentProgress;
 
+    interface IAddPackageOptions;
+    interface IAddPackageOptions2;
+    interface IAddPackageOptions3;
     interface IDeploymentResult;
+    interface IDeploymentResult2;
     interface IPackageManager;
     interface IPackageManager2;
+    interface IPackageManager3;
+    interface IPackageManager4;
+    interface IPackageManager9;
     interface IPackageUserInformation;
+    interface IPackageVolume;
+    interface IPackageVolume2;
+    interface IRegisterPackageOptions;
+    interface IRemovePackageOptions;
+    interface IStagePackageOptions;
 
+    runtimeclass AddPackageOptions;
     runtimeclass DeploymentResult;
     runtimeclass PackageManager;
     runtimeclass PackageUserInformation;
+    runtimeclass PackageVolume;
+    runtimeclass RegisterPackageOptions;
+    runtimeclass RemovePackageOptions;
+    runtimeclass StagePackageOptions;
 
     declare {
         interface Windows.Foundation.Collections.IIterable<Windows.Foundation.Uri *>;
         interface Windows.Foundation.Collections.IIterator<Windows.Foundation.Uri *>;
+        interface Windows.Foundation.Collections.IVector<Windows.Foundation.Uri *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Foundation.Uri *>;
+        interface Windows.Foundation.Collections.IKeyValuePair<Windows.Foundation.Uri *, HSTRING>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Foundation.Collections.IKeyValuePair<Windows.Foundation.Uri *, HSTRING> *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Foundation.Collections.IKeyValuePair<Windows.Foundation.Uri *, HSTRING> *>;
+        interface Windows.Foundation.Collections.IMap<Windows.Foundation.Uri *, HSTRING>;
+        interface Windows.Foundation.Collections.IMapView<Windows.Foundation.Uri *, HSTRING>;
         interface Windows.Foundation.Collections.IIterable<Windows.ApplicationModel.Package *>;
         interface Windows.Foundation.Collections.IIterator<Windows.ApplicationModel.Package *>;
+        interface Windows.Foundation.Collections.IVector<Windows.ApplicationModel.Package *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.Package *>;
         interface Windows.Foundation.Collections.IIterable<Windows.Management.Deployment.PackageUserInformation *>;
         interface Windows.Foundation.Collections.IIterator<Windows.Management.Deployment.PackageUserInformation *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Management.Deployment.PackageVolume *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Management.Deployment.PackageVolume *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Management.Deployment.PackageVolume *>;
+        interface Windows.Foundation.IAsyncOperation<UINT64>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<UINT64>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Management.Deployment.PackageVolume *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Management.Deployment.PackageVolume *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.Management.Deployment.PackageVolume *> *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVectorView<Windows.Management.Deployment.PackageVolume *> *>;
         interface Windows.Foundation.IAsyncOperationWithProgress<Windows.Management.Deployment.DeploymentResult *, Windows.Management.Deployment.DeploymentProgress>;
         interface Windows.Foundation.AsyncOperationProgressHandler<Windows.Management.Deployment.DeploymentResult *, Windows.Management.Deployment.DeploymentProgress>;
         interface Windows.Foundation.AsyncOperationWithProgressCompletedHandler<Windows.Management.Deployment.DeploymentResult *, Windows.Management.Deployment.DeploymentProgress>;
     }
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0)]
+    [flags]
+    enum AddPackageByAppInstallerOptions
+    {
+        None                     = 0x0,
+        InstallAllResources      = 0x20,
+        ForceTargetAppShutdown   = 0x40,
+        RequiredContentGroupOnly = 0x100,
+        LimitToExistingPackages  = 0x200,
+    };
 
     [contract(Windows.Foundation.UniversalApiContract, 1.0)]
     [flags]
@@ -93,6 +145,14 @@ namespace Windows.Management.Deployment {
         Paused       = 6,
     };
 
+    [contract(Windows.Foundation.UniversalApiContract, 14.0)]
+    enum PackageOperationPriority
+    {
+        Low    = 0,
+        Normal = 1,
+        High   = 2,
+    };
+
     [contract(Windows.Foundation.UniversalApiContract, 1.0)]
     enum PackageState
     {
@@ -100,6 +160,24 @@ namespace Windows.Management.Deployment {
         LicenseInvalid = 1,
         Modified       = 2,
         Tampered       = 3,
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    [flags]
+    enum PackageStatus
+    {
+        OK           = 0x0,
+        LicenseIssue = 0x1,
+        Modified     = 0x2,
+        Tampered     = 0x4,
+        Disabled     = 0x8,
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 10.0)]
+    enum PackageStubPreference
+    {
+        Full = 0,
+        Stub = 1,
     };
 
     [contract(Windows.Foundation.UniversalApiContract, 1.0)]
@@ -123,12 +201,23 @@ namespace Windows.Management.Deployment {
     [flags]
     enum RemovalOptions
     {
-        None                            = 0x0,
-        PreserveApplicationData         = 0x1000,
+        None                               = 0x0,
+        PreserveApplicationData            = 0x1000,
         [contract(Windows.Foundation.UniversalApiContract, 10.0)]
-        PreserveRoamableApplicationData = 0x80,
+        PreserveRoamableApplicationData    = 0x80,
+        [contract(Windows.Foundation.UniversalApiContract, 14.0)]
+        DeferRemovalWhenPackagesAreInUse   = 0x2000,
         [contract(Windows.Foundation.UniversalApiContract, 7.0)]
-        RemoveForAllUsers               = 0x80000,
+        RemoveForAllUsers                  = 0x80000,
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 10.0)]
+    enum StubPackageOption
+    {
+        Default       = 0,
+        InstallFull   = 1,
+        InstallStub   = 2,
+        UsePreference = 3,
     };
 
     [contract(Windows.Foundation.UniversalApiContract, 1.0)]
@@ -148,6 +237,230 @@ namespace Windows.Management.Deployment {
         [propget] HRESULT ErrorText([out, retval] HSTRING *value);
         [propget] HRESULT ActivityId([out, retval] GUID *value);
         [propget] HRESULT ExtendedErrorCode([out, retval] HRESULT *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0),
+        exclusiveto(Windows.Management.Deployment.DeploymentResult),
+        uuid(fc0e715c-5a01-4bd7-bcf1-381c8c82e04a)
+    ]
+    interface IDeploymentResult2 : IInspectable
+    {
+        [propget] HRESULT IsRegistered([out, retval] boolean *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Management.Deployment.PackageVolume),
+        uuid(cf2672c3-1a40-4450-9739-2ace2e898853)
+    ]
+    interface IPackageVolume : IInspectable
+    {
+        [propget] HRESULT IsOffline([out, retval] boolean *value);
+        [propget] HRESULT IsSystemVolume([out, retval] boolean *value);
+        [propget] HRESULT MountPoint([out, retval] HSTRING *value);
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+        [propget] HRESULT PackageStorePath([out, retval] HSTRING *value);
+        [propget] HRESULT SupportsHardLinks([out, retval] boolean *value);
+        [overload("FindPackages")]
+        HRESULT FindPackages([out, retval] Windows.Foundation.Collections.IVector<Windows.ApplicationModel.Package *> **value);
+        [overload("FindPackages")]
+        HRESULT FindPackagesByNamePublisher([in] HSTRING package_name, [in] HSTRING package_publisher,
+                                            [out, retval] Windows.Foundation.Collections.IVector<Windows.ApplicationModel.Package *> **value);
+        [overload("FindPackages")]
+        HRESULT FindPackagesByPackageFamilyName([in] HSTRING package_family_name,
+                                                [out, retval] Windows.Foundation.Collections.IVector<Windows.ApplicationModel.Package *> **value);
+        [overload("FindPackagesWithPackageTypes")]
+        HRESULT FindPackagesWithPackageTypes([in] Windows.Management.Deployment.PackageTypes package_types,
+                                             [out, retval] Windows.Foundation.Collections.IVector<Windows.ApplicationModel.Package *> **value);
+        [overload("FindPackagesWithPackageTypes")]
+        HRESULT FindPackagesByNamePublisherWithPackageTypes([in] Windows.Management.Deployment.PackageTypes package_types,
+                                                            [in] HSTRING package_name, [in] HSTRING package_publisher,
+                                                            [out, retval] Windows.Foundation.Collections.IVector<Windows.ApplicationModel.Package *> **value);
+        [overload("FindPackagesWithPackageTypes")]
+        HRESULT FindPackagesByPackageFamilyNameWithPackageTypes([in] Windows.Management.Deployment.PackageTypes package_types,
+                                                                [in] HSTRING package_family_name,
+                                                                [out, retval] Windows.Foundation.Collections.IVector<Windows.ApplicationModel.Package *> **value);
+        HRESULT FindPackageByPackageFullName([in] HSTRING package_full_name,
+                                             [out, retval] Windows.Foundation.Collections.IVector<Windows.ApplicationModel.Package *> **value);
+        [overload("FindPackagesForUser")]
+        HRESULT FindPackagesByUserSecurityId([in] HSTRING user_security_id,
+                                             [out, retval] Windows.Foundation.Collections.IVector<Windows.ApplicationModel.Package *> **value);
+        [overload("FindPackagesForUser")]
+        HRESULT FindPackagesByUserSecurityIdNamePublisher([in] HSTRING user_security_id,
+                                                          [in] HSTRING package_name, [in] HSTRING package_publisher,
+                                                          [out, retval] Windows.Foundation.Collections.IVector<Windows.ApplicationModel.Package *> **value);
+        [overload("FindPackagesForUser")]
+        HRESULT FindPackagesByUserSecurityIdPackageFamilyName([in] HSTRING user_security_id,
+                                                              [in] HSTRING package_family_name,
+                                                              [out, retval] Windows.Foundation.Collections.IVector<Windows.ApplicationModel.Package *> **value);
+        [overload("FindPackagesForUserWithPackageTypes")]
+        HRESULT FindPackagesByUserSecurityIdWithPackageTypes([in] HSTRING user_security_id,
+                                                             [in] Windows.Management.Deployment.PackageTypes package_types,
+                                                             [out, retval] Windows.Foundation.Collections.IVector<Windows.ApplicationModel.Package *> **value);
+        [overload("FindPackagesForUserWithPackageTypes")]
+        HRESULT FindPackagesByUserSecurityIdNamePublisherWithPackageTypes([in] HSTRING user_security_id,
+                                                                          [in] Windows.Management.Deployment.PackageTypes package_types,
+                                                                          [in] HSTRING package_name, [in] HSTRING package_publisher,
+                                                                          [out, retval] Windows.Foundation.Collections.IVector<Windows.ApplicationModel.Package *> **value);
+        [overload("FindPackagesForUserWithPackageTypes")]
+        HRESULT FindPackagesByUserSecurityIdPackageFamilyNameWithPackageTypes([in] HSTRING user_security_id,
+                                                                              [in] Windows.Management.Deployment.PackageTypes package_types,
+                                                                              [in] HSTRING package_family_name,
+                                                                              [out, retval] Windows.Foundation.Collections.IVector<Windows.ApplicationModel.Package *> **value);
+        HRESULT FindPackageByUserSecurityIdPackageFullName([in] HSTRING user_security_id, [in] HSTRING package_full_name,
+                                                           [out, retval] Windows.Foundation.Collections.IVector<Windows.ApplicationModel.Package *> **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0),
+        exclusiveto(Windows.Management.Deployment.PackageVolume),
+        uuid(46abcf2e-9dd4-47a2-ab8c-c6408349bcd8)
+    ]
+    interface IPackageVolume2 : IInspectable
+    {
+        [propget] HRESULT IsFullTrustPackageSupported([out, retval] boolean *value);
+        [propget] HRESULT IsAppxInstallSupported([out, retval] boolean *value);
+        HRESULT GetAvailableSpaceAsync([out, retval] Windows.Foundation.IAsyncOperation<UINT64> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 10.0),
+        exclusiveto(Windows.Management.Deployment.AddPackageOptions),
+        uuid(05cee018-f68f-422b-95a4-66679ec77fc0)
+    ]
+    interface IAddPackageOptions : IInspectable
+    {
+        [propget] HRESULT DependencyPackageUris([out, retval] Windows.Foundation.Collections.IVector<Windows.Foundation.Uri *> **value);
+        [propget] HRESULT TargetVolume([out, retval] Windows.Management.Deployment.PackageVolume **value);
+        [propput] HRESULT TargetVolume([in] Windows.Management.Deployment.PackageVolume *value);
+        [propget] HRESULT OptionalPackageFamilyNames([out, retval] Windows.Foundation.Collections.IVector<HSTRING> **value);
+        [propget] HRESULT OptionalPackageUris([out, retval] Windows.Foundation.Collections.IVector<Windows.Foundation.Uri *> **value);
+        [propget] HRESULT RelatedPackageUris([out, retval] Windows.Foundation.Collections.IVector<Windows.Foundation.Uri *> **value);
+        [propget] HRESULT ExternalLocationUri([out, retval] Windows.Foundation.Uri **value);
+        [propput] HRESULT ExternalLocationUri([in] Windows.Foundation.Uri *value);
+        [propget] HRESULT StubPackageOption([out, retval] Windows.Management.Deployment.StubPackageOption *value);
+        [propput] HRESULT StubPackageOption([in] Windows.Management.Deployment.StubPackageOption value);
+        [propget] HRESULT DeveloperMode([out, retval] boolean *value);
+        [propput] HRESULT DeveloperMode([in] boolean value);
+        [propget] HRESULT ForceAppShutdown([out, retval] boolean *value);
+        [propput] HRESULT ForceAppShutdown([in] boolean value);
+        [propget] HRESULT ForceTargetAppShutdown([out, retval] boolean *value);
+        [propput] HRESULT ForceTargetAppShutdown([in] boolean value);
+        [propget] HRESULT ForceUpdateFromAnyVersion([out, retval] boolean *value);
+        [propput] HRESULT ForceUpdateFromAnyVersion([in] boolean value);
+        [propget] HRESULT InstallAllResources([out, retval] boolean *value);
+        [propput] HRESULT InstallAllResources([in] boolean value);
+        [propget] HRESULT RequiredContentGroupOnly([out, retval] boolean *value);
+        [propput] HRESULT RequiredContentGroupOnly([in] boolean value);
+        [propget] HRESULT RetainFilesOnFailure([out, retval] boolean *value);
+        [propput] HRESULT RetainFilesOnFailure([in] boolean value);
+        [propget] HRESULT StageInPlace([out, retval] boolean *value);
+        [propput] HRESULT StageInPlace([in] boolean value);
+        [propget] HRESULT AllowUnsigned([out, retval] boolean *value);
+        [propput] HRESULT AllowUnsigned([in] boolean value);
+        [propget] HRESULT DeferRegistrationWhenPackagesAreInUse([out, retval] boolean *value);
+        [propput] HRESULT DeferRegistrationWhenPackagesAreInUse([in] boolean value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 14.0),
+        exclusiveto(Windows.Management.Deployment.AddPackageOptions),
+        uuid(ee515828-bf33-40f7-84af-1b6fad2919d7)
+    ]
+    interface IAddPackageOptions2 : IInspectable
+    {
+        [propget] HRESULT ExpectedDigests([out, retval] Windows.Foundation.Collections.IMap<Windows.Foundation.Uri *, HSTRING> **value);
+        [propget] HRESULT LimitToExistingPackages([out, retval] boolean *value);
+        [propput] HRESULT LimitToExistingPackages([in] boolean value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 14.0),
+        exclusiveto(Windows.Management.Deployment.AddPackageOptions),
+        uuid(cba622a7-aa31-45ab-8b88-40d08b0a8b27)
+    ]
+    interface IAddPackageOptions3 : IInspectable
+    {
+        [propget] HRESULT PackageOperationPriority([out, retval] Windows.Management.Deployment.PackageOperationPriority *value);
+        [propput] HRESULT PackageOperationPriority([in] Windows.Management.Deployment.PackageOperationPriority value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 10.0),
+        exclusiveto(Windows.Management.Deployment.StagePackageOptions),
+        uuid(0b110c9c-b95d-4c56-bd36-6d656800d06b)
+    ]
+    interface IStagePackageOptions : IInspectable
+    {
+        [propget] HRESULT DependencyPackageUris([out, retval] Windows.Foundation.Collections.IVector<Windows.Foundation.Uri *> **value);
+        [propget] HRESULT TargetVolume([out, retval] Windows.Management.Deployment.PackageVolume **value);
+        [propput] HRESULT TargetVolume([in] Windows.Management.Deployment.PackageVolume *value);
+        [propget] HRESULT OptionalPackageFamilyNames([out, retval] Windows.Foundation.Collections.IVector<HSTRING> **value);
+        [propget] HRESULT OptionalPackageUris([out, retval] Windows.Foundation.Collections.IVector<Windows.Foundation.Uri *> **value);
+        [propget] HRESULT RelatedPackageUris([out, retval] Windows.Foundation.Collections.IVector<Windows.Foundation.Uri *> **value);
+        [propget] HRESULT ExternalLocationUri([out, retval] Windows.Foundation.Uri **value);
+        [propput] HRESULT ExternalLocationUri([in] Windows.Foundation.Uri *value);
+        [propget] HRESULT StubPackageOption([out, retval] Windows.Management.Deployment.StubPackageOption *value);
+        [propput] HRESULT StubPackageOption([in] Windows.Management.Deployment.StubPackageOption value);
+        [propget] HRESULT DeveloperMode([out, retval] boolean *value);
+        [propput] HRESULT DeveloperMode([in] boolean value);
+        [propget] HRESULT ForceUpdateFromAnyVersion([out, retval] boolean *value);
+        [propput] HRESULT ForceUpdateFromAnyVersion([in] boolean value);
+        [propget] HRESULT InstallAllResources([out, retval] boolean *value);
+        [propput] HRESULT InstallAllResources([in] boolean value);
+        [propget] HRESULT RequiredContentGroupOnly([out, retval] boolean *value);
+        [propput] HRESULT RequiredContentGroupOnly([in] boolean value);
+        [propget] HRESULT StageInPlace([out, retval] boolean *value);
+        [propput] HRESULT StageInPlace([in] boolean value);
+        [propget] HRESULT AllowUnsigned([out, retval] boolean *value);
+        [propput] HRESULT AllowUnsigned([in] boolean value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 10.0),
+        exclusiveto(Windows.Management.Deployment.RegisterPackageOptions),
+        uuid(677112a7-50d4-496c-8415-0602b4c6d3bf)
+    ]
+    interface IRegisterPackageOptions : IInspectable
+    {
+        [propget] HRESULT DependencyPackageUris([out, retval] Windows.Foundation.Collections.IVector<Windows.Foundation.Uri *> **value);
+        [propget] HRESULT AppDataVolume([out, retval] Windows.Management.Deployment.PackageVolume **value);
+        [propput] HRESULT AppDataVolume([in] Windows.Management.Deployment.PackageVolume *value);
+        [propget] HRESULT OptionalPackageFamilyNames([out, retval] Windows.Foundation.Collections.IVector<HSTRING> **value);
+        [propget] HRESULT ExternalLocationUri([out, retval] Windows.Foundation.Uri **value);
+        [propput] HRESULT ExternalLocationUri([in] Windows.Foundation.Uri *value);
+        [propget] HRESULT DeveloperMode([out, retval] boolean *value);
+        [propput] HRESULT DeveloperMode([in] boolean value);
+        [propget] HRESULT ForceAppShutdown([out, retval] boolean *value);
+        [propput] HRESULT ForceAppShutdown([in] boolean value);
+        [propget] HRESULT ForceTargetAppShutdown([out, retval] boolean *value);
+        [propput] HRESULT ForceTargetAppShutdown([in] boolean value);
+        [propget] HRESULT ForceUpdateFromAnyVersion([out, retval] boolean *value);
+        [propput] HRESULT ForceUpdateFromAnyVersion([in] boolean value);
+        [propget] HRESULT InstallAllResources([out, retval] boolean *value);
+        [propput] HRESULT InstallAllResources([in] boolean value);
+        [propget] HRESULT DeferRegistrationWhenPackagesAreInUse([out, retval] boolean *value);
+        [propput] HRESULT DeferRegistrationWhenPackagesAreInUse([in] boolean value);
+        [propget] HRESULT AllowUnsigned([out, retval] boolean *value);
+        [propput] HRESULT AllowUnsigned([in] boolean value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 14.0),
+        exclusiveto(Windows.Management.Deployment.RemovePackageOptions),
+        uuid(13cf01f3-c450-4f7c-a5a3-5e3c631b7462)
+    ]
+    interface IRemovePackageOptions : IInspectable
+    {
+        [propget] HRESULT PreserveApplicationData([out, retval] boolean *value);
+        [propput] HRESULT PreserveApplicationData([in] boolean value);
+        [propget] HRESULT PreserveRoamableApplicationData([out, retval] boolean *value);
+        [propput] HRESULT PreserveRoamableApplicationData([in] boolean value);
+        [propget] HRESULT RemoveForAllUsers([out, retval] boolean *value);
+        [propput] HRESULT RemoveForAllUsers([in] boolean value);
+        [propget] HRESULT DeferRemovalWhenPackagesAreInUse([out, retval] boolean *value);
+        [propput] HRESULT DeferRemovalWhenPackagesAreInUse([in] boolean value);
     }
 
     [
@@ -229,6 +542,89 @@ namespace Windows.Management.Deployment {
 
     [
         contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Management.Deployment.PackageManager),
+        uuid(daad9948-36f1-41a7-9188-bc263e0dcb72)
+    ]
+    interface IPackageManager3 : IInspectable
+    {
+        HRESULT AddPackageVolumeAsync([in] HSTRING package_store_path,
+                                      [out, retval] Windows.Foundation.IAsyncOperation<Windows.Management.Deployment.PackageVolume *> **operation);
+        [overload("AddPackageAsync")]
+        HRESULT AddPackageToVolumeAsync([in] Windows.Foundation.Uri *package_uri,
+                                        [in] Windows.Foundation.Collections.IIterable<Windows.Foundation.Uri *> *dependency_package_uris,
+                                        [in] Windows.Management.Deployment.DeploymentOptions deployment_options,
+                                        [in] Windows.Management.Deployment.PackageVolume *target_volume,
+                                        [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Management.Deployment.DeploymentResult *, Windows.Management.Deployment.DeploymentProgress> **operation);
+        HRESULT ClearPackageStatus([in] HSTRING package_full_name, [in] Windows.Management.Deployment.PackageStatus status);
+        [overload("RegisterPackageAsync")]
+        HRESULT RegisterPackageWithAppDataVolumeAsync([in] Windows.Foundation.Uri *manifest_uri,
+                                                      [in] Windows.Foundation.Collections.IIterable<Windows.Foundation.Uri *> *dependency_package_uris,
+                                                      [in] Windows.Management.Deployment.DeploymentOptions deployment_options,
+                                                      [in] Windows.Management.Deployment.PackageVolume *app_data_volume,
+                                                      [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Management.Deployment.DeploymentResult *, Windows.Management.Deployment.DeploymentProgress> **operation);
+        HRESULT FindPackageVolumeByName([in] HSTRING volume_name, [out, retval] Windows.Management.Deployment.PackageVolume **volume);
+        HRESULT FindPackageVolumes([out, retval] Windows.Foundation.Collections.IIterable<Windows.Management.Deployment.PackageVolume *> **volumes);
+        HRESULT GetDefaultPackageVolume([out, retval] Windows.Management.Deployment.PackageVolume **volume);
+        HRESULT MovePackageToVolumeAsync([in] HSTRING package_full_name,
+                                         [in] Windows.Management.Deployment.DeploymentOptions deployment_options,
+                                         [in] Windows.Management.Deployment.PackageVolume *target_volume,
+                                         [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Management.Deployment.DeploymentResult *, Windows.Management.Deployment.DeploymentProgress> **operation);
+        HRESULT RemovePackageVolumeAsync([in] Windows.Management.Deployment.PackageVolume *volume,
+                                         [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Management.Deployment.DeploymentResult *, Windows.Management.Deployment.DeploymentProgress> **operation);
+        HRESULT SetDefaultPackageVolume([in] Windows.Management.Deployment.PackageVolume *volume);
+        HRESULT SetPackageStatus([in] HSTRING package_full_name, [in] Windows.Management.Deployment.PackageStatus status);
+        HRESULT SetPackageVolumeOfflineAsync([in] Windows.Management.Deployment.PackageVolume *package_volume,
+                                             [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Management.Deployment.DeploymentResult *, Windows.Management.Deployment.DeploymentProgress> **operation);
+        HRESULT SetPackageVolumeOnlineAsync([in] Windows.Management.Deployment.PackageVolume *package_volume,
+                                            [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Management.Deployment.DeploymentResult *, Windows.Management.Deployment.DeploymentProgress> **operation);
+        [overload("StagePackageAsync")]
+        HRESULT StagePackageToVolumeAsync([in] Windows.Foundation.Uri *package_uri,
+                                          [in] Windows.Foundation.Collections.IIterable<Windows.Foundation.Uri *> *dependency_package_uris,
+                                          [in] Windows.Management.Deployment.DeploymentOptions deployment_options,
+                                          [in] Windows.Management.Deployment.PackageVolume *target_volume,
+                                          [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Management.Deployment.DeploymentResult *, Windows.Management.Deployment.DeploymentProgress> **operation);
+        [overload("StageUserDataAsync")]
+        HRESULT StageUserDataWithOptionsAsync([in] HSTRING package_full_name,
+                                              [in] Windows.Management.Deployment.DeploymentOptions deployment_options,
+                                              [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Management.Deployment.DeploymentResult *, Windows.Management.Deployment.DeploymentProgress> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.Management.Deployment.PackageManager),
+        uuid(3c719963-bab6-46bf-8ff7-da4719230ae6)
+    ]
+    interface IPackageManager4 : IInspectable
+    {
+        HRESULT GetPackageVolumesAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.Management.Deployment.PackageVolume *> *> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 10.0),
+        exclusiveto(Windows.Management.Deployment.PackageManager),
+        uuid(1aa79035-cc71-4b2e-80a6-c7041d8579a7)
+    ]
+    interface IPackageManager9 : IInspectable
+    {
+        HRESULT FindProvisionedPackages([out, retval] Windows.Foundation.Collections.IVector<Windows.ApplicationModel.Package *> **packages);
+        HRESULT AddPackageByUriAsync([in] Windows.Foundation.Uri *package_uri,
+                                     [in] Windows.Management.Deployment.AddPackageOptions *options,
+                                     [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Management.Deployment.DeploymentResult *, Windows.Management.Deployment.DeploymentProgress> **operation);
+        HRESULT StagePackageByUriAsync([in] Windows.Foundation.Uri *package_uri,
+                                       [in] Windows.Management.Deployment.StagePackageOptions *options,
+                                       [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Management.Deployment.DeploymentResult *, Windows.Management.Deployment.DeploymentProgress> **operation);
+        HRESULT RegisterPackageByUriAsync([in] Windows.Foundation.Uri *manifest_uri,
+                                          [in] Windows.Management.Deployment.RegisterPackageOptions *options,
+                                          [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Management.Deployment.DeploymentResult *, Windows.Management.Deployment.DeploymentProgress> **operation);
+        HRESULT RegisterPackagesByFullNameAsync([in] Windows.Foundation.Collections.IIterable<HSTRING> *package_full_names,
+                                                [in] Windows.Management.Deployment.RegisterPackageOptions *options,
+                                                [out, retval] Windows.Foundation.IAsyncOperationWithProgress<Windows.Management.Deployment.DeploymentResult *, Windows.Management.Deployment.DeploymentProgress> **operation);
+        HRESULT SetPackageStubPreference([in] HSTRING package_family_name, [in] Windows.Management.Deployment.PackageStubPreference use_stub);
+        HRESULT GetPackageStubPreference([in] HSTRING package_family_name, [out, retval] Windows.Management.Deployment.PackageStubPreference *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
         exclusiveto(Windows.Management.Deployment.PackageUserInformation),
         uuid(f6383423-fa09-4cbc-9055-15ca275e2e7e)
     ]
@@ -239,13 +635,26 @@ namespace Windows.Management.Deployment {
     }
 
     [
+        activatable(Windows.Foundation.UniversalApiContract, 10.0),
+        contract(Windows.Foundation.UniversalApiContract, 10.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass AddPackageOptions
+    {
+        [default] interface Windows.Management.Deployment.IAddPackageOptions;
+        [contract(Windows.Foundation.UniversalApiContract, 14.0)] interface Windows.Management.Deployment.IAddPackageOptions2;
+        [contract(Windows.Foundation.UniversalApiContract, 14.0)] interface Windows.Management.Deployment.IAddPackageOptions3;
+    }
+
+    [
         contract(Windows.Foundation.UniversalApiContract, 1.0),
         marshaling_behavior(agile)
     ]
     runtimeclass DeploymentResult
     {
         [default] interface Windows.Management.Deployment.IDeploymentResult;
-        /* [contract(Windows.Foundation.UniversalApiContract, 4.0)] interface Windows.Management.Deployment.IDeploymentResult2; */
+        [contract(Windows.Foundation.UniversalApiContract, 4.0)] interface Windows.Management.Deployment.IDeploymentResult2;
     }
 
     [
@@ -258,13 +667,13 @@ namespace Windows.Management.Deployment {
     {
         [default] interface Windows.Management.Deployment.IPackageManager;
         [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Management.Deployment.IPackageManager2;
-        /* [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Management.Deployment.IPackageManager3; */
-        /* [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.Management.Deployment.IPackageManager4; */
+        [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Management.Deployment.IPackageManager3;
+        [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.Management.Deployment.IPackageManager4;
         /* [contract(Windows.Foundation.UniversalApiContract, 4.0)] interface Windows.Management.Deployment.IPackageManager5; */
         /* [contract(Windows.Foundation.UniversalApiContract, 5.0)] interface Windows.Management.Deployment.IPackageManager6; */
         /* [contract(Windows.Foundation.UniversalApiContract, 6.0)] interface Windows.Management.Deployment.IPackageManager7; */
         /* [contract(Windows.Foundation.UniversalApiContract, 7.0)] interface Windows.Management.Deployment.IPackageManager8; */
-        /* [contract(Windows.Foundation.UniversalApiContract, 10.0)] interface Windows.Management.Deployment.IPackageManager9; */
+        [contract(Windows.Foundation.UniversalApiContract, 10.0)] interface Windows.Management.Deployment.IPackageManager9;
     }
 
     [
@@ -274,6 +683,49 @@ namespace Windows.Management.Deployment {
     runtimeclass PackageUserInformation
     {
         [default] interface Windows.Management.Deployment.IPackageUserInformation;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass PackageVolume
+    {
+        [default] interface Windows.Management.Deployment.IPackageVolume;
+        [contract(Windows.Foundation.UniversalApiContract, 4.0)] interface Windows.Management.Deployment.IPackageVolume2;
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 10.0),
+        contract(Windows.Foundation.UniversalApiContract, 10.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass RegisterPackageOptions
+    {
+        [default] interface Windows.Management.Deployment.IRegisterPackageOptions;
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 14.0),
+        contract(Windows.Foundation.UniversalApiContract, 14.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass RemovePackageOptions
+    {
+        [default] interface Windows.Management.Deployment.IRemovePackageOptions;
+    }
+
+    [
+        activatable(Windows.Foundation.UniversalApiContract, 10.0),
+        contract(Windows.Foundation.UniversalApiContract, 10.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass StagePackageOptions
+    {
+        [default] interface Windows.Management.Deployment.IStagePackageOptions;
     }
 
 }

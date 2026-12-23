@@ -113,8 +113,9 @@ static HRESULT WINAPI core_input_view_GetRuntimeClassName(ICoreInputView *iface,
 
 static HRESULT WINAPI core_input_view_GetTrustLevel(ICoreInputView *iface, TrustLevel *trust_level)
 {
-    FIXME("iface %p, trust_level %p stub!\n", iface, trust_level);
-    return E_NOTIMPL;
+    if (!trust_level) return E_POINTER;
+    *trust_level = BaseTrust;
+    return S_OK;
 }
 
 static HRESULT WINAPI core_input_view_add_OcclusionsChanged(ICoreInputView *iface,
@@ -130,7 +131,7 @@ static HRESULT WINAPI core_input_view_remove_OcclusionsChanged(ICoreInputView *i
                                                                EventRegistrationToken token)
 {
     FIXME("iface %p, token %I64x stub!\n", iface, token.value);
-    return E_NOTIMPL;
+    return S_OK;
 }
 
 static HRESULT WINAPI core_input_view_GetCoreInputViewOcclusions(ICoreInputView *iface,
@@ -291,14 +292,16 @@ static HRESULT WINAPI core_input_view4_add_PrimaryViewShowing(ICoreInputView4 *i
                                                               EventRegistrationToken *token)
 {
     FIXME("iface %p, handler %p, token %p stub!\n", iface, handler, token);
-    return E_NOTIMPL;
+    if (!token) return E_POINTER;
+    token->value = 0xdeadbeef;
+    return S_OK;
 }
 
 static HRESULT WINAPI core_input_view4_remove_PrimaryViewShowing(ICoreInputView4 *iface,
                                                                  EventRegistrationToken token)
 {
     FIXME("iface %p, token %I64x stub!\n", iface, token.value);
-    return E_NOTIMPL;
+    return S_OK;
 }
 
 static HRESULT WINAPI core_input_view4_add_PrimaryViewHiding(ICoreInputView4 *iface,
@@ -306,6 +309,7 @@ static HRESULT WINAPI core_input_view4_add_PrimaryViewHiding(ICoreInputView4 *if
                                                              EventRegistrationToken *token)
 {
     FIXME("iface %p, handler %p, token %p stub!\n", iface, handler, token);
+    if (!token) return E_POINTER;
     token->value = 0xdeadbeef;
     return S_OK;
 }
@@ -314,7 +318,7 @@ static HRESULT WINAPI core_input_view4_remove_PrimaryViewHiding(ICoreInputView4 
                                                                 EventRegistrationToken token)
 {
     FIXME("iface %p, token %I64x stub!\n", iface, token.value);
-    return E_NOTIMPL;
+    return S_OK;
 }
 
 static const struct ICoreInputView4Vtbl core_input_view4_vtbl =
@@ -333,10 +337,31 @@ static const struct ICoreInputView4Vtbl core_input_view4_vtbl =
     core_input_view4_remove_PrimaryViewHiding,
 };
 
+static const IID IID_ICoreInputViewStatics2_local =
+    { 0x7ebc0862, 0xd049, 0x4e52, { 0x87, 0xb0, 0x1e, 0x90, 0xe9, 0x8c, 0x49, 0xed } };
+
+typedef struct ICoreInputViewStatics2_local ICoreInputViewStatics2_local;
+typedef struct ICoreInputViewStatics2_localVtbl
+{
+    HRESULT (WINAPI *QueryInterface)(ICoreInputViewStatics2_local *, REFIID, void **);
+    ULONG (WINAPI *AddRef)(ICoreInputViewStatics2_local *);
+    ULONG (WINAPI *Release)(ICoreInputViewStatics2_local *);
+    HRESULT (WINAPI *GetIids)(ICoreInputViewStatics2_local *, ULONG *, IID **);
+    HRESULT (WINAPI *GetRuntimeClassName)(ICoreInputViewStatics2_local *, HSTRING *);
+    HRESULT (WINAPI *GetTrustLevel)(ICoreInputViewStatics2_local *, TrustLevel *);
+    HRESULT (WINAPI *GetForUIContext)(ICoreInputViewStatics2_local *, IInspectable *, ICoreInputView **);
+} ICoreInputViewStatics2_localVtbl;
+
+struct ICoreInputViewStatics2_local
+{
+    const ICoreInputViewStatics2_localVtbl *lpVtbl;
+};
+
 struct core_input_view_statics
 {
     IActivationFactory IActivationFactory_iface;
     ICoreInputViewStatics ICoreInputViewStatics_iface;
+    ICoreInputViewStatics2_local ICoreInputViewStatics2_iface;
     LONG ref;
 };
 
@@ -353,6 +378,7 @@ static HRESULT WINAPI factory_QueryInterface(IActivationFactory *iface, REFIID i
 
     if (IsEqualGUID(iid, &IID_IUnknown)
         || IsEqualGUID(iid, &IID_IInspectable)
+        || IsEqualGUID(iid, &IID_IAgileObject)
         || IsEqualGUID(iid, &IID_IActivationFactory))
     {
         *out = &impl->IActivationFactory_iface;
@@ -364,6 +390,13 @@ static HRESULT WINAPI factory_QueryInterface(IActivationFactory *iface, REFIID i
     {
         *out = &impl->ICoreInputViewStatics_iface;
         ICoreInputViewStatics_AddRef(*out);
+        return S_OK;
+    }
+
+    if (IsEqualGUID(iid, &IID_ICoreInputViewStatics2_local))
+    {
+        *out = &impl->ICoreInputViewStatics2_iface;
+        IInspectable_AddRef(*out);
         return S_OK;
     }
 
@@ -402,8 +435,9 @@ static HRESULT WINAPI factory_GetRuntimeClassName(IActivationFactory *iface, HST
 
 static HRESULT WINAPI factory_GetTrustLevel(IActivationFactory *iface, TrustLevel *trust_level)
 {
-    FIXME("iface %p, trust_level %p stub!\n", iface, trust_level);
-    return E_NOTIMPL;
+    if (!trust_level) return E_POINTER;
+    *trust_level = BaseTrust;
+    return S_OK;
 }
 
 static HRESULT WINAPI factory_ActivateInstance(IActivationFactory *iface, IInspectable **instance)
@@ -472,10 +506,36 @@ static const struct ICoreInputViewStaticsVtbl core_input_view_statics_vtbl =
     core_input_view_statics_GetForCurrentView,
 };
 
+DEFINE_IINSPECTABLE_(core_input_view_statics2, ICoreInputViewStatics2_local, struct core_input_view_statics,
+                     impl_from_ICoreInputViewStatics2, ICoreInputViewStatics2_iface, &impl->IActivationFactory_iface)
+
+static HRESULT WINAPI core_input_view_statics2_GetForUIContext(ICoreInputViewStatics2_local *iface,
+                                                               IInspectable *context,
+                                                               ICoreInputView **result)
+{
+    struct core_input_view_statics *impl = impl_from_ICoreInputViewStatics2(iface);
+
+    TRACE("iface %p, context %p, result %p.\n", iface, context, result);
+    if (!result) return E_POINTER;
+    return core_input_view_statics_GetForCurrentView(&impl->ICoreInputViewStatics_iface, result);
+}
+
+static const ICoreInputViewStatics2_localVtbl core_input_view_statics2_vtbl =
+{
+    core_input_view_statics2_QueryInterface,
+    core_input_view_statics2_AddRef,
+    core_input_view_statics2_Release,
+    core_input_view_statics2_GetIids,
+    core_input_view_statics2_GetRuntimeClassName,
+    core_input_view_statics2_GetTrustLevel,
+    core_input_view_statics2_GetForUIContext,
+};
+
 static struct core_input_view_statics core_input_view_statics =
 {
     {&factory_vtbl},
     {&core_input_view_statics_vtbl},
+    {&core_input_view_statics2_vtbl},
     1,
 };
 

@@ -30,4 +30,13 @@ namespace Windows.ApplicationModel {
     runtimeclass Package;
     runtimeclass DesignMode;
     runtimeclass AppInfo;
+    runtimeclass PackageCatalog;
+    runtimeclass PackageInstallingEventArgs;
+    runtimeclass PackageUpdatingEventArgs;
+    runtimeclass PackageUninstallingEventArgs;
+    runtimeclass PackageStatusChangedEventArgs;
+    runtimeclass PackageStagingEventArgs;
+    runtimeclass FullTrustProcessLauncher;
+    runtimeclass AppInstance;
+    runtimeclass StartupTask;
 }

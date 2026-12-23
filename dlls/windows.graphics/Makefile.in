@@ -1,6 +1,7 @@
 MODULE  = windows.graphics.dll
-IMPORTS = combase user32 gdi32
+IMPORTS = combase user32 gdi32 ole32 windowscodecs uuid
 
 SOURCES = \
 	classes.idl \
+	imaging.c \
 	main.c

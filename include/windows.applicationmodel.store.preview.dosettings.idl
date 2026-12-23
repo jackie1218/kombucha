@@ -1,0 +1,88 @@
+/*
+ * Copyright 2026 Kombucha contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+
+namespace Windows.ApplicationModel.Store.Preview
+{
+    typedef enum DeliveryOptimizationDownloadMode DeliveryOptimizationDownloadMode;
+    typedef enum DeliveryOptimizationDownloadModeSource DeliveryOptimizationDownloadModeSource;
+    interface IDeliveryOptimizationSettings;
+    interface IDeliveryOptimizationSettingsStatics;
+    runtimeclass DeliveryOptimizationSettings;
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 7.0)
+    ]
+    enum DeliveryOptimizationDownloadMode
+    {
+        Simple   = 0,
+        HttpOnly = 1,
+        Lan      = 2,
+        Group    = 3,
+        Internet = 4,
+        Bypass   = 5,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 7.0)
+    ]
+    enum DeliveryOptimizationDownloadModeSource
+    {
+        Default = 0,
+        Policy  = 1,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 7.0),
+        exclusiveto(Windows.ApplicationModel.Store.Preview.DeliveryOptimizationSettings),
+        uuid(1810fda0-e853-565e-b874-7a8a7b9a0e0f)
+    ]
+    interface IDeliveryOptimizationSettings : IInspectable
+    {
+        [propget] HRESULT DownloadMode([out, retval] Windows.ApplicationModel.Store.Preview.DeliveryOptimizationDownloadMode *value);
+        [propget] HRESULT DownloadModeSource([out, retval] Windows.ApplicationModel.Store.Preview.DeliveryOptimizationDownloadModeSource *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 7.0),
+        exclusiveto(Windows.ApplicationModel.Store.Preview.DeliveryOptimizationSettings),
+        uuid(5c817caf-aed5-5999-b4c9-8c60898bc4f3)
+    ]
+    interface IDeliveryOptimizationSettingsStatics : IInspectable
+    {
+        HRESULT GetCurrentSettings([out, retval] Windows.ApplicationModel.Store.Preview.DeliveryOptimizationSettings **result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 7.0),
+        marshaling_behavior(agile),
+        static(Windows.ApplicationModel.Store.Preview.IDeliveryOptimizationSettingsStatics, Windows.Foundation.UniversalApiContract, 7.0),
+        threading(both)
+    ]
+    runtimeclass DeliveryOptimizationSettings
+    {
+        [default] interface Windows.ApplicationModel.Store.Preview.IDeliveryOptimizationSettings;
+    }
+}

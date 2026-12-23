@@ -1,0 +1,8 @@
+MODULE  = windows.applicationmodel.datatransfer.dll
+IMPORTS = combase ole32 user32
+
+SOURCES = \
+	classes.idl \
+	clipboard.c \
+	datapackage.c \
+	main.c

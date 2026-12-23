@@ -811,6 +811,13 @@ static BOOL get_object_dll_path(const struct class_reg_data *regdata, WCHAR *dst
         }
         return !ret;
     }
+    else if (regdata->origin == CLASS_REG_DLLPATH)
+    {
+        *dst = 0;
+        if (regdata->u.dll_path && regdata->u.dll_path[0])
+            lstrcpynW(dst, regdata->u.dll_path, dstlen);
+        return *dst != 0;
+    }
     else
     {
         ULONG_PTR cookie;
@@ -1092,6 +1099,8 @@ static enum comclass_threadingmodel get_threading_model(const struct class_reg_d
         if (threading_model[0]) return ThreadingModel_Neutral;
         return ThreadingModel_No;
     }
+    else if (data->origin == CLASS_REG_DLLPATH)
+        return ThreadingModel_Both;
     else
         return data->u.actctx.threading_model;
 }

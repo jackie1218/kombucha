@@ -1,0 +1,17 @@
+MODULE    = msixinstaller.exe
+IMPORTS   = $(ZLIB_PE_LIBS) shell32 ole32 uuid advapi32 user32 gdi32 comctl32 shlwapi kernelbase windowscodecs
+DELAYIMPORTS = mrmcorer
+EXTRAINCL = $(ZLIB_PE_CFLAGS)
+ENABLE_ARCHS = $(PE_ARCHS)
+
+EXTRADLLFLAGS = -mwindows -municode
+
+VER_FILEDESCRIPTION_STR = "Kombucha MSIX Installer"
+VER_PRODUCTVERSION      = 10,0,22621,1
+
+SOURCES = \
+	install.c \
+	main.c \
+	manifest.c \
+	rsrc.rc \
+	zip.c

@@ -1,0 +1,212 @@
+/*
+ * Copyright 2026 Kombucha contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.ui.composition.idl";
+import "windows.ui.xaml.idl";
+import "windows.ui.xaml.media.idl";
+
+namespace Windows.UI.Xaml.Shapes {
+    interface IEllipse;
+    interface ILine;
+    interface ILineStatics;
+    interface IPath;
+    interface IPathFactory;
+    interface IPathStatics;
+    interface IPolygon;
+    interface IPolyline;
+    interface IRectangle;
+    interface IRectangleStatics;
+    interface IShape;
+    interface IShape2;
+    interface IShapeFactory;
+    interface IShapeStatics;
+
+    runtimeclass Ellipse;
+    runtimeclass Line;
+    runtimeclass Path;
+    runtimeclass Polygon;
+    runtimeclass Polyline;
+    runtimeclass Rectangle;
+    runtimeclass Shape;
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Shapes.Shape), uuid(786f2b75-9aa0-454d-ae06-a2466e37c832)]
+    interface IShape : IInspectable
+    {
+        [propget] HRESULT Fill([out, retval] Windows.UI.Xaml.Media.Brush **value);
+        [propput] HRESULT Fill([in] Windows.UI.Xaml.Media.Brush *value);
+        [propget] HRESULT Stroke([out, retval] Windows.UI.Xaml.Media.Brush **value);
+        [propput] HRESULT Stroke([in] Windows.UI.Xaml.Media.Brush *value);
+        [propget] HRESULT StrokeMiterLimit([out, retval] DOUBLE *value);
+        [propput] HRESULT StrokeMiterLimit([in] DOUBLE value);
+        [propget] HRESULT StrokeThickness([out, retval] DOUBLE *value);
+        [propput] HRESULT StrokeThickness([in] DOUBLE value);
+        [propget] HRESULT StrokeStartLineCap([out, retval] Windows.UI.Xaml.Media.PenLineCap *value);
+        [propput] HRESULT StrokeStartLineCap([in] Windows.UI.Xaml.Media.PenLineCap value);
+        [propget] HRESULT StrokeEndLineCap([out, retval] Windows.UI.Xaml.Media.PenLineCap *value);
+        [propput] HRESULT StrokeEndLineCap([in] Windows.UI.Xaml.Media.PenLineCap value);
+        [propget] HRESULT StrokeLineJoin([out, retval] Windows.UI.Xaml.Media.PenLineJoin *value);
+        [propput] HRESULT StrokeLineJoin([in] Windows.UI.Xaml.Media.PenLineJoin value);
+        [propget] HRESULT StrokeDashOffset([out, retval] DOUBLE *value);
+        [propput] HRESULT StrokeDashOffset([in] DOUBLE value);
+        [propget] HRESULT StrokeDashCap([out, retval] Windows.UI.Xaml.Media.PenLineCap *value);
+        [propput] HRESULT StrokeDashCap([in] Windows.UI.Xaml.Media.PenLineCap value);
+        [propget] HRESULT StrokeDashArray([out, retval] Windows.UI.Xaml.Media.DoubleCollection **value);
+        [propput] HRESULT StrokeDashArray([in] Windows.UI.Xaml.Media.DoubleCollection *value);
+        [propget] HRESULT Stretch([out, retval] Windows.UI.Xaml.Media.Stretch *value);
+        [propput] HRESULT Stretch([in] Windows.UI.Xaml.Media.Stretch value);
+        [propget] HRESULT GeometryTransform([out, retval] Windows.UI.Xaml.Media.Transform **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.UI.Xaml.Shapes.Shape), uuid(97248dba-49f2-49a4-a5dd-164df824db14)]
+    interface IShape2 : IInspectable
+    {
+        HRESULT GetAlphaMask([out, retval] Windows.UI.Composition.CompositionBrush **result);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Shapes.Shape), uuid(4b717613-f6aa-48d5-9588-e1d188eacbc9)]
+    interface IShapeFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Shapes.Shape **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Shapes.Shape), uuid(1d7b4c55-9df3-48dc-9194-9d306faa6089)]
+    interface IShapeStatics : IInspectable
+    {
+        [propget] HRESULT FillProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT StrokeProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT StrokeMiterLimitProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT StrokeThicknessProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT StrokeStartLineCapProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT StrokeEndLineCapProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT StrokeLineJoinProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT StrokeDashOffsetProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT StrokeDashCapProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT StrokeDashArrayProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT StretchProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Shapes.Rectangle), uuid(855bc230-8a11-4e18-a136-4bc21c7827b0)]
+    interface IRectangle : IInspectable
+    {
+        [propget] HRESULT RadiusX([out, retval] DOUBLE *value);
+        [propput] HRESULT RadiusX([in] DOUBLE value);
+        [propget] HRESULT RadiusY([out, retval] DOUBLE *value);
+        [propput] HRESULT RadiusY([in] DOUBLE value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Shapes.Rectangle), uuid(9f25aa53-bb3a-4c3c-89db-6fbc0d1fa0cc)]
+    interface IRectangleStatics : IInspectable
+    {
+        [propget] HRESULT RadiusXProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT RadiusYProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Shapes.Ellipse), uuid(70e05ac4-d38d-4bab-831f-4a22ef52ac86)]
+    interface IEllipse : IInspectable
+    {
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Shapes.Line), uuid(46a5433d-4ffb-48df-8732-4e15c834816b)]
+    interface ILine : IInspectable
+    {
+        [propget] HRESULT X1([out, retval] DOUBLE *value);
+        [propput] HRESULT X1([in] DOUBLE value);
+        [propget] HRESULT Y1([out, retval] DOUBLE *value);
+        [propput] HRESULT Y1([in] DOUBLE value);
+        [propget] HRESULT X2([out, retval] DOUBLE *value);
+        [propput] HRESULT X2([in] DOUBLE value);
+        [propget] HRESULT Y2([out, retval] DOUBLE *value);
+        [propput] HRESULT Y2([in] DOUBLE value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Shapes.Line), uuid(267c123d-6ea4-4c50-8b1d-50207aff1e8a)]
+    interface ILineStatics : IInspectable
+    {
+        [propget] HRESULT X1Property([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT Y1Property([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT X2Property([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+        [propget] HRESULT Y2Property([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Shapes.Path), uuid(78883609-3d57-4f3c-b8a5-6cabcac9711f)]
+    interface IPath : IInspectable
+    {
+        [propget] HRESULT Data([out, retval] Windows.UI.Xaml.Media.Geometry **value);
+        [propput] HRESULT Data([in] Windows.UI.Xaml.Media.Geometry *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Shapes.Path), uuid(2340a4e3-5a86-4fc6-9a50-cbb93b828766)]
+    interface IPathFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *base_interface, [out] IInspectable **inner_interface, [out, retval] Windows.UI.Xaml.Shapes.Path **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Shapes.Path), uuid(f627e59d-87dc-4142-81f1-97fc7ff8641c)]
+    interface IPathStatics : IInspectable
+    {
+        [propget] HRESULT DataProperty([out, retval] Windows.UI.Xaml.DependencyProperty **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Shapes.Polygon), uuid(e3755c19-2e4d-4bcc-8d34-86871957fa01)]
+    interface IPolygon : IInspectable
+    {
+        [propget] HRESULT FillRule([out, retval] Windows.UI.Xaml.Media.FillRule *value);
+        [propput] HRESULT FillRule([in] Windows.UI.Xaml.Media.FillRule value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Xaml.Shapes.Polyline), uuid(91dc62f8-42b3-47f3-8476-c55124a7c4c6)]
+    interface IPolyline : IInspectable
+    {
+        [propget] HRESULT FillRule([out, retval] Windows.UI.Xaml.Media.FillRule *value);
+        [propput] HRESULT FillRule([in] Windows.UI.Xaml.Media.FillRule value);
+    }
+
+    [composable(Windows.UI.Xaml.Shapes.IShapeFactory, protected, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Shapes.IShapeStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass Shape
+    {
+        [default] interface Windows.UI.Xaml.Shapes.IShape;
+        [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.UI.Xaml.Shapes.IShape2;
+    }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Shapes.IRectangleStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass Rectangle { [default] interface Windows.UI.Xaml.Shapes.IRectangle; }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass Ellipse { [default] interface Windows.UI.Xaml.Shapes.IEllipse; }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Shapes.ILineStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass Line { [default] interface Windows.UI.Xaml.Shapes.ILine; }
+
+    [composable(Windows.UI.Xaml.Shapes.IPathFactory, public, Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), static(Windows.UI.Xaml.Shapes.IPathStatics, Windows.Foundation.UniversalApiContract, 1.0), threading(both)]
+    runtimeclass Path { [default] interface Windows.UI.Xaml.Shapes.IPath; }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass Polygon { [default] interface Windows.UI.Xaml.Shapes.IPolygon; }
+
+    [activatable(Windows.Foundation.UniversalApiContract, 1.0), contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile), threading(both)]
+    runtimeclass Polyline { [default] interface Windows.UI.Xaml.Shapes.IPolyline; }
+}

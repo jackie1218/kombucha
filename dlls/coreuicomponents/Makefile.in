@@ -1,5 +1,7 @@
 MODULE    = coreuicomponents.dll
 IMPORTLIB = coreuicomponents
+IMPORTS   = combase
 
 SOURCES = \
+	classes.idl \
 	coreuicomponents.c

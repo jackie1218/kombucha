@@ -447,6 +447,39 @@ static void test_INetworkListManager( void )
         IEnumNetworkConnections_Release( conn_iter );
     }
 
+    /* Verify INetworkListManager supports free-threaded marshaling / GIT registration */
+    {
+        static const CLSID clsid_std_git = {0x00000323, 0x0000, 0x0000, {0xc0,0x00,0x00,0x00,0x00,0x00,0x00,0x46}};
+        IGlobalInterfaceTable *git = NULL;
+        IMarshal *marshal = NULL;
+        DWORD cookie = 0;
+
+        hr = INetworkListManager_QueryInterface( mgr, &IID_IMarshal, (void **)&marshal );
+        ok( hr == S_OK && marshal != NULL, "QI IID_IMarshal failed: %#lx\n", hr );
+        if (marshal) IMarshal_Release( marshal );
+
+        hr = CoCreateInstance( &clsid_std_git, NULL, CLSCTX_INPROC_SERVER,
+                               &IID_IGlobalInterfaceTable, (void **)&git );
+        ok( hr == S_OK && git != NULL, "CoCreateInstance(GIT) failed: %#lx\n", hr );
+        if (git)
+        {
+            INetworkListManager *mgr2 = NULL;
+            hr = IGlobalInterfaceTable_RegisterInterfaceInGlobal( git, (IUnknown *)mgr,
+                                                                  &IID_INetworkListManager, &cookie );
+            ok( hr == S_OK && cookie != 0, "RegisterInterfaceInGlobal failed: %#lx\n", hr );
+            if (SUCCEEDED(hr))
+            {
+                hr = IGlobalInterfaceTable_GetInterfaceFromGlobal( git, cookie,
+                                                                   &IID_INetworkListManager, (void **)&mgr2 );
+                ok( hr == S_OK && mgr2 != NULL, "GetInterfaceFromGlobal failed: %#lx\n", hr );
+                if (mgr2) INetworkListManager_Release( mgr2 );
+                hr = IGlobalInterfaceTable_RevokeInterfaceFromGlobal( git, cookie );
+                ok( hr == S_OK, "RevokeInterfaceFromGlobal failed: %#lx\n", hr );
+            }
+            IGlobalInterfaceTable_Release( git );
+        }
+    }
+
     /* cps and their container share the same ref count */
     IConnectionPoint_AddRef( pt );
     IConnectionPoint_AddRef( pt );

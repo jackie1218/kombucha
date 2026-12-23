@@ -68,6 +68,8 @@ namespace Windows.ApplicationModel.Core {
     typedef enum AppRestartFailureReason AppRestartFailureReason;
 
     interface IAppListEntry;
+    interface IAppListEntry2;
+    interface IAppListEntry3;
     interface ICoreApplication;
     interface ICoreApplication2;
     interface ICoreApplication3;
@@ -126,6 +128,26 @@ namespace Windows.ApplicationModel.Core {
     {
         [propget] HRESULT DisplayInfo([out, retval] Windows.ApplicationModel.AppDisplayInfo **value);
         HRESULT LaunchAsync([out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.ApplicationModel.Core.AppListEntry),
+        uuid(d0a618ad-bf35-42ac-ac06-86eeeb41d04b)
+    ]
+    interface IAppListEntry2 : IInspectable
+    {
+        [propget] HRESULT AppUserModelId([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 6.0),
+        exclusiveto(Windows.ApplicationModel.Core.AppListEntry),
+        uuid(6099f28d-fc32-470a-bc69-4b061a76ef2e)
+    ]
+    interface IAppListEntry3 : IInspectable
+    {
+        HRESULT LaunchForUserAsync([in] Windows.System.User *user, [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
     }
 
     [
@@ -378,8 +400,8 @@ namespace Windows.ApplicationModel.Core {
     runtimeclass AppListEntry
     {
         [default] interface Windows.ApplicationModel.Core.IAppListEntry;
-        /* [contract(Windows.Foundation.UniversalApiContract, 5.0)] interface Windows.ApplicationModel.Core.IAppListEntry2; */
-        /* [contract(Windows.Foundation.UniversalApiContract, 6.0)] interface Windows.ApplicationModel.Core.IAppListEntry3; */
+        [contract(Windows.Foundation.UniversalApiContract, 5.0)] interface Windows.ApplicationModel.Core.IAppListEntry2;
+        [contract(Windows.Foundation.UniversalApiContract, 6.0)] interface Windows.ApplicationModel.Core.IAppListEntry3;
         /* [contract(Windows.Foundation.UniversalApiContract, 11.0)] interface Windows.ApplicationModel.Core.IAppListEntry4; */
     }
 
