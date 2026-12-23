@@ -1,7 +1,7 @@
 [submodule "libs/dxvk"]
 	path = libs/dxvk
 	url = https://github.com/jackie1218/dxvk.git
-	branch = kombucha
+	branch = master
 [submodule "libs/d7vk"]
 	path = libs/d7vk
 	url = https://github.com/WinterSnowfall/d7vk.git
