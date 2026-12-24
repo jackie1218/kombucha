@@ -2437,7 +2437,7 @@ DWORD64 WINAPI GetThreadEnabledXStateFeatures( void )
  */
 BOOL WINAPI GetProcessorSystemCycleTime( USHORT group, ULONG64 *buffer, PDWORD ret_len )
 {
-    SYSTEM_INFO si;
+    SYSTEM_INFO si = { 0 };
     DWORD needed, i;
 
     TRACE( "(%u, %p, %p)\n", group, buffer, ret_len );
