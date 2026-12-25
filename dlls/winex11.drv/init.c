@@ -310,7 +310,7 @@ static void client_surface_update_geometry( HWND hwnd, struct x11drv_client_surf
     XConfigureWindow( gdi_display, surface->window, mask, &changes );
 }
 
-static void client_surface_update_offscreen( HWND hwnd, struct x11drv_client_surface *surface )
+static void client_surface_update_offscreen( HWND hwnd, struct x11drv_client_surface *surface, BOOL force_attach )
 {
     BOOL offscreen = needs_offscreen_rendering( hwnd, surface->client.raw );
     struct x11drv_win_data *data;
@@ -319,7 +319,8 @@ static void client_surface_update_offscreen( HWND hwnd, struct x11drv_client_sur
     {
         if (!offscreen && (data = get_win_data( hwnd )))
         {
-            attach_client_window( data, surface->window );
+            if (force_attach || !data->client_window)
+                attach_client_window( data, surface->window );
             release_win_data( data );
         }
         return;
@@ -364,7 +365,7 @@ static void client_surface_update_offscreen( HWND hwnd, struct x11drv_client_sur
     if ((data = get_win_data( hwnd )))
     {
         if (offscreen) detach_client_window( data, surface->window );
-        else attach_client_window( data, surface->window );
+        else if (force_attach || !data->client_window) attach_client_window( data, surface->window );
         release_win_data( data );
     }
 }
@@ -375,7 +376,7 @@ static void x11drv_client_surface_update( struct client_surface *client )
     HWND hwnd = client->hwnd;
 
     client_surface_update_geometry( hwnd, surface );
-    client_surface_update_offscreen( hwnd, surface );
+    client_surface_update_offscreen( hwnd, surface, FALSE );
 }
 
 static void X11DRV_client_surface_present( struct client_surface *client, HDC hdc )
@@ -383,10 +384,20 @@ static void X11DRV_client_surface_present( struct client_surface *client, HDC hd
     struct x11drv_client_surface *surface = impl_from_client_surface( client );
     HWND hwnd = client->hwnd, toplevel = client->toplevel;
     RECT rect_dst = client->monitor_rect, rect_src, rect;
+    struct x11drv_win_data *data;
     Drawable window;
     HRGN region;
 
-    if (!hdc) return;
+    if (!hdc)
+    {
+        if (!surface->client.offscreen && (data = get_win_data( hwnd )))
+        {
+            attach_client_window( data, surface->window );
+            release_win_data( data );
+            XFlush( gdi_display );
+        }
+        return;
+    }
     window = X11DRV_get_whole_window( toplevel );
 
     /* if window is exclusive fullscreen, ignore the window region clipping rules */
