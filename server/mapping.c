@@ -21,10 +21,15 @@
 #include "config.h"
 
 #include <assert.h>
+#include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <strings.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/mman.h>
@@ -34,6 +39,17 @@
 #endif
 #ifdef HAVE_LINUX_MEMFD_H
 # include <linux/memfd.h>
+#endif
+#ifdef __linux__
+# ifdef HAVE_SYS_VFS_H
+#  include <sys/vfs.h>
+# endif
+# ifndef TMPFS_MAGIC
+#  define TMPFS_MAGIC 0x01021994
+# endif
+# ifndef RAMFS_MAGIC
+#  define RAMFS_MAGIC 0x858458f6
+# endif
 #endif
 
 #include "ntstatus.h"
@@ -47,6 +63,7 @@
 #include "process.h"
 #include "request.h"
 #include "security.h"
+#include "unicode.h"
 #include "wine/ntfs_compat.h"
 
 /* list of memory ranges, used to store committed info */
@@ -134,6 +151,13 @@ struct mapping
     unsigned int         flags;      /* SEC_* flags */
     unsigned int         file_access;/* file access rights used when creating mapping */
     struct fd           *fd;         /* fd for mapped file */
+#ifdef __linux__
+    struct list          shm_entry;  /* entry in bridged shm mappings list */
+    char                *shm_name;   /* basename in shm_dir_fd, if bridged */
+    dev_t                shm_dev;    /* device of bridged shm file */
+    ino_t                shm_ino;    /* inode of bridged shm file */
+    unsigned int         shm_owned:1;/* 1 if wineserver created the shm file */
+#endif
     struct pe_image_info image;      /* image info (for PE image mapping) */
     struct ranges       *committed;  /* list of committed ranges in this mapping */
     struct shared_map   *shared;     /* temp file for shared PE mapping */
@@ -149,6 +173,12 @@ struct mapping_init_data
     unsigned int flags;
     unsigned int file_access;
     struct fd   *fd;
+#ifdef __linux__
+    int         *shm_unix_fd;        /* pre-opened external /dev/shm fd */
+    const char  *shm_name;           /* basename of external /dev/shm file */
+    dev_t        shm_dev;
+    ino_t        shm_ino;
+#endif
 };
 
 static void mapping_dump( struct object *obj, int verbose );
@@ -250,6 +280,10 @@ static unsigned int map_random(void)
     return data[--pos];
 }
 
+#ifdef __linux__
+static void init_shm_bridge(void);
+#endif
+
 void init_memory(void)
 {
     unsigned int random = map_random();
@@ -257,6 +291,9 @@ void init_memory(void)
     host_page_mask = sysconf( _SC_PAGESIZE ) - 1;
     free_map_addr( 0x60000000, 0x1c000000 - ((random & 0xff) << 16) );
     free_map_addr( 0x600000000000, (0x100000000000 - ((mem_size_t)random << 8)) & ~granularity_mask );
+#ifdef __linux__
+    init_shm_bridge();
+#endif
 }
 
 static void ranges_dump( struct object *obj, int verbose )
@@ -393,6 +430,559 @@ static int create_temp_file( file_pos_t size )
     if (temp_dir_fd != server_dir_fd) fchdir( server_dir_fd );
     return fd;
 }
+
+#ifdef __linux__
+
+static int shm_dir_fd = -1;
+static int shm_dir_allows_exec;
+static struct list shm_mapping_list = LIST_INIT( shm_mapping_list );
+
+static void cleanup_mapping_shm( struct mapping *mapping )
+{
+    if (!mapping->shm_name) return;
+    if (mapping->shm_owned && shm_dir_fd != -1)
+    {
+        struct stat st;
+        if (!fstatat( shm_dir_fd, mapping->shm_name, &st, AT_SYMLINK_NOFOLLOW ) &&
+            st.st_dev == mapping->shm_dev && st.st_ino == mapping->shm_ino)
+        {
+            unlinkat( shm_dir_fd, mapping->shm_name, 0 );
+        }
+    }
+    list_remove( &mapping->shm_entry );
+    free( mapping->shm_name );
+    mapping->shm_name = NULL;
+    mapping->shm_owned = 0;
+}
+
+static void shm_cleanup(void)
+{
+    struct mapping *mapping, *next;
+
+    if (shm_dir_fd == -1) return;
+    LIST_FOR_EACH_ENTRY_SAFE( mapping, next, &shm_mapping_list, struct mapping, shm_entry )
+        cleanup_mapping_shm( mapping );
+    close( shm_dir_fd );
+    shm_dir_fd = -1;
+}
+
+static void unescape_mount_path( const char *src, char *dst, size_t dst_size )
+{
+    size_t out = 0;
+
+    while (*src && out + 1 < dst_size)
+    {
+        if (src[0] == '\\' && src[1] >= '0' && src[1] <= '3' &&
+            src[2] >= '0' && src[2] <= '7' && src[3] >= '0' && src[3] <= '7')
+        {
+            dst[out++] = (char)(((src[1] - '0') << 6) | ((src[2] - '0') << 3) | (src[3] - '0'));
+            src += 4;
+        }
+        else dst[out++] = *src++;
+    }
+    dst[out] = 0;
+}
+
+static int open_writable_dir( const char *path )
+{
+    int fd = open( path, O_RDONLY | O_DIRECTORY | O_CLOEXEC );
+    if (fd == -1) return -1;
+    if (faccessat( fd, ".", W_OK | X_OK, 0 ) == -1)
+    {
+        close( fd );
+        return -1;
+    }
+    return fd;
+}
+
+static int is_tmpfs_fd( int fd )
+{
+#ifdef HAVE_SYS_VFS_H
+    struct statfs sfs;
+    if (!fstatfs( fd, &sfs ) && (sfs.f_type == TMPFS_MAGIC || sfs.f_type == RAMFS_MAGIC))
+        return 1;
+#endif
+    return 0;
+}
+
+static int find_shm_dir_fd(void)
+{
+    const char *env;
+    int fd, fallback_fd = -1;
+    FILE *fp;
+    char line[4096];
+
+    env = getenv( "PROTON_NO_SHM_BRIDGE" );
+    if (env && *env && strcmp( env, "0" )) return -1;
+
+    env = getenv( "WINE_SHM_BRIDGE" );
+    if (!env) env = getenv( "PROTON_SHM_BRIDGE" );
+    if (env && !strcmp( env, "0" )) return -1;
+
+    env = getenv( "WINE_SHM_DIR" );
+    if (!env) env = getenv( "PROTON_SHM_DIR" );
+    if (env && *env) return open_writable_dir( env );
+
+    if ((fd = open_writable_dir( "/dev/shm" )) != -1)
+    {
+        if (is_tmpfs_fd( fd )) return fd;
+        fallback_fd = fd;
+    }
+
+    if ((fd = open_writable_dir( "/run/shm" )) != -1)
+    {
+        if (is_tmpfs_fd( fd ))
+        {
+            if (fallback_fd != -1) close( fallback_fd );
+            return fd;
+        }
+        close( fd );
+    }
+
+    if ((fp = fopen( "/proc/mounts", "r" )))
+    {
+        while (fgets( line, sizeof(line), fp ))
+        {
+            char *p = line, *mnt, *fstype;
+            char path[PATH_MAX];
+
+            while (*p && *p != ' ' && *p != '\t') p++;
+            if (!*p) continue;
+            while (*p == ' ' || *p == '\t') p++;
+            mnt = p;
+            while (*p && *p != ' ' && *p != '\t') p++;
+            if (!*p) continue;
+            *p++ = 0;
+            while (*p == ' ' || *p == '\t') p++;
+            fstype = p;
+            while (*p && *p != ' ' && *p != '\t' && *p != '\n') p++;
+            *p = 0;
+
+            if (strcmp( fstype, "tmpfs" ) && strcmp( fstype, "ramfs" )) continue;
+            unescape_mount_path( mnt, path, sizeof(path) );
+            if (!strncmp( path, "/sys/", 5 ) || !strcmp( path, "/sys" ) ||
+                !strncmp( path, "/proc/", 6 ) || !strcmp( path, "/proc" ))
+                continue;
+
+            if ((fd = open_writable_dir( path )) != -1)
+            {
+                fclose( fp );
+                if (fallback_fd != -1) close( fallback_fd );
+                return fd;
+            }
+        }
+        fclose( fp );
+    }
+
+    return fallback_fd;
+}
+
+static int check_dir_fd_for_exec( int dir_fd )
+{
+    char tmpfn[64];
+    int fd, ret = 0;
+    size_t page_size = host_page_mask + 1;
+    void *mem;
+
+    snprintf( tmpfn, sizeof(tmpfn), ".wine-shm-exec-%ld-%08x", (long)getpid(), map_random() );
+    fd = openat( dir_fd, tmpfn, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600 );
+    if (fd == -1) return 0;
+    unlinkat( dir_fd, tmpfn, 0 );
+    if (grow_file( fd, 1 ))
+    {
+        mem = mmap( NULL, page_size, PROT_READ, MAP_PRIVATE, fd, 0 );
+        if (mem != MAP_FAILED)
+        {
+            ret = !mprotect( mem, page_size, PROT_READ | PROT_EXEC );
+            munmap( mem, page_size );
+        }
+    }
+    else clear_error();
+    close( fd );
+    return ret;
+}
+
+static void init_shm_bridge(void)
+{
+    if ((shm_dir_fd = find_shm_dir_fd()) == -1) return;
+    shm_dir_allows_exec = check_dir_fd_for_exec( shm_dir_fd );
+    atexit( shm_cleanup );
+}
+
+static int is_bno_directory( const struct object *dir )
+{
+    static const WCHAR bnoW[] = {'B','a','s','e','N','a','m','e','d','O','b','j','e','c','t','s'};
+    static const WCHAR sessionsW[] = {'S','e','s','s','i','o','n','s'};
+    const struct object *parent, *grandparent;
+    data_size_t i;
+
+    if (!dir || !dir->name) return 0;
+    if (dir->name->len != sizeof(bnoW) ||
+        memicmp_strW( dir->name->name, bnoW, sizeof(bnoW) ))
+        return 0;
+
+    parent = dir->name->parent;
+    if (!parent) return 0;
+    /* \BaseNamedObjects */
+    if (!parent->name) return 1;
+
+    /* \Sessions\<id>\BaseNamedObjects */
+    if (!parent->name->len) return 0;
+    for (i = 0; i < parent->name->len / sizeof(WCHAR); i++)
+        if (parent->name->name[i] < '0' || parent->name->name[i] > '9') return 0;
+
+    grandparent = parent->name->parent;
+    if (!grandparent || !grandparent->name) return 0;
+    if (grandparent->name->len != sizeof(sessionsW) ||
+        memicmp_strW( grandparent->name->name, sessionsW, sizeof(sessionsW) ))
+        return 0;
+
+    return grandparent->name->parent && !grandparent->name->parent->name;
+}
+
+static size_t utf16_to_shm_name( const WCHAR *src, data_size_t len_bytes, char *dst, size_t dst_size )
+{
+    size_t i, wlen = len_bytes / sizeof(WCHAR), out = 0;
+
+    if (!wlen || (len_bytes & 1) || dst_size < 2) return 0;
+
+    for (i = 0; i < wlen; i++)
+    {
+        unsigned int cp = src[i];
+
+        if (!cp || cp == '/' || cp == '\\') return 0;
+        if (cp >= 0xd800 && cp <= 0xdbff)
+        {
+            if (i + 1 >= wlen || src[i + 1] < 0xdc00 || src[i + 1] > 0xdfff) return 0;
+            cp = 0x10000 + (((cp - 0xd800) << 10) | (unsigned int)(src[i + 1] - 0xdc00));
+            i++;
+        }
+        else if (cp >= 0xdc00 && cp <= 0xdfff)
+        {
+            return 0;
+        }
+
+        if (cp < 0x80)
+        {
+            if (out + 1 >= dst_size) return 0;
+            dst[out++] = (char)cp;
+        }
+        else if (cp < 0x800)
+        {
+            if (out + 2 >= dst_size) return 0;
+            dst[out++] = (char)(0xc0 | (cp >> 6));
+            dst[out++] = (char)(0x80 | (cp & 0x3f));
+        }
+        else if (cp < 0x10000)
+        {
+            if (out + 3 >= dst_size) return 0;
+            dst[out++] = (char)(0xe0 | (cp >> 12));
+            dst[out++] = (char)(0x80 | ((cp >> 6) & 0x3f));
+            dst[out++] = (char)(0x80 | (cp & 0x3f));
+        }
+        else
+        {
+            if (out + 4 >= dst_size) return 0;
+            dst[out++] = (char)(0xf0 | (cp >> 18));
+            dst[out++] = (char)(0x80 | ((cp >> 12) & 0x3f));
+            dst[out++] = (char)(0x80 | ((cp >> 6) & 0x3f));
+            dst[out++] = (char)(0x80 | (cp & 0x3f));
+        }
+    }
+
+    dst[out] = 0;
+    if ((out == 1 && dst[0] == '.') || (out == 2 && dst[0] == '.' && dst[1] == '.'))
+        return 0;
+    return out;
+}
+
+static struct mapping *shm_mapping_find_owned( const char *name )
+{
+    struct mapping *ptr;
+
+    LIST_FOR_EACH_ENTRY( ptr, &shm_mapping_list, struct mapping, shm_entry )
+        if (ptr->shm_owned && !strcmp( ptr->shm_name, name )) return ptr;
+    return NULL;
+}
+
+static int find_shm_name_ci( const char *target, char *out, size_t out_size )
+{
+    int dir_dup, found = 0;
+    DIR *dir;
+    struct dirent *de;
+
+    if ((dir_dup = openat( shm_dir_fd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC )) == -1)
+        return 0;
+    if (!(dir = fdopendir( dir_dup )))
+    {
+        close( dir_dup );
+        return 0;
+    }
+    while ((de = readdir( dir )))
+    {
+        size_t len;
+        if (de->d_name[0] == '.' && (!de->d_name[1] || (de->d_name[1] == '.' && !de->d_name[2])))
+            continue;
+        if (!strcasecmp( de->d_name, target ))
+        {
+            len = strlen( de->d_name );
+            if (len && len < out_size)
+            {
+                memcpy( out, de->d_name, len + 1 );
+                found = 1;
+            }
+            break;
+        }
+    }
+    closedir( dir );
+    return found;
+}
+
+/* back a named anonymous BaseNamedObjects mapping with a file in /dev/shm */
+static int create_shm_file( struct mapping *mapping, unsigned int file_access )
+{
+    char shm_name[NAME_MAX + 1];
+    struct stat st;
+    int fd = -1, owned = 0, opened_rw = 1;
+
+    if (shm_dir_fd == -1) return -1;
+    if (!mapping->obj.name || !is_bno_directory( mapping->obj.name->parent )) return -1;
+    if ((file_access & FILE_EXECUTE) && !shm_dir_allows_exec) return -1;
+    if (!utf16_to_shm_name( mapping->obj.name->name, mapping->obj.name->len,
+                            shm_name, sizeof(shm_name) )) return -1;
+    if (shm_mapping_find_owned( shm_name )) return -1;
+
+    fd = openat( shm_dir_fd, shm_name, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600 );
+    if (fd != -1)
+    {
+        owned = 1;
+        if (!grow_file( fd, mapping->size ))
+        {
+            clear_error();
+            close( fd );
+            unlinkat( shm_dir_fd, shm_name, 0 );
+            return -1;
+        }
+        if (fstat( fd, &st ) == -1)
+        {
+            close( fd );
+            unlinkat( shm_dir_fd, shm_name, 0 );
+            return -1;
+        }
+    }
+    else if (errno == EEXIST)
+    {
+        /* Attach to an existing Linux /dev/shm file without truncating its contents */
+        fd = openat( shm_dir_fd, shm_name, O_RDWR | O_NOFOLLOW | O_CLOEXEC );
+        if (fd == -1 && (errno == EACCES || errno == EROFS) && !(file_access & FILE_WRITE_DATA))
+        {
+            fd = openat( shm_dir_fd, shm_name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC );
+            opened_rw = 0;
+        }
+        if (fd == -1) return -1;
+        if (fstat( fd, &st ) == -1 || !S_ISREG(st.st_mode) ||
+            (st.st_uid != geteuid() && st.st_uid != 0))
+        {
+            close( fd );
+            return -1;
+        }
+        if (st.st_size < 0 || (mem_size_t)st.st_size < mapping->size)
+        {
+            if (!opened_rw || !grow_file( fd, mapping->size ))
+            {
+                clear_error();
+                close( fd );
+                return -1;
+            }
+        }
+        else if ((mem_size_t)st.st_size > mapping->size)
+        {
+            if ((mem_size_t)st.st_size > ~(mem_size_t)page_mask)
+            {
+                close( fd );
+                return -1;
+            }
+            mapping->size = round_size( (mem_size_t)st.st_size, page_mask );
+        }
+    }
+    else
+    {
+        return -1;
+    }
+
+    if (!(mapping->shm_name = strdup( shm_name )))
+    {
+        close( fd );
+        if (owned) unlinkat( shm_dir_fd, shm_name, 0 );
+        return -1;
+    }
+    mapping->shm_dev   = st.st_dev;
+    mapping->shm_ino   = st.st_ino;
+    mapping->shm_owned = owned;
+    list_add_tail( &shm_mapping_list, &mapping->shm_entry );
+    return fd;
+}
+
+static int open_existing_shm_file( const char *shm_name, unsigned int attributes,
+                                   char *actual_name, size_t actual_size,
+                                   unsigned int mapped_access, int *opened_rw,
+                                   struct stat *st )
+{
+    size_t len = strlen( shm_name );
+    int fd;
+
+    if (!len || len >= actual_size)
+    {
+        set_error( STATUS_OBJECT_NAME_NOT_FOUND );
+        return -1;
+    }
+    memcpy( actual_name, shm_name, len + 1 );
+
+    *opened_rw = 1;
+    fd = openat( shm_dir_fd, actual_name, O_RDWR | O_NOFOLLOW | O_CLOEXEC );
+    if (fd == -1 && errno == ENOENT && (attributes & OBJ_CASE_INSENSITIVE))
+    {
+        if (find_shm_name_ci( shm_name, actual_name, actual_size ))
+            fd = openat( shm_dir_fd, actual_name, O_RDWR | O_NOFOLLOW | O_CLOEXEC );
+    }
+    if (fd == -1 && (errno == EACCES || errno == EROFS))
+    {
+        if (fstatat( shm_dir_fd, actual_name, st, AT_SYMLINK_NOFOLLOW ) == -1 ||
+            !S_ISREG(st->st_mode) || (st->st_uid != geteuid() && st->st_uid != 0))
+        {
+            set_error( STATUS_OBJECT_NAME_NOT_FOUND );
+            return -1;
+        }
+        if (mapped_access & SECTION_MAP_WRITE)
+        {
+            set_error( STATUS_ACCESS_DENIED );
+            return -1;
+        }
+        *opened_rw = 0;
+        fd = openat( shm_dir_fd, actual_name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC );
+        if (fd == -1)
+        {
+            set_error( (errno == EACCES || errno == EROFS) ? STATUS_ACCESS_DENIED
+                                                           : STATUS_OBJECT_NAME_NOT_FOUND );
+            return -1;
+        }
+    }
+    else if (fd == -1)
+    {
+        set_error( STATUS_OBJECT_NAME_NOT_FOUND );
+        return -1;
+    }
+
+    if (fstat( fd, st ) == -1 || !S_ISREG(st->st_mode) ||
+        (st->st_uid != geteuid() && st->st_uid != 0) ||
+        st->st_size <= 0 || (mem_size_t)st->st_size > ~(mem_size_t)page_mask)
+    {
+        close( fd );
+        set_error( STATUS_OBJECT_NAME_NOT_FOUND );
+        return -1;
+    }
+    if (shm_mapping_find_owned( actual_name ))
+    {
+        close( fd );
+        set_error( STATUS_OBJECT_NAME_NOT_FOUND );
+        return -1;
+    }
+    if ((mapped_access & SECTION_MAP_EXECUTE) && !shm_dir_allows_exec)
+    {
+        close( fd );
+        set_error( STATUS_ACCESS_DENIED );
+        return -1;
+    }
+    return fd;
+}
+
+static obj_handle_t open_shm_mapping( struct process *process, obj_handle_t rootdir,
+                                      unsigned int access, struct unicode_str name,
+                                      unsigned int attributes )
+{
+    char shm_name[NAME_MAX + 1], actual_name[NAME_MAX + 1];
+    struct object *root = NULL, *parent;
+    struct unicode_str name_left;
+    struct mapping *mapping;
+    struct mapping_init_data data;
+    struct object_params params;
+    struct stat st;
+    unsigned int mapped_access;
+    int unix_fd, opened_rw = 0;
+    obj_handle_t handle;
+
+    if (shm_dir_fd == -1 || !name.len) return 0;
+
+    if (rootdir && !(root = get_directory_obj( process, rootdir )))
+    {
+        set_error( STATUS_OBJECT_NAME_NOT_FOUND );
+        return 0;
+    }
+
+    parent = lookup_named_object( root, name, attributes, &name_left );
+    if (root) release_object( root );
+    if (!parent)
+    {
+        set_error( STATUS_OBJECT_NAME_NOT_FOUND );
+        return 0;
+    }
+
+    if (!name_left.len || get_path_element( name_left.str, name_left.len ) != name_left.len ||
+        !is_bno_directory( parent ) ||
+        !utf16_to_shm_name( name_left.str, name_left.len, shm_name, sizeof(shm_name) ) ||
+        shm_mapping_find_owned( shm_name ))
+    {
+        release_object( parent );
+        set_error( STATUS_OBJECT_NAME_NOT_FOUND );
+        return 0;
+    }
+
+    mapped_access = map_access( access, &mapping_type.mapping );
+    unix_fd = open_existing_shm_file( shm_name, attributes, actual_name, sizeof(actual_name),
+                                      mapped_access, &opened_rw, &st );
+    if (unix_fd == -1)
+    {
+        release_object( parent );
+        return 0;
+    }
+
+    memset( &data, 0, sizeof(data) );
+    data.size        = round_size( (mem_size_t)st.st_size, page_mask );
+    data.flags       = SEC_COMMIT;
+    data.file_access = FILE_READ_DATA |
+                       (opened_rw ? FILE_WRITE_DATA : 0) |
+                       (shm_dir_allows_exec ? FILE_EXECUTE : 0);
+    data.shm_unix_fd = &unix_fd;
+    data.shm_name    = actual_name;
+    data.shm_dev     = st.st_dev;
+    data.shm_ino     = st.st_ino;
+
+    memset( &params, 0, sizeof(params) );
+    params.ops       = &mapping_ops;
+    params.root      = parent;
+    params.name      = name_left;
+    params.attr      = attributes & OBJ_CASE_INSENSITIVE;
+    params.init_data = &data;
+
+    mapping = create_named_object( &params );
+    release_object( parent );
+    if (!mapping)
+    {
+        if (unix_fd != -1) close( unix_fd );
+        if (!get_error()) set_error( STATUS_OBJECT_NAME_NOT_FOUND );
+        return 0;
+    }
+
+    if (!opened_rw && (access & MAXIMUM_ALLOWED))
+        access = (access & ~MAXIMUM_ALLOWED) | STANDARD_RIGHTS_READ | SECTION_QUERY | SECTION_MAP_READ;
+
+    clear_error();
+    handle = alloc_handle( process, &mapping->obj, access, attributes );
+    release_object( mapping );
+    return handle;
+}
+
+#endif /* __linux__ */
 
 /* comparison function for memory views rbtree */
 static int compare_memory_views( const void *key, const struct rb_entry *entry )
@@ -1137,6 +1727,12 @@ static bool mapping_init( struct object *obj, const void *init_data )
     mapping->flags       = data->flags;
     mapping->file_access = data->file_access;
     mapping->fd          = NULL;
+#ifdef __linux__
+    mapping->shm_name    = NULL;
+    mapping->shm_dev     = 0;
+    mapping->shm_ino     = 0;
+    mapping->shm_owned   = 0;
+#endif
     mapping->shared      = NULL;
     mapping->committed   = NULL;
     mapping->exp_name    = NULL;
@@ -1199,8 +1795,32 @@ static bool mapping_init( struct object *obj, const void *init_data )
             return false;
         }
         if ((data->flags & SEC_RESERVE) && !(mapping->committed = create_ranges())) return false;
+#ifdef __linux__
+        if (data->shm_unix_fd)
+        {
+            unix_fd = *data->shm_unix_fd;
+            *data->shm_unix_fd = -1;
+            if (!(mapping->shm_name = strdup( data->shm_name )))
+            {
+                close( unix_fd );
+                set_error( STATUS_NO_MEMORY );
+                goto error;
+            }
+            mapping->shm_dev   = data->shm_dev;
+            mapping->shm_ino   = data->shm_ino;
+            mapping->shm_owned = 0;
+            list_add_tail( &shm_mapping_list, &mapping->shm_entry );
+        }
+        else
+        {
+            mapping->size = round_size( mapping->size, page_mask );
+            if ((unix_fd = create_shm_file( mapping, data->file_access )) == -1 &&
+                (unix_fd = create_temp_file( mapping->size )) == -1) goto error;
+        }
+#else
         mapping->size = round_size( mapping->size, page_mask );
         if ((unix_fd = create_temp_file( mapping->size )) == -1) goto error;
+#endif
         if (!(mapping->fd = create_anonymous_fd( &mapping_fd_ops, unix_fd, &mapping->obj,
                                                  FILE_SYNCHRONOUS_IO_NONALERT ))) goto error;
         allow_fd_caching( mapping->fd );
@@ -1208,6 +1828,9 @@ static bool mapping_init( struct object *obj, const void *init_data )
     return true;
 
  error:
+#ifdef __linux__
+    cleanup_mapping_shm( mapping );
+#endif
     if (mapping->fd) release_object( mapping->fd );
     if (mapping->committed) release_object( mapping->committed );
     if (mapping->shared) release_object( mapping->shared );
@@ -1297,6 +1920,9 @@ static void mapping_destroy( struct object *obj )
 {
     struct mapping *mapping = (struct mapping *)obj;
     assert( obj->ops == &mapping_ops );
+#ifdef __linux__
+    cleanup_mapping_shm( mapping );
+#endif
     if (mapping->fd) release_object( mapping->fd );
     if (mapping->committed) release_object( mapping->committed );
     if (mapping->shared) release_object( mapping->shared );
@@ -1612,8 +2238,15 @@ DECL_HANDLER(create_mapping)
 /* open a handle to a mapping */
 DECL_HANDLER(open_mapping)
 {
+    struct unicode_str name = get_req_unicode_str();
+
     reply->handle = open_object( current->process, req->rootdir, req->access,
-                                 &mapping_ops, get_req_unicode_str(), req->attributes );
+                                 &mapping_ops, name, req->attributes );
+#ifdef __linux__
+    if (!reply->handle && get_error() == STATUS_OBJECT_NAME_NOT_FOUND)
+        reply->handle = open_shm_mapping( current->process, req->rootdir, req->access,
+                                          name, req->attributes );
+#endif
 }
 
 /* get a mapping information */
