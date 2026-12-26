@@ -21,14 +21,17 @@
 #include "config.h"
 
 #include <assert.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <signal.h>
 #include <string.h>
+#include <strings.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/time.h>
 #include <sys/socket.h>
@@ -71,6 +74,359 @@ static int running_processes, user_processes;
 static struct event *shutdown_event;           /* signaled when shutdown starts */
 static struct timeout_user *shutdown_timeout;  /* timeout for server shutdown */
 static int shutdown_stage;  /* current stage in the shutdown process */
+
+#ifdef __linux__
+
+/* Cross-prefix process bridge: expose Wine/Proton user applications running in
+ * other prefixes owned by the same UID in SystemProcessInformation so companion
+ * tools (telemetry/HUD/overlay apps) using /dev/shm IPC can detect them. */
+#define FOREIGN_PID_BASE   0x40000000u
+#define FOREIGN_PID_LIMIT  0x44000000u
+#define SECS_1601_TO_1970  ((timeout_t)(369 * 365 + 89) * 86400)
+
+struct foreign_proc_entry
+{
+    pid_t        unix_pid;
+    process_id_t win_pid;
+    timeout_t    start_time;
+    WCHAR       *name;
+    data_size_t  name_len;
+};
+
+static int is_proc_bridge_enabled(void)
+{
+    static int enabled = -1;
+
+    if (enabled == -1)
+    {
+        const char *env = getenv( "PROTON_NO_PROC_BRIDGE" );
+        if (env && *env && strcmp( env, "0" ))
+        {
+            enabled = 0;
+        }
+        else
+        {
+            env = getenv( "WINE_PROC_BRIDGE" );
+            if (!env) env = getenv( "PROTON_PROC_BRIDGE" );
+            enabled = (env && !strcmp( env, "0" )) ? 0 : 1;
+        }
+    }
+    return enabled;
+}
+
+static inline process_id_t unix_pid_to_foreign_pid( pid_t unix_pid )
+{
+    return FOREIGN_PID_BASE | ((process_id_t)unix_pid << 2);
+}
+
+static inline pid_t foreign_pid_to_unix_pid( process_id_t pid )
+{
+    pid_t unix_pid;
+    if (pid < FOREIGN_PID_BASE || pid >= FOREIGN_PID_LIMIT) return -1;
+    unix_pid = (pid_t)((pid - FOREIGN_PID_BASE) >> 2);
+    return unix_pid > 0 ? unix_pid : -1;
+}
+
+static int is_local_unix_pid( pid_t unix_pid )
+{
+    struct process *process;
+
+    if (unix_pid == getpid()) return 1;
+    LIST_FOR_EACH_ENTRY( process, &process_list, struct process, entry )
+        if (process->unix_pid == unix_pid) return 1;
+    return 0;
+}
+
+static int is_wine_exe_path( const char *exe_path )
+{
+    static const char deleted_suffix[] = " (deleted)";
+    const char *base;
+    size_t len;
+
+    base = strrchr( exe_path, '/' );
+    base = base ? base + 1 : exe_path;
+    len = strlen( base );
+    if (len > sizeof(deleted_suffix) - 1 &&
+        !strcmp( base + len - (sizeof(deleted_suffix) - 1), deleted_suffix ))
+        len -= sizeof(deleted_suffix) - 1;
+
+    return (len == 4 && !memcmp( base, "wine", 4 )) ||
+           (len == 6 && !memcmp( base, "wine64", 6 )) ||
+           (len == 14 && !memcmp( base, "wine-preloader", 14 )) ||
+           (len == 16 && !memcmp( base, "wine64-preloader", 16 ));
+}
+
+static int ends_with_ci( const char *str, size_t len, const char *suffix )
+{
+    size_t slen = strlen( suffix );
+    if (len < slen) return 0;
+    return !strncasecmp( str + len - slen, suffix, slen );
+}
+
+static int is_filtered_foreign_exe( const char *base, const char *full_argv0 )
+{
+    static const char *const ignored[] =
+    {
+        "services.exe",
+        "winedevice.exe",
+        "plugplay.exe",
+        "svchost.exe",
+        "rpcss.exe",
+        "lsass.exe",
+        "explorer.exe",
+        "conhost.exe",
+        "tabtip.exe",
+        "wineboot.exe",
+        "winemenubuilder.exe",
+        "start.exe",
+        "winedbg.exe",
+        "msiexec.exe",
+        "rundll32.exe",
+        "csrss.exe",
+        "smss.exe",
+        "wininit.exe",
+        "winlogon.exe",
+        "xalia.exe",
+    };
+    unsigned int i;
+
+    for (i = 0; i < ARRAY_SIZE( ignored ); i++)
+        if (!strcasecmp( base, ignored[i] )) return 1;
+
+    /* Ignore Proton's internal system32\steam.exe launcher shim */
+    if (!strcasecmp( base, "steam.exe" ) && full_argv0)
+    {
+        size_t flen = strlen( full_argv0 );
+        if (ends_with_ci( full_argv0, flen, "\\windows\\system32\\steam.exe" ) ||
+            ends_with_ci( full_argv0, flen, "\\windows\\syswow64\\steam.exe" ))
+            return 1;
+    }
+
+    return 0;
+}
+
+static WCHAR *utf8_to_utf16_alloc( const char *src, size_t src_len, data_size_t *out_bytes )
+{
+    WCHAR *dst;
+    size_t i = 0, out = 0;
+
+    if (!src_len)
+    {
+        *out_bytes = 0;
+        return NULL;
+    }
+    if (!(dst = malloc( src_len * 2 * sizeof(WCHAR) ))) return NULL;
+
+    while (i < src_len)
+    {
+        unsigned char c = (unsigned char)src[i];
+        unsigned int cp;
+
+        if (c < 0x80)
+        {
+            cp = c;
+            i++;
+        }
+        else if ((c & 0xe0) == 0xc0 && i + 1 < src_len &&
+                 ((unsigned char)src[i + 1] & 0xc0) == 0x80)
+        {
+            cp = ((unsigned int)(c & 0x1f) << 6) | ((unsigned char)src[i + 1] & 0x3f);
+            i += 2;
+        }
+        else if ((c & 0xf0) == 0xe0 && i + 2 < src_len &&
+                 ((unsigned char)src[i + 1] & 0xc0) == 0x80 &&
+                 ((unsigned char)src[i + 2] & 0xc0) == 0x80)
+        {
+            cp = ((unsigned int)(c & 0x0f) << 12) |
+                 ((unsigned int)((unsigned char)src[i + 1] & 0x3f) << 6) |
+                 ((unsigned char)src[i + 2] & 0x3f);
+            i += 3;
+        }
+        else if ((c & 0xf8) == 0xf0 && i + 3 < src_len &&
+                 ((unsigned char)src[i + 1] & 0xc0) == 0x80 &&
+                 ((unsigned char)src[i + 2] & 0xc0) == 0x80 &&
+                 ((unsigned char)src[i + 3] & 0xc0) == 0x80)
+        {
+            cp = ((unsigned int)(c & 0x07) << 18) |
+                 ((unsigned int)((unsigned char)src[i + 1] & 0x3f) << 12) |
+                 ((unsigned int)((unsigned char)src[i + 2] & 0x3f) << 6) |
+                 ((unsigned char)src[i + 3] & 0x3f);
+            i += 4;
+        }
+        else
+        {
+            cp = c;
+            i++;
+        }
+
+        if (cp <= 0xffff)
+        {
+            dst[out++] = (WCHAR)cp;
+        }
+        else if (cp <= 0x10ffff)
+        {
+            cp -= 0x10000;
+            dst[out++] = (WCHAR)(0xd800 | (cp >> 10));
+            dst[out++] = (WCHAR)(0xdc00 | (cp & 0x3ff));
+        }
+    }
+
+    *out_bytes = (data_size_t)(out * sizeof(WCHAR));
+    return dst;
+}
+
+static int read_foreign_wine_proc( pid_t unix_pid, char *full_out, size_t full_size,
+                                   char *base_out, size_t base_size, timeout_t *start_time )
+{
+    char path[64], exe_buf[PATH_MAX], cmd_buf[4096];
+    char *start, *end, *slash, *bslash, *base;
+    struct stat st;
+    ssize_t len;
+    size_t full_len, base_len;
+    int fd;
+
+    if (unix_pid <= 0 || unix_pid > 0x00ffffff || is_local_unix_pid( unix_pid ))
+        return 0;
+
+    snprintf( path, sizeof(path), "/proc/%ld", (long)unix_pid );
+    if (stat( path, &st ) == -1 || st.st_uid != geteuid()) return 0;
+
+    snprintf( path, sizeof(path), "/proc/%ld/exe", (long)unix_pid );
+    len = readlink( path, exe_buf, sizeof(exe_buf) - 1 );
+    if (len <= 0) return 0;
+    exe_buf[len] = 0;
+    if (!is_wine_exe_path( exe_buf )) return 0;
+
+    snprintf( path, sizeof(path), "/proc/%ld/cmdline", (long)unix_pid );
+    if ((fd = open( path, O_RDONLY | O_CLOEXEC )) == -1) return 0;
+    len = read( fd, cmd_buf, sizeof(cmd_buf) - 1 );
+    close( fd );
+    if (len <= 0) return 0;
+    cmd_buf[len] = 0;
+
+    /* argv[0] ends at the first NUL byte */
+    start = cmd_buf;
+    end = start + strlen( start );
+    while (start < end && (*start == ' ' || *start == '\t')) start++;
+    while (end > start && (end[-1] == ' ' || end[-1] == '\t')) end--;
+    if (end - start >= 2 && start[0] == '"' && end[-1] == '"')
+    {
+        start++;
+        end--;
+    }
+    *end = 0;
+
+    full_len = (size_t)(end - start);
+    if (full_len < 5) return 0;
+
+    slash = strrchr( start, '/' );
+    bslash = strrchr( start, '\\' );
+    base = (slash > bslash) ? slash + 1 : (bslash ? bslash + 1 : start);
+    base_len = strlen( base );
+
+    if (base_len < 5 || base_len >= NAME_MAX || !ends_with_ci( base, base_len, ".exe" ))
+        return 0;
+    if (is_filtered_foreign_exe( base, start )) return 0;
+
+    if (full_out && full_size)
+    {
+        if (full_len >= full_size) full_len = full_size - 1;
+        memcpy( full_out, start, full_len );
+        full_out[full_len] = 0;
+    }
+    if (base_out && base_size)
+    {
+        if (base_len >= base_size) base_len = base_size - 1;
+        memcpy( base_out, base, base_len );
+        base_out[base_len] = 0;
+    }
+    if (start_time)
+    {
+        *start_time = (st.st_ctime > 0) ? ((timeout_t)st.st_ctime + SECS_1601_TO_1970) * TICKS_PER_SEC
+                                        : current_time;
+    }
+    return 1;
+}
+
+static int is_foreign_wine_pid( process_id_t pid )
+{
+    pid_t unix_pid;
+
+    if (!is_proc_bridge_enabled()) return 0;
+    if ((unix_pid = foreign_pid_to_unix_pid( pid )) <= 0) return 0;
+    return read_foreign_wine_proc( unix_pid, NULL, 0, NULL, 0, NULL );
+}
+
+static void free_foreign_wine_procs( struct foreign_proc_entry *entries, unsigned int count )
+{
+    unsigned int i;
+
+    for (i = 0; i < count; i++) free( entries[i].name );
+    free( entries );
+}
+
+static void collect_foreign_wine_procs( struct foreign_proc_entry **out_entries, unsigned int *out_count )
+{
+    struct foreign_proc_entry *entries = NULL;
+    unsigned int count = 0, cap = 0;
+    DIR *dir;
+    struct dirent *de;
+
+    *out_entries = NULL;
+    *out_count = 0;
+    if (!is_proc_bridge_enabled()) return;
+    if (!(dir = opendir( "/proc" ))) return;
+
+    while ((de = readdir( dir )))
+    {
+        char *endptr;
+        long val;
+        pid_t unix_pid;
+        char base[NAME_MAX + 1];
+        timeout_t start_time;
+        WCHAR *nameW;
+        data_size_t name_len;
+
+        if (de->d_name[0] < '1' || de->d_name[0] > '9') continue;
+        val = strtol( de->d_name, &endptr, 10 );
+        if (*endptr || val <= 0 || val > 0x00ffffff) continue;
+        unix_pid = (pid_t)val;
+
+        if (!read_foreign_wine_proc( unix_pid, NULL, 0, base, sizeof(base), &start_time ))
+            continue;
+
+        if (!(nameW = utf8_to_utf16_alloc( base, strlen( base ), &name_len )) || !name_len)
+        {
+            free( nameW );
+            continue;
+        }
+
+        if (count == cap)
+        {
+            unsigned int new_cap = cap ? cap * 2 : 16;
+            struct foreign_proc_entry *tmp = realloc( entries, new_cap * sizeof(*entries) );
+            if (!tmp)
+            {
+                free( nameW );
+                break;
+            }
+            entries = tmp;
+            cap = new_cap;
+        }
+        entries[count].unix_pid   = unix_pid;
+        entries[count].win_pid    = unix_pid_to_foreign_pid( unix_pid );
+        entries[count].start_time = start_time;
+        entries[count].name       = nameW;
+        entries[count].name_len   = name_len;
+        count++;
+    }
+
+    closedir( dir );
+    *out_entries = entries;
+    *out_count = count;
+}
+
+#endif /* __linux__ */
 
 static const WCHAR process_name[] = {'P','r','o','c','e','s','s'};
 
@@ -1482,6 +1838,10 @@ DECL_HANDLER(open_process)
     else
     {
         process = get_process_from_id( req->pid );
+#ifdef __linux__
+        if (!process && is_foreign_wine_pid( req->pid ))
+            set_error( STATUS_ACCESS_DENIED );
+#endif
     }
     if (process)
     {
@@ -1591,6 +1951,45 @@ DECL_HANDLER(get_process_image_name)
 
     if (req->pid) process = get_process_from_id( req->pid );
     else          process = get_process_from_handle( req->handle, PROCESS_QUERY_LIMITED_INFORMATION );
+
+#ifdef __linux__
+    if (!process && req->pid && is_proc_bridge_enabled())
+    {
+        pid_t unix_pid = foreign_pid_to_unix_pid( req->pid );
+        char full[4096];
+
+        if (unix_pid > 0 && read_foreign_wine_proc( unix_pid, full, sizeof(full), NULL, 0, NULL ))
+        {
+            const char *src = full;
+            char nt_buf[sizeof(full) + 8];
+            size_t full_len = strlen( full );
+            WCHAR *nameW;
+            data_size_t name_len;
+
+            if (!req->win32 && full_len >= 3 && full[1] == ':' && full[2] == '\\')
+            {
+                memcpy( nt_buf, "\\??\\", 4 );
+                memcpy( nt_buf + 4, full, full_len + 1 );
+                src = nt_buf;
+            }
+            else if (req->win32 && full_len > 4 && !memcmp( full, "\\\\?\\", 4 ))
+            {
+                src = full + 4;
+            }
+            if ((nameW = utf8_to_utf16_alloc( src, strlen( src ), &name_len )))
+            {
+                clear_error();
+                reply->len = name_len;
+                if (name_len <= get_reply_max_size())
+                    set_reply_data( nameW, name_len );
+                else
+                    set_error( STATUS_BUFFER_TOO_SMALL );
+                free( nameW );
+                return;
+            }
+        }
+    }
+#endif
 
     if (!process) return;
     if (process->image)
@@ -2099,6 +2498,12 @@ DECL_HANDLER(list_processes)
     struct thread *thread;
     unsigned int pos = 0;
     char *buffer;
+#ifdef __linux__
+    struct foreign_proc_entry *foreign_procs = NULL;
+    unsigned int foreign_count = 0, fi;
+
+    collect_foreign_wine_procs( &foreign_procs, &foreign_count );
+#endif
 
     reply->process_count = 0;
     reply->total_thread_count = 0;
@@ -2116,13 +2521,33 @@ DECL_HANDLER(list_processes)
         reply->total_name_len += process->imagelen;
     }
 
+#ifdef __linux__
+    for (fi = 0; fi < foreign_count; fi++)
+    {
+        reply->info_size = (reply->info_size + 7) & ~7;
+        reply->info_size += sizeof(struct process_info) + foreign_procs[fi].name_len;
+        reply->info_size = (reply->info_size + 7) & ~7;
+        reply->process_count++;
+        reply->total_name_len += foreign_procs[fi].name_len;
+    }
+#endif
+
     if (reply->info_size > get_reply_max_size())
     {
+#ifdef __linux__
+        free_foreign_wine_procs( foreign_procs, foreign_count );
+#endif
         set_error( STATUS_INFO_LENGTH_MISMATCH );
         return;
     }
 
-    if (!(buffer = set_reply_data_size( reply->info_size ))) return;
+    if (!(buffer = set_reply_data_size( reply->info_size )))
+    {
+#ifdef __linux__
+        free_foreign_wine_procs( foreign_procs, foreign_count );
+#endif
+        return;
+    }
 
     memset( buffer, 0, reply->info_size );
     LIST_FOR_EACH_ENTRY( process, &process_list, struct process, entry )
@@ -2159,4 +2584,28 @@ DECL_HANDLER(list_processes)
             pos += sizeof(*thread_info);
         }
     }
+
+#ifdef __linux__
+    for (fi = 0; fi < foreign_count; fi++)
+    {
+        struct process_info *process_info;
+
+        pos = (pos + 7) & ~7;
+        process_info = (struct process_info *)(buffer + pos);
+        process_info->start_time = foreign_procs[fi].start_time;
+        process_info->name_len = foreign_procs[fi].name_len;
+        process_info->thread_count = 0;
+        process_info->priority = 8;
+        process_info->pid = foreign_procs[fi].win_pid;
+        process_info->parent_pid = 0;
+        process_info->session_id = current->process->session_id;
+        process_info->handle_count = 0;
+        process_info->unix_pid = foreign_procs[fi].unix_pid;
+        pos += sizeof(*process_info);
+        memcpy( buffer + pos, foreign_procs[fi].name, foreign_procs[fi].name_len );
+        pos += foreign_procs[fi].name_len;
+        pos = (pos + 7) & ~7;
+    }
+    free_foreign_wine_procs( foreign_procs, foreign_count );
+#endif
 }
