@@ -46,16 +46,34 @@ struct cbs_feature_def
     CbsState default_state;
 };
 
+struct cbs_link_op
+{
+    struct list entry;
+    WCHAR *destination;
+};
+
 struct cbs_file_op
 {
     struct list entry;
+    WCHAR *component_dir;
+    WCHAR *arch;
+    WCHAR *asm_name;
+    WCHAR *asm_lang;
+    WCHAR *asm_pubkey;
+    WCHAR *name;
     WCHAR *source_name;
     WCHAR *dest_path;
+    struct list links;
+    BOOL has_gac;
+    WCHAR *gac_clrarch;
+    WCHAR *gac_clrversion;
+    WCHAR *gac_managedver;
 };
 
 struct cbs_reg_op
 {
     struct list entry;
+    WCHAR *arch;
     WCHAR *key_name;
     WCHAR *value_name;
     WCHAR *value_type;

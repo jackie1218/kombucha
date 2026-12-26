@@ -219,10 +219,14 @@ static const IStreamVtbl ConfigStreamVtbl = {
 
 HRESULT WINAPI CreateConfigStream(const WCHAR *filename, IStream **stream)
 {
+    HRESULT (WINAPI *pCreateConfigStream)(const WCHAR *, IStream **);
     ConfigStream *config_stream;
     HANDLE file;
 
     TRACE("(%s, %p)\n", debugstr_w(filename), stream);
+
+    if ((pCreateConfigStream = get_mscoreei_proc("CreateConfigStream")))
+        return pCreateConfigStream(filename, stream);
 
     if (!stream)
         return COR_E_NULLREFERENCE;

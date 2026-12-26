@@ -59,6 +59,8 @@ struct print_handler_tls
 static DWORD print_tls_index = TLS_OUT_OF_INDEXES;
 static DWORD strongname_error_tls_index = TLS_OUT_OF_INDEXES;
 static HANDLE executable_heap;
+static HMODULE native_mscoreei_mod;
+static INIT_ONCE native_mscoreei_once = INIT_ONCE_STATIC_INIT;
 
 static void set_strongname_error(DWORD err)
 {
@@ -103,6 +105,66 @@ static BOOL get_install_root(LPWSTR install_dir)
     RegCloseKey(key);
 
     return TRUE;
+}
+
+static BOOL get_mscoreei_path(WCHAR *path, DWORD cch_path)
+{
+    WCHAR root[MAX_PATH];
+    DWORD len;
+
+    if (!get_install_root(root) || !root[0])
+    {
+        if (!GetWindowsDirectoryW(root, ARRAY_SIZE(root)))
+            return FALSE;
+        len = lstrlenW(root);
+        if (len && root[len - 1] != '\\')
+            lstrcatW(root, L"\\");
+#ifdef _WIN64
+        lstrcatW(root, L"Microsoft.NET\\Framework64\\");
+#else
+        lstrcatW(root, L"Microsoft.NET\\Framework\\");
+#endif
+    }
+    else
+    {
+        len = lstrlenW(root);
+        if (len && root[len - 1] != '\\')
+            lstrcatW(root, L"\\");
+    }
+
+    if ((DWORD)lstrlenW(root) + 24 >= cch_path)
+        return FALSE;
+
+    lstrcpyW(path, root);
+    lstrcatW(path, L"v4.0.30319\\mscoreei.dll");
+    return GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES;
+}
+
+static BOOL CALLBACK init_native_mscoreei(INIT_ONCE *once, void *param, void **context)
+{
+    WCHAR path[MAX_PATH + 64];
+
+    if (get_mscoreei_path(path, ARRAY_SIZE(path)))
+    {
+        native_mscoreei_mod = LoadLibraryExW(path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+        if (native_mscoreei_mod)
+            TRACE("loaded native mscoreei.dll from %s (%p)\n", debugstr_w(path), native_mscoreei_mod);
+        else
+            WARN("failed to load native %s (err=%lu)\n", debugstr_w(path), GetLastError());
+    }
+    return TRUE;
+}
+
+HMODULE get_native_mscoreei(void)
+{
+    InitOnceExecuteOnce(&native_mscoreei_once, init_native_mscoreei, NULL, NULL);
+    return native_mscoreei_mod;
+}
+
+void *get_mscoreei_proc(const char *name)
+{
+    HMODULE mod = get_native_mscoreei();
+    return mod ? GetProcAddress(mod, name) : NULL;
 }
 
 typedef struct mscorecf
@@ -209,12 +271,16 @@ HRESULT WINAPI CorBindToRuntimeHost(LPCWSTR pwszVersion, LPCWSTR pwszBuildFlavor
                                     DWORD startupFlags, REFCLSID rclsid,
                                     REFIID riid, LPVOID *ppv)
 {
+    HRESULT (WINAPI *pfn)(LPCWSTR, LPCWSTR, LPCWSTR, VOID *, DWORD, REFCLSID, REFIID, LPVOID *);
     HRESULT ret;
     ICLRRuntimeInfo *info;
 
     TRACE("(%s, %s, %s, %p, %ld, %s, %s, %p)\n", debugstr_w(pwszVersion),
           debugstr_w(pwszBuildFlavor), debugstr_w(pwszHostConfigFile), pReserved,
           startupFlags, debugstr_guid(rclsid), debugstr_guid(riid), ppv);
+
+    if ((pfn = get_mscoreei_proc("CorBindToRuntimeHost")))
+        return pfn(pwszVersion, pwszBuildFlavor, pwszHostConfigFile, pReserved, startupFlags, rclsid, riid, ppv);
 
     *ppv = NULL;
 
@@ -330,14 +396,23 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
 
 __int32 WINAPI _CorExeMain2(PBYTE ptrMemory, DWORD cntMemory, LPWSTR imageName, LPWSTR loaderName, LPWSTR cmdLine)
 {
+    __int32 (WINAPI *pfn)(PBYTE, DWORD, LPWSTR, LPWSTR, LPWSTR);
     TRACE("(%p, %lu, %s, %s, %s)\n", ptrMemory, cntMemory, debugstr_w(imageName), debugstr_w(loaderName), debugstr_w(cmdLine));
+    if ((pfn = get_mscoreei_proc("_CorExeMain2")))
+        return pfn(ptrMemory, cntMemory, imageName, loaderName, cmdLine);
     FIXME("Directly running .NET applications not supported.\n");
     return -1;
 }
 
 void WINAPI CorExitProcess(int exitCode)
 {
+    void (WINAPI *pfn)(int);
     TRACE("(%x)\n", exitCode);
+    if ((pfn = get_mscoreei_proc("CorExitProcess")))
+    {
+        pfn(exitCode);
+        return;
+    }
     CLRMetaHost_ExitProcess(0, exitCode);
 }
 
@@ -354,10 +429,14 @@ HRESULT WINAPI _CorValidateImage(PVOID* imageBase, LPCWSTR imageName)
 
 HRESULT WINAPI GetCORSystemDirectory(LPWSTR pbuffer, DWORD cchBuffer, DWORD *dwLength)
 {
+    HRESULT (WINAPI *pfn)(LPWSTR, DWORD, DWORD *);
     ICLRRuntimeInfo *info;
     HRESULT ret;
 
     TRACE("(%p, %ld, %p)!\n", pbuffer, cchBuffer, dwLength);
+
+    if ((pfn = get_mscoreei_proc("GetCORSystemDirectory")))
+        return pfn(pbuffer, cchBuffer, dwLength);
 
     if (!dwLength || !pbuffer)
         return E_POINTER;
@@ -377,10 +456,14 @@ HRESULT WINAPI GetCORSystemDirectory(LPWSTR pbuffer, DWORD cchBuffer, DWORD *dwL
 
 HRESULT WINAPI GetCORVersion(LPWSTR pbuffer, DWORD cchBuffer, DWORD *dwLength)
 {
+    HRESULT (WINAPI *pfn)(LPWSTR, DWORD, DWORD *);
     ICLRRuntimeInfo *info;
     HRESULT ret;
 
     TRACE("(%p, %ld, %p)!\n", pbuffer, cchBuffer, dwLength);
+
+    if ((pfn = get_mscoreei_proc("GetCORVersion")))
+        return pfn(pbuffer, cchBuffer, dwLength);
 
     if (!dwLength || !pbuffer)
         return E_POINTER;
@@ -400,6 +483,10 @@ HRESULT WINAPI GetCORVersion(LPWSTR pbuffer, DWORD cchBuffer, DWORD *dwLength)
 
 HRESULT WINAPI CorIsLatestSvc(int *unk1, int *unk2)
 {
+    HRESULT (WINAPI *pfn)(int *, int *);
+    if ((pfn = get_mscoreei_proc("CorIsLatestSvc")))
+        return pfn(unk1, unk2);
+
     ERR_(winediag)("If this function is called, it is likely the result of a broken .NET installation\n");
 
     if (!unk1 || !unk2)
@@ -410,6 +497,10 @@ HRESULT WINAPI CorIsLatestSvc(int *unk1, int *unk2)
 
 HRESULT WINAPI CorGetSvc(void *unk)
 {
+    HRESULT (WINAPI *pfn)(void *);
+    if ((pfn = get_mscoreei_proc("CorGetSvc")))
+        return pfn(unk);
+
     ERR_(winediag)("If this function is called, it is likely the result of a broken .NET installation\n");
 
     return E_NOTIMPL;
@@ -419,6 +510,7 @@ HRESULT WINAPI GetRequestedRuntimeInfo(LPCWSTR pExe, LPCWSTR pwszVersion, LPCWST
     DWORD startupFlags, DWORD runtimeInfoFlags, LPWSTR pDirectory, DWORD dwDirectory, DWORD *dwDirectoryLength,
     LPWSTR pVersion, DWORD cchBuffer, DWORD *dwlength)
 {
+    HRESULT (WINAPI *pfn)(LPCWSTR, LPCWSTR, LPCWSTR, DWORD, DWORD, LPWSTR, DWORD, DWORD *, LPWSTR, DWORD, DWORD *);
     HRESULT ret;
     ICLRRuntimeInfo *info;
     DWORD length_dummy;
@@ -426,6 +518,10 @@ HRESULT WINAPI GetRequestedRuntimeInfo(LPCWSTR pExe, LPCWSTR pwszVersion, LPCWST
     TRACE("(%s, %s, %s, 0x%08lx, 0x%08lx, %p, 0x%08lx, %p, %p, 0x%08lx, %p)\n", debugstr_w(pExe),
           debugstr_w(pwszVersion), debugstr_w(pConfigurationFile), startupFlags, runtimeInfoFlags, pDirectory,
           dwDirectory, dwDirectoryLength, pVersion, cchBuffer, dwlength);
+
+    if ((pfn = get_mscoreei_proc("GetRequestedRuntimeInfo")))
+        return pfn(pExe, pwszVersion, pConfigurationFile, startupFlags, runtimeInfoFlags,
+                   pDirectory, dwDirectory, dwDirectoryLength, pVersion, cchBuffer, dwlength);
 
     if (!dwDirectoryLength) dwDirectoryLength = &length_dummy;
 
@@ -455,7 +551,11 @@ HRESULT WINAPI GetRequestedRuntimeInfo(LPCWSTR pExe, LPCWSTR pwszVersion, LPCWST
 
 HRESULT WINAPI GetRequestedRuntimeVersion(LPWSTR pExe, LPWSTR pVersion, DWORD cchBuffer, DWORD *dwlength)
 {
+    HRESULT (WINAPI *pfn)(LPWSTR, LPWSTR, DWORD, DWORD *);
     TRACE("(%s, %p, %ld, %p)\n", debugstr_w(pExe), pVersion, cchBuffer, dwlength);
+
+    if ((pfn = get_mscoreei_proc("GetRequestedRuntimeVersion")))
+        return pfn(pExe, pVersion, cchBuffer, dwlength);
 
     if(!dwlength)
         return E_POINTER;
@@ -465,13 +565,20 @@ HRESULT WINAPI GetRequestedRuntimeVersion(LPWSTR pExe, LPWSTR pVersion, DWORD cc
 
 HRESULT WINAPI GetRealProcAddress(LPCSTR procname, void **ppv)
 {
+    HRESULT (WINAPI *pfn)(LPCSTR, void **);
+    if ((pfn = get_mscoreei_proc("GetRealProcAddress")))
+        return pfn(procname, ppv);
     FIXME("(%s, %p)\n", debugstr_a(procname), ppv);
     return CLR_E_SHIM_RUNTIMEEXPORT;
 }
 
 HRESULT WINAPI GetFileVersion(LPCWSTR szFilename, LPWSTR szBuffer, DWORD cchBuffer, DWORD *dwLength)
 {
+    HRESULT (WINAPI *pfn)(LPCWSTR, LPWSTR, DWORD, DWORD *);
     TRACE("(%s, %p, %ld, %p)\n", debugstr_w(szFilename), szBuffer, cchBuffer, dwLength);
+
+    if ((pfn = get_mscoreei_proc("GetFileVersion")))
+        return pfn(szFilename, szBuffer, cchBuffer, dwLength);
 
     if (!szFilename || !dwLength)
         return E_POINTER;
@@ -482,6 +589,7 @@ HRESULT WINAPI GetFileVersion(LPCWSTR szFilename, LPWSTR szBuffer, DWORD cchBuff
 
 HRESULT WINAPI LoadLibraryShim( LPCWSTR szDllName, LPCWSTR szVersion, LPVOID pvReserved, HMODULE * phModDll)
 {
+    HRESULT (WINAPI *pfn)(LPCWSTR, LPCWSTR, LPVOID, HMODULE *);
     HRESULT ret=S_OK;
     WCHAR dll_filename[MAX_PATH];
     WCHAR version[MAX_PATH];
@@ -490,6 +598,9 @@ HRESULT WINAPI LoadLibraryShim( LPCWSTR szDllName, LPCWSTR szVersion, LPVOID pvR
     DWORD dummy;
 
     TRACE("(%p %s, %p, %p, %p)\n", szDllName, debugstr_w(szDllName), szVersion, pvReserved, phModDll);
+
+    if ((pfn = get_mscoreei_proc("LoadLibraryShim")))
+        return pfn(szDllName, szVersion, pvReserved, phModDll);
 
     if (!szDllName || !phModDll)
         return E_POINTER;
@@ -522,31 +633,46 @@ HRESULT WINAPI LoadLibraryShim( LPCWSTR szDllName, LPCWSTR szVersion, LPVOID pvR
 
 HRESULT WINAPI LockClrVersion(FLockClrVersionCallback hostCallback, FLockClrVersionCallback *pBeginHostSetup, FLockClrVersionCallback *pEndHostSetup)
 {
+    HRESULT (WINAPI *pfn)(FLockClrVersionCallback, FLockClrVersionCallback *, FLockClrVersionCallback *);
+    if ((pfn = get_mscoreei_proc("LockClrVersion")))
+        return pfn(hostCallback, pBeginHostSetup, pEndHostSetup);
     FIXME("(%p %p %p): stub\n", hostCallback, pBeginHostSetup, pEndHostSetup);
     return S_OK;
 }
 
 HRESULT WINAPI CoInitializeCor(DWORD fFlags)
 {
+    HRESULT (WINAPI *pfn)(DWORD);
+    if ((pfn = get_mscoreei_proc("CoInitializeCor")))
+        return pfn(fFlags);
     FIXME("(0x%08lx): stub\n", fFlags);
     return S_OK;
 }
 
 HRESULT WINAPI GetAssemblyMDImport(LPCWSTR szFileName, REFIID riid, IUnknown **ppIUnk)
 {
+    HRESULT (WINAPI *pfn)(LPCWSTR, REFIID, IUnknown **);
+    if ((pfn = get_mscoreei_proc("GetAssemblyMDImport")))
+        return pfn(szFileName, riid, ppIUnk);
     FIXME("(%p %s, %s, %p): stub\n", szFileName, debugstr_w(szFileName), debugstr_guid(riid), *ppIUnk);
     return ERROR_CALL_NOT_IMPLEMENTED;
 }
 
 HRESULT WINAPI GetVersionFromProcess(HANDLE hProcess, LPWSTR pVersion, DWORD cchBuffer, DWORD *dwLength)
 {
+    HRESULT (WINAPI *pfn)(HANDLE, LPWSTR, DWORD, DWORD *);
+    if ((pfn = get_mscoreei_proc("GetVersionFromProcess")))
+        return pfn(hProcess, pVersion, cchBuffer, dwLength);
     FIXME("(%p, %p, %ld, %p): stub\n", hProcess, pVersion, cchBuffer, dwLength);
     return E_NOTIMPL;
 }
 
 HRESULT WINAPI LoadStringRCEx(LCID culture, UINT resId, LPWSTR pBuffer, int iBufLen, int bQuiet, int* pBufLen)
 {
+    HRESULT (WINAPI *pfn)(LCID, UINT, LPWSTR, int, int, int *);
     HRESULT res = S_OK;
+    if ((pfn = get_mscoreei_proc("LoadStringRCEx")))
+        return pfn(culture, resId, pBuffer, iBufLen, bQuiet, pBufLen);
     if ((iBufLen <= 0) || !pBuffer)
         return E_INVALIDARG;
     pBuffer[0] = 0;
@@ -563,17 +689,24 @@ HRESULT WINAPI LoadStringRCEx(LCID culture, UINT resId, LPWSTR pBuffer, int iBuf
 
 HRESULT WINAPI LoadStringRC(UINT resId, LPWSTR pBuffer, int iBufLen, int bQuiet)
 {
+    HRESULT (WINAPI *pfn)(UINT, LPWSTR, int, int);
+    if ((pfn = get_mscoreei_proc("LoadStringRC")))
+        return pfn(resId, pBuffer, iBufLen, bQuiet);
     return LoadStringRCEx(-1, resId, pBuffer, iBufLen, bQuiet, NULL);
 }
 
 HRESULT WINAPI CorBindToRuntimeEx(LPWSTR szVersion, LPWSTR szBuildFlavor, DWORD nflags, REFCLSID rslsid,
                                   REFIID riid, LPVOID *ppv)
 {
+    HRESULT (WINAPI *pfn)(LPWSTR, LPWSTR, DWORD, REFCLSID, REFIID, LPVOID *);
     HRESULT ret;
     ICLRRuntimeInfo *info;
 
     TRACE("%s %s %ld %s %s %p\n", debugstr_w(szVersion), debugstr_w(szBuildFlavor), nflags, debugstr_guid( rslsid ),
           debugstr_guid( riid ), ppv);
+
+    if ((pfn = get_mscoreei_proc("CorBindToRuntimeEx")))
+        return pfn(szVersion, szBuildFlavor, nflags, rslsid, riid, ppv);
 
     *ppv = NULL;
 
@@ -591,10 +724,14 @@ HRESULT WINAPI CorBindToRuntimeEx(LPWSTR szVersion, LPWSTR szBuildFlavor, DWORD 
 
 HRESULT WINAPI CorBindToCurrentRuntime(LPCWSTR filename, REFCLSID rclsid, REFIID riid, LPVOID *ppv)
 {
+    HRESULT (WINAPI *pfn)(LPCWSTR, REFCLSID, REFIID, LPVOID *);
     HRESULT ret;
     ICLRRuntimeInfo *info;
 
     TRACE("(%s, %s, %s, %p)\n", debugstr_w(filename), debugstr_guid(rclsid), debugstr_guid(riid), ppv);
+
+    if ((pfn = get_mscoreei_proc("CorBindToCurrentRuntime")))
+        return pfn(filename, rclsid, riid, ppv);
 
     *ppv = NULL;
 
@@ -612,12 +749,16 @@ HRESULT WINAPI CorBindToCurrentRuntime(LPCWSTR filename, REFCLSID rclsid, REFIID
 
 STDAPI ClrCreateManagedInstance(LPCWSTR pTypeName, REFIID riid, void **ppObject)
 {
+    HRESULT (WINAPI *pfn)(LPCWSTR, REFIID, void **);
     HRESULT ret;
     ICLRRuntimeInfo *info;
     RuntimeHost *host;
     IUnknown *unk;
 
     TRACE("(%s,%s,%p)\n", debugstr_w(pTypeName), debugstr_guid(riid), ppObject);
+
+    if ((pfn = get_mscoreei_proc("ClrCreateManagedInstance")))
+        return pfn(pTypeName, riid, ppObject);
 
     /* FIXME: How to determine which runtime version to use? */
     ret = get_runtime_info(NULL, NULL, NULL, NULL, 0, RUNTIME_INFO_UPGRADE_VERSION, TRUE, &info);
@@ -643,12 +784,18 @@ STDAPI ClrCreateManagedInstance(LPCWSTR pTypeName, REFIID riid, void **ppObject)
 
 BOOLEAN WINAPI StrongNameSignatureVerification(LPCWSTR filename, DWORD inFlags, DWORD *pOutFlags)
 {
+    BOOLEAN (WINAPI *pfn)(LPCWSTR, DWORD, DWORD *);
+    if ((pfn = get_mscoreei_proc("StrongNameSignatureVerification")))
+        return pfn(filename, inFlags, pOutFlags);
     FIXME("(%s, 0x%lX, %p): stub\n", debugstr_w(filename), inFlags, pOutFlags);
     return FALSE;
 }
 
 BOOLEAN WINAPI StrongNameSignatureVerificationEx(LPCWSTR filename, BOOLEAN forceVerification, BOOLEAN *pVerified)
 {
+    BOOLEAN (WINAPI *pfn)(LPCWSTR, BOOLEAN, BOOLEAN *);
+    if ((pfn = get_mscoreei_proc("StrongNameSignatureVerificationEx")))
+        return pfn(filename, forceVerification, pVerified);
     FIXME("(%s, %u, %p): stub\n", debugstr_w(filename), forceVerification, pVerified);
     *pVerified = TRUE;
     return TRUE;
@@ -656,15 +803,22 @@ BOOLEAN WINAPI StrongNameSignatureVerificationEx(LPCWSTR filename, BOOLEAN force
 
 BOOLEAN WINAPI StrongNameTokenFromAssembly(LPCWSTR path, BYTE **token, ULONG *size)
 {
+    BOOLEAN (WINAPI *pfn)(LPCWSTR, BYTE **, ULONG *);
+    if ((pfn = get_mscoreei_proc("StrongNameTokenFromAssembly")))
+        return pfn(path, token, size);
     FIXME("(%s, %p, %p): stub\n", debugstr_w(path), token, size);
     return FALSE;
 }
 
 HRESULT WINAPI CreateDebuggingInterfaceFromVersion(int nDebugVersion, LPCWSTR version, IUnknown **ppv)
 {
+    HRESULT (WINAPI *pfn)(int, LPCWSTR, IUnknown **);
     static const WCHAR v2_0[] = {'v','2','.','0','.','5','0','7','2','7',0};
     HRESULT hr = E_FAIL;
     ICLRRuntimeInfo *runtimeinfo;
+
+    if ((pfn = get_mscoreei_proc("CreateDebuggingInterfaceFromVersion")))
+        return pfn(nDebugVersion, version, ppv);
 
     if(nDebugVersion < 1 || nDebugVersion > 4)
         return E_INVALIDARG;
@@ -701,7 +855,12 @@ HRESULT WINAPI CreateDebuggingInterfaceFromVersion(int nDebugVersion, LPCWSTR ve
 
 HRESULT WINAPI CLRCreateInstance(REFCLSID clsid, REFIID riid, LPVOID *ppInterface)
 {
+    HRESULT (WINAPI *pfn)(REFCLSID, REFIID, LPVOID *);
+
     TRACE("(%s,%s,%p)\n", debugstr_guid(clsid), debugstr_guid(riid), ppInterface);
+
+    if ((pfn = get_mscoreei_proc("CLRCreateInstance")))
+        return pfn(clsid, riid, ppInterface);
 
     if (IsEqualGUID(clsid, &CLSID_CLRMetaHost))
         return CLRMetaHost_CreateInstance(riid, ppInterface);
@@ -715,17 +874,26 @@ HRESULT WINAPI CLRCreateInstance(REFCLSID clsid, REFIID riid, LPVOID *ppInterfac
 
 HRESULT WINAPI CreateInterface(REFCLSID clsid, REFIID riid, LPVOID *ppInterface)
 {
+    HRESULT (WINAPI *pfn)(REFCLSID, REFIID, LPVOID *);
+
     TRACE("(%s,%s,%p)\n", debugstr_guid(clsid), debugstr_guid(riid), ppInterface);
+
+    if ((pfn = get_mscoreei_proc("CreateInterface")))
+        return pfn(clsid, riid, ppInterface);
 
     return CLRCreateInstance(clsid, riid, ppInterface);
 }
 
 HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, LPVOID* ppv)
 {
+    HRESULT (WINAPI *pfn)(REFCLSID, REFIID, LPVOID *);
     mscorecf *This;
     HRESULT hr;
 
     TRACE("(%s, %s, %p): stub\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv);
+
+    if ((pfn = get_mscoreei_proc("DllGetClassObject")))
+        return pfn(rclsid, riid, ppv);
 
     if(!ppv)
         return E_INVALIDARG;
@@ -976,7 +1144,10 @@ end:
 
 HRESULT WINAPI DllRegisterServer(void)
 {
-    install_wine_mono();
+    WCHAR path[MAX_PATH + 64];
+
+    if (!get_mscoreei_path(path, ARRAY_SIZE(path)))
+        install_wine_mono();
 
     return __wine_register_resources();
 }
@@ -988,6 +1159,12 @@ HRESULT WINAPI DllUnregisterServer(void)
 
 void WINAPI CoEEShutDownCOM(void)
 {
+    void (WINAPI *pfn)(void);
+    if ((pfn = get_mscoreei_proc("CoEEShutDownCOM")))
+    {
+        pfn();
+        return;
+    }
     FIXME("stub.\n");
 }
 
@@ -1043,7 +1220,10 @@ void WINAPI ND_CopyObjSrc( const void *src, INT offset, void *dst, INT size )
 
 HRESULT WINAPI InitErrors(DWORD flags)
 {
+    HRESULT (WINAPI *pfn)(DWORD);
     TRACE("(%#lx)\n", flags);
+    if ((pfn = get_mscoreei_proc("InitErrors")))
+        return pfn(flags);
     return S_OK;
 }
 
@@ -1055,28 +1235,48 @@ HRESULT CDECL PostError(HRESULT hr, ...)
 
 void WINAPI InitSSAutoEnterThread(void)
 {
+    void (WINAPI *pfn)(void);
     TRACE("()\n");
+    if ((pfn = get_mscoreei_proc("InitSSAutoEnterThread")))
+        pfn();
 }
 
 void WINAPI UpdateError(void)
 {
+    void (WINAPI *pfn)(void);
     TRACE("()\n");
+    if ((pfn = get_mscoreei_proc("UpdateError")))
+        pfn();
 }
 
 HRESULT WINAPI ReOpenMetaDataWithMemory(void *unk, const void *data, ULONG size)
 {
+    HRESULT (WINAPI *pfn)(void *, const void *, ULONG);
+    if ((pfn = get_mscoreei_proc("ReOpenMetaDataWithMemory")))
+        return pfn(unk, data, size);
     FIXME("(%p, %p, %lu): stub\n", unk, data, size);
     return E_NOTIMPL;
 }
 
 HRESULT WINAPI ReOpenMetaDataWithMemoryEx(void *unk, const void *data, ULONG size, DWORD flags)
 {
+    HRESULT (WINAPI *pfn)(void *, const void *, ULONG, DWORD);
+    if ((pfn = get_mscoreei_proc("ReOpenMetaDataWithMemoryEx")))
+        return pfn(unk, data, size, flags);
     FIXME("(%p, %p, %lu, %#lx): stub\n", unk, data, size, flags);
     return E_NOTIMPL;
 }
 
 HRESULT WINAPI mscoree_ord24(REFIID riid, void **ppv)
 {
+    HRESULT (WINAPI *pfn)(REFIID, void **);
+    HMODULE mod = get_native_mscoreei();
+
+    TRACE("(%s, %p)\n", debugstr_guid(riid), ppv);
+
+    if (mod && (pfn = (void *)GetProcAddress(mod, MAKEINTRESOURCEA(24))))
+        return pfn(riid, ppv);
+
     FIXME("(%s, %p): stub\n", debugstr_guid(riid), ppv);
     if (ppv)
         *ppv = NULL;
@@ -1086,6 +1286,7 @@ HRESULT WINAPI mscoree_ord24(REFIID riid, void **ppv)
 HRESULT WINAPI CallFunctionShim(LPCWSTR dll_name, LPCSTR func_name, void *arg1, void *arg2,
                                 LPCWSTR version, void *reserved)
 {
+    HRESULT (WINAPI *pfn)(LPCWSTR, LPCSTR, void *, void *, LPCWSTR, void *);
     typedef HRESULT (WINAPI *shim_func_t)(void *, void *);
     shim_func_t fn;
     HMODULE mod;
@@ -1093,6 +1294,9 @@ HRESULT WINAPI CallFunctionShim(LPCWSTR dll_name, LPCSTR func_name, void *arg1, 
 
     TRACE("(%s, %s, %p, %p, %s, %p)\n", debugstr_w(dll_name), debugstr_a(func_name),
           arg1, arg2, debugstr_w(version), reserved);
+
+    if ((pfn = get_mscoreei_proc("CallFunctionShim")))
+        return pfn(dll_name, func_name, arg1, arg2, version, reserved);
 
     if (!dll_name || !func_name)
         return E_POINTER;
@@ -1135,36 +1339,52 @@ DWORD WINAPI CloseCtrs(void)
 
 HRESULT WINAPI CoInitializeEE(DWORD flags)
 {
+    HRESULT (WINAPI *pfn)(DWORD);
     TRACE("(%#lx)\n", flags);
+    if ((pfn = get_mscoreei_proc("CoInitializeEE")))
+        return pfn(flags);
     return S_OK;
 }
 
 void WINAPI CoUninitializeCor(void)
 {
+    void (WINAPI *pfn)(void);
     TRACE("()\n");
+    if ((pfn = get_mscoreei_proc("CoUninitializeCor")))
+        pfn();
 }
 
 void WINAPI CoUninitializeEE(BOOL flags)
 {
+    void (WINAPI *pfn)(BOOL);
     TRACE("(%d)\n", flags);
+    if ((pfn = get_mscoreei_proc("CoUninitializeEE")))
+        pfn(flags);
 }
 
 HRESULT WINAPI CorBindToRuntime(LPCWSTR version, LPCWSTR build_flavor, REFCLSID rclsid,
                                 REFIID riid, void **ppv)
 {
+    HRESULT (WINAPI *pfn)(LPCWSTR, LPCWSTR, REFCLSID, REFIID, void **);
     TRACE("(%s, %s, %s, %s, %p)\n", debugstr_w(version), debugstr_w(build_flavor),
           debugstr_guid(rclsid), debugstr_guid(riid), ppv);
+    if ((pfn = get_mscoreei_proc("CorBindToRuntime")))
+        return pfn(version, build_flavor, rclsid, riid, ppv);
     return CorBindToRuntimeEx((LPWSTR)version, (LPWSTR)build_flavor, 0, rclsid, riid, ppv);
 }
 
 HRESULT WINAPI CorBindToRuntimeByCfg(IStream *cfg_stream, DWORD reserved, DWORD startup_flags,
                                      REFCLSID rclsid, REFIID riid, void **ppv)
 {
+    HRESULT (WINAPI *pfn)(IStream *, DWORD, DWORD, REFCLSID, REFIID, void **);
     ICLRRuntimeInfo *info;
     HRESULT hr;
 
     TRACE("(%p, %#lx, %#lx, %s, %s, %p)\n", cfg_stream, reserved, startup_flags,
           debugstr_guid(rclsid), debugstr_guid(riid), ppv);
+
+    if ((pfn = get_mscoreei_proc("CorBindToRuntimeByCfg")))
+        return pfn(cfg_stream, reserved, startup_flags, rclsid, riid, ppv);
 
     if (!ppv)
         return E_POINTER;
@@ -1181,6 +1401,9 @@ HRESULT WINAPI CorBindToRuntimeByCfg(IStream *cfg_stream, DWORD reserved, DWORD 
 
 HRESULT WINAPI CorBindToRuntimeByPath(LPCWSTR full_path, BOOL *bind_by_path)
 {
+    HRESULT (WINAPI *pfn)(LPCWSTR, BOOL *);
+    if ((pfn = get_mscoreei_proc("CorBindToRuntimeByPath")))
+        return pfn(full_path, bind_by_path);
     FIXME("(%s, %p): stub\n", debugstr_w(full_path), bind_by_path);
     if (bind_by_path)
         *bind_by_path = FALSE;
@@ -1189,41 +1412,62 @@ HRESULT WINAPI CorBindToRuntimeByPath(LPCWSTR full_path, BOOL *bind_by_path)
 
 HRESULT WINAPI CorBindToRuntimeByPathEx(LPCWSTR full_path, LPCWSTR version, DWORD flags)
 {
+    HRESULT (WINAPI *pfn)(LPCWSTR, LPCWSTR, DWORD);
+    if ((pfn = get_mscoreei_proc("CorBindToRuntimeByPathEx")))
+        return pfn(full_path, version, flags);
     FIXME("(%s, %s, %#lx): stub\n", debugstr_w(full_path), debugstr_w(version), flags);
     return E_NOTIMPL;
 }
 
 BOOL WINAPI CorDllMainWorker(HINSTANCE hinst, DWORD reason, void *reserved)
 {
+    BOOL (WINAPI *pfn)(HINSTANCE, DWORD, void *);
     TRACE("(%p, %lu, %p)\n", hinst, reason, reserved);
+    if ((pfn = get_mscoreei_proc("CorDllMainWorker")))
+        return pfn(hinst, reason, reserved);
     return _CorDllMain(hinst, reason, reserved);
 }
 
 void WINAPI CorMarkThreadInThreadPool(void)
 {
+    void (WINAPI *pfn)(void);
     TRACE("()\n");
+    if ((pfn = get_mscoreei_proc("CorMarkThreadInThreadPool")))
+        pfn();
 }
 
 HRESULT WINAPI CorTickleSvc(void)
 {
+    HRESULT (WINAPI *pfn)(void);
     TRACE("()\n");
+    if ((pfn = get_mscoreei_proc("CorTickleSvc")))
+        return pfn();
     return S_OK;
 }
 
 HRESULT WINAPI EEDllGetClassObjectFromClass(REFCLSID rclsid, REFIID riid, void **ppv, void *context)
 {
+    HRESULT (WINAPI *pfn)(REFCLSID, REFIID, void **, void *);
     TRACE("(%s, %s, %p, %p)\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv, context);
+    if ((pfn = get_mscoreei_proc("EEDllGetClassObjectFromClass")))
+        return pfn(rclsid, riid, ppv, context);
     return DllGetClassObject(rclsid, riid, ppv);
 }
 
 HRESULT WINAPI EEDllRegisterServer(LPCWSTR module)
 {
+    HRESULT (WINAPI *pfn)(LPCWSTR);
+    if ((pfn = get_mscoreei_proc("EEDllRegisterServer")))
+        return pfn(module);
     FIXME("(%s): stub\n", debugstr_w(module));
     return E_NOTIMPL;
 }
 
 HRESULT WINAPI EEDllUnregisterServer(LPCWSTR module)
 {
+    HRESULT (WINAPI *pfn)(LPCWSTR);
+    if ((pfn = get_mscoreei_proc("EEDllUnregisterServer")))
+        return pfn(module);
     FIXME("(%s): stub\n", debugstr_w(module));
     return E_NOTIMPL;
 }
@@ -1231,21 +1475,30 @@ HRESULT WINAPI EEDllUnregisterServer(LPCWSTR module)
 HRESULT WINAPI GetCLRMetaHost(REFIID riid, void **ppv)
 {
     TRACE("(%s, %p)\n", debugstr_guid(riid), ppv);
+    if (get_native_mscoreei())
+        return CLRCreateInstance(&CLSID_CLRMetaHost, riid, ppv);
     return CLRMetaHost_CreateInstance(riid, ppv);
 }
 
 HRESULT WINAPI GetCORRequiredVersion(LPWSTR buffer, DWORD cch_buffer, DWORD *length)
 {
+    HRESULT (WINAPI *pfn)(LPWSTR, DWORD, DWORD *);
     TRACE("(%p, %lu, %p)\n", buffer, cch_buffer, length);
+    if ((pfn = get_mscoreei_proc("GetCORRequiredVersion")))
+        return pfn(buffer, cch_buffer, length);
     return GetCORVersion(buffer, cch_buffer, length);
 }
 
 HRESULT WINAPI GetCORRootDirectory(LPWSTR buffer, DWORD cch_buffer, DWORD *length)
 {
+    HRESULT (WINAPI *pfn)(LPWSTR, DWORD, DWORD *);
     WCHAR root[MAX_PATH];
     DWORD needed;
 
     TRACE("(%p, %lu, %p)\n", buffer, cch_buffer, length);
+
+    if ((pfn = get_mscoreei_proc("GetCORRootDirectory")))
+        return pfn(buffer, cch_buffer, length);
 
     if (!length)
         return E_POINTER;
@@ -1328,7 +1581,10 @@ done:
 HRESULT WINAPI GetHashFromBlob(BYTE *blob, DWORD blob_len, unsigned int *hash_alg,
                                BYTE *hash_out, DWORD hash_cap, DWORD *hash_len)
 {
+    HRESULT (WINAPI *pfn)(BYTE *, DWORD, unsigned int *, BYTE *, DWORD, DWORD *);
     TRACE("(%p, %lu, %p, %p, %lu, %p)\n", blob, blob_len, hash_alg, hash_out, hash_cap, hash_len);
+    if ((pfn = get_mscoreei_proc("GetHashFromBlob")))
+        return pfn(blob, blob_len, hash_alg, hash_out, hash_cap, hash_len);
     if (!blob && blob_len)
         return E_POINTER;
     return compute_crypto_hash(blob, blob_len, hash_alg, hash_out, hash_cap, hash_len);
@@ -1337,6 +1593,7 @@ HRESULT WINAPI GetHashFromBlob(BYTE *blob, DWORD blob_len, unsigned int *hash_al
 HRESULT WINAPI GetHashFromHandle(HANDLE file, unsigned int *hash_alg,
                                  BYTE *hash_out, DWORD hash_cap, DWORD *hash_len)
 {
+    HRESULT (WINAPI *pfn)(HANDLE, unsigned int *, BYTE *, DWORD, DWORD *);
     HCRYPTPROV prov = 0;
     HCRYPTHASH hash = 0;
     ALG_ID alg = CALG_SHA1;
@@ -1345,6 +1602,9 @@ HRESULT WINAPI GetHashFromHandle(HANDLE file, unsigned int *hash_alg,
     HRESULT hr = S_OK;
 
     TRACE("(%p, %p, %p, %lu, %p)\n", file, hash_alg, hash_out, hash_cap, hash_len);
+
+    if ((pfn = get_mscoreei_proc("GetHashFromHandle")))
+        return pfn(file, hash_alg, hash_out, hash_cap, hash_len);
 
     if (!hash_len)
         return E_POINTER;
@@ -1403,10 +1663,14 @@ done:
 HRESULT WINAPI GetHashFromFileW(LPCWSTR path, unsigned int *hash_alg,
                                 BYTE *hash_out, DWORD hash_cap, DWORD *hash_len)
 {
+    HRESULT (WINAPI *pfn)(LPCWSTR, unsigned int *, BYTE *, DWORD, DWORD *);
     HANDLE file;
     HRESULT hr;
 
     TRACE("(%s, %p, %p, %lu, %p)\n", debugstr_w(path), hash_alg, hash_out, hash_cap, hash_len);
+
+    if ((pfn = get_mscoreei_proc("GetHashFromFileW")))
+        return pfn(path, hash_alg, hash_out, hash_cap, hash_len);
 
     if (!path || !hash_len)
         return E_POINTER;
@@ -1423,11 +1687,15 @@ HRESULT WINAPI GetHashFromFileW(LPCWSTR path, unsigned int *hash_alg,
 HRESULT WINAPI GetHashFromFile(LPCSTR path, unsigned int *hash_alg,
                                BYTE *hash_out, DWORD hash_cap, DWORD *hash_len)
 {
+    HRESULT (WINAPI *pfn)(LPCSTR, unsigned int *, BYTE *, DWORD, DWORD *);
     WCHAR *path_w;
     int len;
     HRESULT hr;
 
     TRACE("(%s, %p, %p, %lu, %p)\n", debugstr_a(path), hash_alg, hash_out, hash_cap, hash_len);
+
+    if ((pfn = get_mscoreei_proc("GetHashFromFile")))
+        return pfn(path, hash_alg, hash_out, hash_cap, hash_len);
 
     if (!path || !hash_len)
         return E_POINTER;
@@ -1449,20 +1717,29 @@ HRESULT WINAPI GetHashFromFile(LPCSTR path, unsigned int *hash_alg,
 HRESULT WINAPI GetHashFromAssemblyFileW(LPCWSTR path, unsigned int *hash_alg,
                                         BYTE *hash_out, DWORD hash_cap, DWORD *hash_len)
 {
+    HRESULT (WINAPI *pfn)(LPCWSTR, unsigned int *, BYTE *, DWORD, DWORD *);
     TRACE("(%s, %p, %p, %lu, %p)\n", debugstr_w(path), hash_alg, hash_out, hash_cap, hash_len);
+    if ((pfn = get_mscoreei_proc("GetHashFromAssemblyFileW")))
+        return pfn(path, hash_alg, hash_out, hash_cap, hash_len);
     return GetHashFromFileW(path, hash_alg, hash_out, hash_cap, hash_len);
 }
 
 HRESULT WINAPI GetHashFromAssemblyFile(LPCSTR path, unsigned int *hash_alg,
                                        BYTE *hash_out, DWORD hash_cap, DWORD *hash_len)
 {
+    HRESULT (WINAPI *pfn)(LPCSTR, unsigned int *, BYTE *, DWORD, DWORD *);
     TRACE("(%s, %p, %p, %lu, %p)\n", debugstr_a(path), hash_alg, hash_out, hash_cap, hash_len);
+    if ((pfn = get_mscoreei_proc("GetHashFromAssemblyFile")))
+        return pfn(path, hash_alg, hash_out, hash_cap, hash_len);
     return GetHashFromFile(path, hash_alg, hash_out, hash_cap, hash_len);
 }
 
 HRESULT WINAPI GetHostConfigurationFile(LPWSTR buffer, DWORD *length)
 {
+    HRESULT (WINAPI *pfn)(LPWSTR, DWORD *);
     TRACE("(%p, %p)\n", buffer, length);
+    if ((pfn = get_mscoreei_proc("GetHostConfigurationFile")))
+        return pfn(buffer, length);
     if (length)
         *length = 0;
     return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
@@ -1470,6 +1747,9 @@ HRESULT WINAPI GetHostConfigurationFile(LPWSTR buffer, DWORD *length)
 
 HRESULT WINAPI GetMetaDataInternalInterface(void *data, ULONG size, DWORD flags, REFIID riid, void **ppv)
 {
+    HRESULT (WINAPI *pfn)(void *, ULONG, DWORD, REFIID, void **);
+    if ((pfn = get_mscoreei_proc("GetMetaDataInternalInterface")))
+        return pfn(data, size, flags, riid, ppv);
     FIXME("(%p, %lu, %#lx, %s, %p): stub\n", data, size, flags, debugstr_guid(riid), ppv);
     if (ppv)
         *ppv = NULL;
@@ -1478,6 +1758,9 @@ HRESULT WINAPI GetMetaDataInternalInterface(void *data, ULONG size, DWORD flags,
 
 HRESULT WINAPI GetMetaDataInternalInterfaceFromPublic(void *pub, REFIID riid, void **ppv)
 {
+    HRESULT (WINAPI *pfn)(void *, REFIID, void **);
+    if ((pfn = get_mscoreei_proc("GetMetaDataInternalInterfaceFromPublic")))
+        return pfn(pub, riid, ppv);
     FIXME("(%p, %s, %p): stub\n", pub, debugstr_guid(riid), ppv);
     if (ppv)
         *ppv = NULL;
@@ -1486,6 +1769,9 @@ HRESULT WINAPI GetMetaDataInternalInterfaceFromPublic(void *pub, REFIID riid, vo
 
 HRESULT WINAPI GetMetaDataPublicInterfaceFromInternal(void *internal, REFIID riid, void **ppv)
 {
+    HRESULT (WINAPI *pfn)(void *, REFIID, void **);
+    if ((pfn = get_mscoreei_proc("GetMetaDataPublicInterfaceFromInternal")))
+        return pfn(internal, riid, ppv);
     FIXME("(%p, %s, %p): stub\n", internal, debugstr_guid(riid), ppv);
     if (ppv)
         *ppv = NULL;
@@ -1496,6 +1782,9 @@ HRESULT WINAPI GetPermissionRequests(LPCWSTR filename, BYTE **minimal, DWORD *mi
                                      BYTE **optional, DWORD *optional_len,
                                      BYTE **refused, DWORD *refused_len)
 {
+    HRESULT (WINAPI *pfn)(LPCWSTR, BYTE **, DWORD *, BYTE **, DWORD *, BYTE **, DWORD *);
+    if ((pfn = get_mscoreei_proc("GetPermissionRequests")))
+        return pfn(filename, minimal, minimal_len, optional, optional_len, refused, refused_len);
     FIXME("(%s, %p, %p, %p, %p, %p, %p): stub\n", debugstr_w(filename),
           minimal, minimal_len, optional, optional_len, refused, refused_len);
     if (minimal) *minimal = NULL;
@@ -1515,9 +1804,13 @@ void *WINAPI GetPrivateContextsPerfCounters(void)
 
 HANDLE WINAPI GetProcessExecutableHeap(void)
 {
+    HANDLE (WINAPI *pfn)(void);
     HANDLE heap;
 
     TRACE("()\n");
+
+    if ((pfn = get_mscoreei_proc("GetProcessExecutableHeap")))
+        return pfn();
 
     if (!executable_heap)
     {
@@ -1531,18 +1824,27 @@ HANDLE WINAPI GetProcessExecutableHeap(void)
 HRESULT WINAPI GetRequestedRuntimeVersionForCLSID(REFCLSID rclsid, LPWSTR version, DWORD cch_buffer,
                                                   DWORD *length, DWORD resolution_flags)
 {
+    HRESULT (WINAPI *pfn)(REFCLSID, LPWSTR, DWORD, DWORD *, DWORD);
     TRACE("(%s, %p, %lu, %p, %#lx)\n", debugstr_guid(rclsid), version, cch_buffer, length, resolution_flags);
+    if ((pfn = get_mscoreei_proc("GetRequestedRuntimeVersionForCLSID")))
+        return pfn(rclsid, version, cch_buffer, length, resolution_flags);
     return GetCORVersion(version, cch_buffer, length);
 }
 
 DWORD WINAPI GetStartupFlags(void)
 {
+    DWORD (WINAPI *pfn)(void);
     TRACE("()\n");
+    if ((pfn = get_mscoreei_proc("GetStartupFlags")))
+        return pfn();
     return 0;
 }
 
 HRESULT WINAPI GetXMLElement(void *unk, void **out)
 {
+    HRESULT (WINAPI *pfn)(void *, void **);
+    if ((pfn = get_mscoreei_proc("GetXMLElement")))
+        return pfn(unk, out);
     FIXME("(%p, %p): stub\n", unk, out);
     if (out)
         *out = NULL;
@@ -1551,12 +1853,18 @@ HRESULT WINAPI GetXMLElement(void *unk, void **out)
 
 HRESULT WINAPI GetXMLElementAttribute(void *unk, LPCWSTR name, LPWSTR buf, DWORD len)
 {
+    HRESULT (WINAPI *pfn)(void *, LPCWSTR, LPWSTR, DWORD);
+    if ((pfn = get_mscoreei_proc("GetXMLElementAttribute")))
+        return pfn(unk, name, buf, len);
     FIXME("(%p, %s, %p, %lu): stub\n", unk, debugstr_w(name), buf, len);
     return E_NOTIMPL;
 }
 
 HRESULT WINAPI GetXMLObject(void **out)
 {
+    HRESULT (WINAPI *pfn)(void **);
+    if ((pfn = get_mscoreei_proc("GetXMLObject")))
+        return pfn(out);
     FIXME("(%p): stub\n", out);
     if (out)
         *out = NULL;
@@ -1565,13 +1873,19 @@ HRESULT WINAPI GetXMLObject(void **out)
 
 void *WINAPI IEE(void)
 {
+    void *(WINAPI *pfn)(void);
+    if ((pfn = get_mscoreei_proc("IEE")))
+        return pfn();
     FIXME("(): stub\n");
     return NULL;
 }
 
 HRESULT WINAPI LoadLibraryWithPolicyShim(LPCWSTR dll_name, LPCWSTR version, BOOL safe_mode, HMODULE *mod)
 {
+    HRESULT (WINAPI *pfn)(LPCWSTR, LPCWSTR, BOOL, HMODULE *);
     TRACE("(%s, %s, %d, %p)\n", debugstr_w(dll_name), debugstr_w(version), safe_mode, mod);
+    if ((pfn = get_mscoreei_proc("LoadLibraryWithPolicyShim")))
+        return pfn(dll_name, version, safe_mode, mod);
     return LoadLibraryShim(dll_name, version, NULL, mod);
 }
 
@@ -1593,10 +1907,14 @@ void WINAPI LogHelp_TerminateOnAssert(void)
 
 HRESULT WINAPI MetaDataGetDispenser(REFCLSID rclsid, REFIID riid, void **ppv)
 {
+    HRESULT (WINAPI *pfn)(REFCLSID, REFIID, void **);
     IUnknown *unk;
     HRESULT hr;
 
     TRACE("(%s, %s, %p)\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv);
+
+    if ((pfn = get_mscoreei_proc("MetaDataGetDispenser")))
+        return pfn(rclsid, riid, ppv);
 
     if (!ppv)
         return E_POINTER;
@@ -1613,12 +1931,18 @@ HRESULT WINAPI MetaDataGetDispenser(REFCLSID rclsid, REFIID riid, void **ppv)
 
 HRESULT WINAPI RunDll32ShimW(HWND hwnd, HINSTANCE hinst, LPCWSTR cmdline, int cmdshow)
 {
+    HRESULT (WINAPI *pfn)(HWND, HINSTANCE, LPCWSTR, int);
+    if ((pfn = get_mscoreei_proc("RunDll32ShimW")))
+        return pfn(hwnd, hinst, cmdline, cmdshow);
     FIXME("(%p, %p, %s, %d): stub\n", hwnd, hinst, debugstr_w(cmdline), cmdshow);
     return E_NOTIMPL;
 }
 
 HRESULT WINAPI RuntimeOpenImage(LPCWSTR filename, HANDLE *image)
 {
+    HRESULT (WINAPI *pfn)(LPCWSTR, HANDLE *);
+    if ((pfn = get_mscoreei_proc("RuntimeOpenImage")))
+        return pfn(filename, image);
     FIXME("(%s, %p): stub\n", debugstr_w(filename), image);
     if (image)
         *image = NULL;
@@ -1627,6 +1951,9 @@ HRESULT WINAPI RuntimeOpenImage(LPCWSTR filename, HANDLE *image)
 
 HRESULT WINAPI RuntimeOSHandle(HANDLE image, HMODULE *module)
 {
+    HRESULT (WINAPI *pfn)(HANDLE, HMODULE *);
+    if ((pfn = get_mscoreei_proc("RuntimeOSHandle")))
+        return pfn(image, module);
     FIXME("(%p, %p): stub\n", image, module);
     if (module)
         *module = NULL;
@@ -1635,12 +1962,18 @@ HRESULT WINAPI RuntimeOSHandle(HANDLE image, HMODULE *module)
 
 HRESULT WINAPI RuntimeReleaseHandle(HANDLE image)
 {
+    HRESULT (WINAPI *pfn)(HANDLE);
+    if ((pfn = get_mscoreei_proc("RuntimeReleaseHandle")))
+        return pfn(image);
     FIXME("(%p): stub\n", image);
     return S_OK;
 }
 
 BOOLEAN WINAPI StrongNameCompareAssemblies(LPCWSTR assembly1, LPCWSTR assembly2, DWORD *result)
 {
+    BOOLEAN (WINAPI *pfn)(LPCWSTR, LPCWSTR, DWORD *);
+    if ((pfn = get_mscoreei_proc("StrongNameCompareAssemblies")))
+        return pfn(assembly1, assembly2, result);
     FIXME("(%s, %s, %p): stub\n", debugstr_w(assembly1), debugstr_w(assembly2), result);
     if (result)
         *result = 0;
@@ -1650,6 +1983,9 @@ BOOLEAN WINAPI StrongNameCompareAssemblies(LPCWSTR assembly1, LPCWSTR assembly2,
 
 DWORD WINAPI StrongNameErrorInfo(void)
 {
+    DWORD (WINAPI *pfn)(void);
+    if ((pfn = get_mscoreei_proc("StrongNameErrorInfo")))
+        return pfn();
     if (strongname_error_tls_index == TLS_OUT_OF_INDEXES)
         return S_OK;
     return (DWORD)(ULONG_PTR)TlsGetValue(strongname_error_tls_index);
@@ -1657,12 +1993,21 @@ DWORD WINAPI StrongNameErrorInfo(void)
 
 void WINAPI StrongNameFreeBuffer(BYTE *memory)
 {
+    void (WINAPI *pfn)(BYTE *);
     TRACE("(%p)\n", memory);
+    if ((pfn = get_mscoreei_proc("StrongNameFreeBuffer")))
+    {
+        pfn(memory);
+        return;
+    }
     free(memory);
 }
 
 BOOLEAN WINAPI StrongNameGetBlob(LPCWSTR filepath, BYTE *blob, DWORD *blob_len)
 {
+    BOOLEAN (WINAPI *pfn)(LPCWSTR, BYTE *, DWORD *);
+    if ((pfn = get_mscoreei_proc("StrongNameGetBlob")))
+        return pfn(filepath, blob, blob_len);
     FIXME("(%s, %p, %p): stub\n", debugstr_w(filepath), blob, blob_len);
     set_strongname_error(E_NOTIMPL);
     return FALSE;
@@ -1670,6 +2015,9 @@ BOOLEAN WINAPI StrongNameGetBlob(LPCWSTR filepath, BYTE *blob, DWORD *blob_len)
 
 BOOLEAN WINAPI StrongNameGetBlobFromImage(BYTE *base, DWORD length, BYTE *blob, DWORD *blob_len)
 {
+    BOOLEAN (WINAPI *pfn)(BYTE *, DWORD, BYTE *, DWORD *);
+    if ((pfn = get_mscoreei_proc("StrongNameGetBlobFromImage")))
+        return pfn(base, length, blob, blob_len);
     FIXME("(%p, %lu, %p, %p): stub\n", base, length, blob, blob_len);
     set_strongname_error(E_NOTIMPL);
     return FALSE;
@@ -1678,6 +2026,9 @@ BOOLEAN WINAPI StrongNameGetBlobFromImage(BYTE *base, DWORD length, BYTE *blob, 
 BOOLEAN WINAPI StrongNameGetPublicKey(LPCWSTR key_container, BYTE *key_blob, ULONG key_blob_len,
                                       BYTE **public_key_blob, ULONG *public_key_blob_len)
 {
+    BOOLEAN (WINAPI *pfn)(LPCWSTR, BYTE *, ULONG, BYTE **, ULONG *);
+    if ((pfn = get_mscoreei_proc("StrongNameGetPublicKey")))
+        return pfn(key_container, key_blob, key_blob_len, public_key_blob, public_key_blob_len);
     FIXME("(%s, %p, %lu, %p, %p): stub\n", debugstr_w(key_container), key_blob, key_blob_len,
           public_key_blob, public_key_blob_len);
     if (public_key_blob) *public_key_blob = NULL;
@@ -1688,7 +2039,10 @@ BOOLEAN WINAPI StrongNameGetPublicKey(LPCWSTR key_container, BYTE *key_blob, ULO
 
 BOOLEAN WINAPI StrongNameHashSize(ULONG hash_alg, DWORD *size)
 {
+    BOOLEAN (WINAPI *pfn)(ULONG, DWORD *);
     TRACE("(%#lx, %p)\n", hash_alg, size);
+    if ((pfn = get_mscoreei_proc("StrongNameHashSize")))
+        return pfn(hash_alg, size);
 
     if (!size)
     {
@@ -1725,6 +2079,9 @@ BOOLEAN WINAPI StrongNameHashSize(ULONG hash_alg, DWORD *size)
 
 BOOLEAN WINAPI StrongNameKeyDelete(LPCWSTR key_container)
 {
+    BOOLEAN (WINAPI *pfn)(LPCWSTR);
+    if ((pfn = get_mscoreei_proc("StrongNameKeyDelete")))
+        return pfn(key_container);
     FIXME("(%s): stub\n", debugstr_w(key_container));
     set_strongname_error(E_NOTIMPL);
     return FALSE;
@@ -1733,6 +2090,9 @@ BOOLEAN WINAPI StrongNameKeyDelete(LPCWSTR key_container)
 BOOLEAN WINAPI StrongNameKeyGenEx(LPCWSTR key_container, DWORD flags, DWORD key_size,
                                   BYTE **key_blob, ULONG *key_blob_len)
 {
+    BOOLEAN (WINAPI *pfn)(LPCWSTR, DWORD, DWORD, BYTE **, ULONG *);
+    if ((pfn = get_mscoreei_proc("StrongNameKeyGenEx")))
+        return pfn(key_container, flags, key_size, key_blob, key_blob_len);
     FIXME("(%s, %#lx, %lu, %p, %p): stub\n", debugstr_w(key_container), flags, key_size,
           key_blob, key_blob_len);
     if (key_blob) *key_blob = NULL;
@@ -1743,11 +2103,17 @@ BOOLEAN WINAPI StrongNameKeyGenEx(LPCWSTR key_container, DWORD flags, DWORD key_
 
 BOOLEAN WINAPI StrongNameKeyGen(LPCWSTR key_container, DWORD flags, BYTE **key_blob, ULONG *key_blob_len)
 {
+    BOOLEAN (WINAPI *pfn)(LPCWSTR, DWORD, BYTE **, ULONG *);
+    if ((pfn = get_mscoreei_proc("StrongNameKeyGen")))
+        return pfn(key_container, flags, key_blob, key_blob_len);
     return StrongNameKeyGenEx(key_container, flags, 1024, key_blob, key_blob_len);
 }
 
 BOOLEAN WINAPI StrongNameKeyInstall(LPCWSTR key_container, BYTE *key_blob, ULONG key_blob_len)
 {
+    BOOLEAN (WINAPI *pfn)(LPCWSTR, BYTE *, ULONG);
+    if ((pfn = get_mscoreei_proc("StrongNameKeyInstall")))
+        return pfn(key_container, key_blob, key_blob_len);
     FIXME("(%s, %p, %lu): stub\n", debugstr_w(key_container), key_blob, key_blob_len);
     set_strongname_error(E_NOTIMPL);
     return FALSE;
@@ -1757,6 +2123,9 @@ BOOLEAN WINAPI StrongNameSignatureGenerationEx(LPCWSTR filepath, LPCWSTR key_con
                                                BYTE *key_blob, ULONG key_blob_len,
                                                BYTE **sig_blob, ULONG *sig_blob_len, DWORD flags)
 {
+    BOOLEAN (WINAPI *pfn)(LPCWSTR, LPCWSTR, BYTE *, ULONG, BYTE **, ULONG *, DWORD);
+    if ((pfn = get_mscoreei_proc("StrongNameSignatureGenerationEx")))
+        return pfn(filepath, key_container, key_blob, key_blob_len, sig_blob, sig_blob_len, flags);
     FIXME("(%s, %s, %p, %lu, %p, %p, %#lx): stub\n", debugstr_w(filepath), debugstr_w(key_container),
           key_blob, key_blob_len, sig_blob, sig_blob_len, flags);
     if (sig_blob) *sig_blob = NULL;
@@ -1769,13 +2138,19 @@ BOOLEAN WINAPI StrongNameSignatureGeneration(LPCWSTR filepath, LPCWSTR key_conta
                                              BYTE *key_blob, ULONG key_blob_len,
                                              BYTE **sig_blob, ULONG *sig_blob_len)
 {
+    BOOLEAN (WINAPI *pfn)(LPCWSTR, LPCWSTR, BYTE *, ULONG, BYTE **, ULONG *);
+    if ((pfn = get_mscoreei_proc("StrongNameSignatureGeneration")))
+        return pfn(filepath, key_container, key_blob, key_blob_len, sig_blob, sig_blob_len);
     return StrongNameSignatureGenerationEx(filepath, key_container, key_blob, key_blob_len,
                                            sig_blob, sig_blob_len, 0);
 }
 
 BOOLEAN WINAPI StrongNameSignatureSize(BYTE *public_key_blob, ULONG public_key_blob_len, DWORD *size)
 {
+    BOOLEAN (WINAPI *pfn)(BYTE *, ULONG, DWORD *);
     TRACE("(%p, %lu, %p)\n", public_key_blob, public_key_blob_len, size);
+    if ((pfn = get_mscoreei_proc("StrongNameSignatureSize")))
+        return pfn(public_key_blob, public_key_blob_len, size);
 
     if (!public_key_blob || !size)
     {
@@ -1799,6 +2174,9 @@ BOOLEAN WINAPI StrongNameSignatureSize(BYTE *public_key_blob, ULONG public_key_b
 
 BOOLEAN WINAPI StrongNameSignatureVerificationFromImage(BYTE *base, DWORD length, DWORD in_flags, DWORD *out_flags)
 {
+    BOOLEAN (WINAPI *pfn)(BYTE *, DWORD, DWORD, DWORD *);
+    if ((pfn = get_mscoreei_proc("StrongNameSignatureVerificationFromImage")))
+        return pfn(base, length, in_flags, out_flags);
     FIXME("(%p, %lu, %#lx, %p): stub\n", base, length, in_flags, out_flags);
     if (out_flags)
         *out_flags = 0;
@@ -1809,6 +2187,9 @@ BOOLEAN WINAPI StrongNameSignatureVerificationFromImage(BYTE *base, DWORD length
 BOOLEAN WINAPI StrongNameTokenFromAssemblyEx(LPCWSTR filepath, BYTE **token, ULONG *token_len,
                                              BYTE **public_key_blob, ULONG *public_key_blob_len)
 {
+    BOOLEAN (WINAPI *pfn)(LPCWSTR, BYTE **, ULONG *, BYTE **, ULONG *);
+    if ((pfn = get_mscoreei_proc("StrongNameTokenFromAssemblyEx")))
+        return pfn(filepath, token, token_len, public_key_blob, public_key_blob_len);
     FIXME("(%s, %p, %p, %p, %p): stub\n", debugstr_w(filepath), token, token_len,
           public_key_blob, public_key_blob_len);
     if (token) *token = NULL;
@@ -1822,6 +2203,7 @@ BOOLEAN WINAPI StrongNameTokenFromAssemblyEx(LPCWSTR filepath, BYTE **token, ULO
 BOOLEAN WINAPI StrongNameTokenFromPublicKey(BYTE *public_key_blob, ULONG public_key_blob_len,
                                             BYTE **token, ULONG *token_len)
 {
+    BOOLEAN (WINAPI *pfn)(BYTE *, ULONG, BYTE **, ULONG *);
     BYTE sha1[20];
     unsigned int alg = CALG_SHA1;
     DWORD hash_len = sizeof(sha1);
@@ -1830,6 +2212,9 @@ BOOLEAN WINAPI StrongNameTokenFromPublicKey(BYTE *public_key_blob, ULONG public_
     int i;
 
     TRACE("(%p, %lu, %p, %p)\n", public_key_blob, public_key_blob_len, token, token_len);
+
+    if ((pfn = get_mscoreei_proc("StrongNameTokenFromPublicKey")))
+        return pfn(public_key_blob, public_key_blob_len, token, token_len);
 
     if (!public_key_blob || !token || !token_len)
     {
@@ -1863,6 +2248,9 @@ BOOLEAN WINAPI StrongNameTokenFromPublicKey(BYTE *public_key_blob, ULONG public_
 HRESULT WINAPI TranslateSecurityAttributes(void *sec_attr, BYTE *orig_blob, DWORD orig_len,
                                            BYTE **translated, DWORD *translated_len, DWORD *flags)
 {
+    HRESULT (WINAPI *pfn)(void *, BYTE *, DWORD, BYTE **, DWORD *, DWORD *);
+    if ((pfn = get_mscoreei_proc("TranslateSecurityAttributes")))
+        return pfn(sec_attr, orig_blob, orig_len, translated, translated_len, flags);
     FIXME("(%p, %p, %lu, %p, %p, %p): stub\n", sec_attr, orig_blob, orig_len,
           translated, translated_len, flags);
     if (translated) *translated = NULL;

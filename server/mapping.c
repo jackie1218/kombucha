@@ -2494,13 +2494,52 @@ DECL_HANDLER(add_mapping_committed_range)
     if (view) add_committed_range( view, req->offset, req->offset + req->size );
 }
 
+static const WCHAR *find_windows_subpath( const struct unicode_str *name, data_size_t *out_len )
+{
+    static const WCHAR win_seg[] = {'\\','w','i','n','d','o','w','s','\\'};
+    data_size_t total = name->len / sizeof(WCHAR), i, j;
+
+    if (total < ARRAY_SIZE(win_seg)) return NULL;
+    for (i = 0; i + ARRAY_SIZE(win_seg) <= total; i++)
+    {
+        for (j = 0; j < ARRAY_SIZE(win_seg); j++)
+        {
+            WCHAR c = name->str[i + j];
+            if (c == '/') c = '\\';
+            else if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+            if (c != win_seg[j]) break;
+        }
+        if (j == ARRAY_SIZE(win_seg))
+        {
+            *out_len = total - i;
+            return name->str + i;
+        }
+    }
+    return NULL;
+}
+
+static int wstr_equal_ci_path( const WCHAR *s1, const WCHAR *s2, data_size_t len )
+{
+    data_size_t i;
+    for (i = 0; i < len; i++)
+    {
+        WCHAR c1 = s1[i], c2 = s2[i];
+        if (c1 == '/') c1 = '\\';
+        else if (c1 >= 'A' && c1 <= 'Z') c1 += 'a' - 'A';
+        if (c2 == '/') c2 = '\\';
+        else if (c2 >= 'A' && c2 <= 'Z') c2 += 'a' - 'A';
+        if (c1 != c2) return 0;
+    }
+    return 1;
+}
+
 static int is_same_builtin_view( const struct memory_view *image_view, const struct memory_view *file_view )
 {
     static const char builtin_signature[] = "Wine builtin DLL";
     static const char fakedll_signature[] = "Wine placeholder DLL";
     struct unicode_str name1, name2;
-    const WCHAR *base1, *base2;
-    data_size_t len1, len2, i;
+    const WCHAR *base1, *base2, *win1, *win2;
+    data_size_t len1, len2, winlen1 = 0, winlen2 = 0;
     int unix_fd;
     struct
     {
@@ -2512,6 +2551,23 @@ static int is_same_builtin_view( const struct memory_view *image_view, const str
     if (!get_view_nt_name( image_view, &name1 ) || !get_view_nt_name( file_view, &name2 )) return 0;
     if (!name1.len || !name2.len) return 0;
 
+    if (file_view->flags & SEC_IMAGE)
+    {
+        if (image_view->image.machine != file_view->image.machine ||
+            image_view->image.map_size != file_view->image.map_size ||
+            image_view->image.entry_point != file_view->image.entry_point ||
+            image_view->size != file_view->size)
+            return 0;
+    }
+
+    win1 = find_windows_subpath( &name1, &winlen1 );
+    win2 = find_windows_subpath( &name2, &winlen2 );
+    if (win1 && win2)
+    {
+        if (winlen1 != winlen2 || !wstr_equal_ci_path( win1, win2, winlen1 ))
+            return 0;
+    }
+
     len1 = name1.len / sizeof(WCHAR);
     len2 = name2.len / sizeof(WCHAR);
     base1 = name1.str + len1;
@@ -2520,21 +2576,24 @@ static int is_same_builtin_view( const struct memory_view *image_view, const str
     while (base2 > name2.str && base2[-1] != '\\' && base2[-1] != '/') base2--;
     len1 = (name1.str + len1) - base1;
     len2 = (name2.str + len2) - base2;
-    if (!len1 || len1 != len2) return 0;
-    for (i = 0; i < len1; i++)
-    {
-        WCHAR c1 = base1[i], c2 = base2[i];
-        if (c1 >= 'A' && c1 <= 'Z') c1 += 'a' - 'A';
-        if (c2 >= 'A' && c2 <= 'Z') c2 += 'a' - 'A';
-        if (c1 != c2) return 0;
-    }
+    if (!len1 || len1 != len2 || !wstr_equal_ci_path( base1, base2, len1 )) return 0;
     if (!file_view->fd) return 1;
     if ((unix_fd = get_unix_fd( file_view->fd )) == -1) return 0;
     if (pread( unix_fd, &mz, sizeof(mz), 0 ) != sizeof(mz)) return 0;
     if (mz.dos.e_magic != IMAGE_DOS_SIGNATURE) return 0;
-    if (!memcmp( mz.buffer, fakedll_signature, sizeof(fakedll_signature) ) ||
-        !memcmp( mz.buffer, builtin_signature, sizeof(builtin_signature) ))
+    if (!memcmp( mz.buffer, fakedll_signature, sizeof(fakedll_signature) ))
         return 1;
+    if (!memcmp( mz.buffer, builtin_signature, sizeof(builtin_signature) ))
+    {
+        if (image_view->fd)
+        {
+            struct stat st1, st2;
+            int img_fd = get_unix_fd( image_view->fd );
+            if (img_fd == -1 || fstat( img_fd, &st1 ) || fstat( unix_fd, &st2 ) || st1.st_size != st2.st_size)
+                return 0;
+        }
+        return 1;
+    }
     return 0;
 }
 

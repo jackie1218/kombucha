@@ -1208,12 +1208,16 @@ static const struct vtable_fixup_thunk thunk_template = {0};
 
 DWORD WINAPI GetTokenForVTableEntry(HINSTANCE hinst, BYTE **ppVTEntry)
 {
+    DWORD (WINAPI *pGetTokenForVTableEntry)(HINSTANCE, BYTE **);
     struct dll_fixup *fixup;
     DWORD result = 0;
     DWORD rva;
     int i;
 
     TRACE("%p,%p\n", hinst, ppVTEntry);
+
+    if ((pGetTokenForVTableEntry = get_mscoreei_proc("GetTokenForVTableEntry")))
+        return pGetTokenForVTableEntry(hinst, ppVTEntry);
 
     rva = (BYTE*)ppVTEntry - (BYTE*)hinst;
 
@@ -1236,7 +1240,12 @@ DWORD WINAPI GetTokenForVTableEntry(HINSTANCE hinst, BYTE **ppVTEntry)
 
 void *WINAPI GetTargetForVTableEntry(HINSTANCE hinst, BYTE **ppVTEntry)
 {
+    void *(WINAPI *pGetTargetForVTableEntry)(HINSTANCE, BYTE **);
+
     TRACE("(%p, %p)\n", hinst, ppVTEntry);
+
+    if ((pGetTargetForVTableEntry = get_mscoreei_proc("GetTargetForVTableEntry")))
+        return pGetTargetForVTableEntry(hinst, ppVTEntry);
 
     if (!ppVTEntry)
         return NULL;
@@ -1246,9 +1255,13 @@ void *WINAPI GetTargetForVTableEntry(HINSTANCE hinst, BYTE **ppVTEntry)
 
 HRESULT WINAPI SetTargetForVTableEntry(HINSTANCE hinst, BYTE **ppVTEntry, void *target)
 {
+    HRESULT (WINAPI *pSetTargetForVTableEntry)(HINSTANCE, BYTE **, void *);
     DWORD old_protect;
 
     TRACE("(%p, %p, %p)\n", hinst, ppVTEntry, target);
+
+    if ((pSetTargetForVTableEntry = get_mscoreei_proc("SetTargetForVTableEntry")))
+        return pSetTargetForVTableEntry(hinst, ppVTEntry, target);
 
     if (!ppVTEntry)
         return E_POINTER;
@@ -1429,6 +1442,7 @@ static void FixupVTable(HMODULE hmodule)
 
 __int32 WINAPI _CorExeMain(void)
 {
+    __int32 (WINAPI *p_CorExeMain)(void);
     static const WCHAR dotconfig[] = {'.','c','o','n','f','i','g',0};
     static const WCHAR scW[] = {';',0};
     int exit_code;
@@ -1447,6 +1461,9 @@ __int32 WINAPI _CorExeMain(void)
     parsed_config_file parsed_config;
     HRESULT hr;
     int i, number_of_private_paths = 0;
+
+    if ((p_CorExeMain = get_mscoreei_proc("_CorExeMain")))
+        return p_CorExeMain();
 
     get_utf8_args(&argc, &argv);
 
@@ -1549,10 +1566,14 @@ __int32 WINAPI _CorExeMain(void)
 
 BOOL WINAPI _CorDllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
 {
+    BOOL (WINAPI *p_CorDllMain)(HINSTANCE, DWORD, LPVOID);
     ASSEMBLY *assembly=NULL;
     HRESULT hr;
 
     TRACE("(%p, %ld, %p)\n", hinstDLL, fdwReason, lpvReserved);
+
+    if ((p_CorDllMain = get_mscoreei_proc("_CorDllMain")))
+        return p_CorDllMain(hinstDLL, fdwReason, lpvReserved);
 
     hr = assembly_from_hmodule(&assembly, hinstDLL);
     if (SUCCEEDED(hr))

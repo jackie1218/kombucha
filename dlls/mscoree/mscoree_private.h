@@ -22,6 +22,9 @@
 
 extern char *WtoA(const WCHAR *wstr) __WINE_DEALLOC(free) __WINE_MALLOC;
 
+extern HMODULE get_native_mscoreei(void);
+extern void *get_mscoreei_proc(const char *name);
+
 extern HRESULT CLRMetaHost_CreateInstance(REFIID riid, void **ppobj);
 extern HRESULT CLRMetaHostPolicy_CreateInstance(REFIID riid, void **ppobj);
 

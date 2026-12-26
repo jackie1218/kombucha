@@ -403,14 +403,31 @@ void cbs_package_data_free(struct cbs_package_data *data)
     }
     LIST_FOR_EACH_ENTRY_SAFE(f, f2, &data->file_ops, struct cbs_file_op, entry)
     {
+        struct cbs_link_op *l, *l2;
         list_remove(&f->entry);
+        LIST_FOR_EACH_ENTRY_SAFE(l, l2, &f->links, struct cbs_link_op, entry)
+        {
+            list_remove(&l->entry);
+            free(l->destination);
+            free(l);
+        }
+        free(f->component_dir);
+        free(f->arch);
+        free(f->asm_name);
+        free(f->asm_lang);
+        free(f->asm_pubkey);
+        free(f->name);
         free(f->source_name);
         free(f->dest_path);
+        free(f->gac_clrarch);
+        free(f->gac_clrversion);
+        free(f->gac_managedver);
         free(f);
     }
     LIST_FOR_EACH_ENTRY_SAFE(r, r2, &data->reg_ops, struct cbs_reg_op, entry)
     {
         list_remove(&r->entry);
+        free(r->arch);
         free(r->key_name);
         free(r->value_name);
         free(r->value_type);
@@ -615,17 +632,43 @@ static BOOL wtok_eq(const WCHAR *tok, SIZE_T len, const WCHAR *lit)
     return len == llen && !wcsnicmp(tok, lit, len);
 }
 
+static WCHAR *manifest_component_dir(const WCHAR *manifest_path)
+{
+    const WCHAR *fname = PathFindFileNameW(manifest_path);
+    SIZE_T len;
+    WCHAR *dir;
+
+    if (!fname || !fname[0]) return NULL;
+    len = wcslen(fname);
+    if (len > 9 && !wcsicmp(fname + len - 9, L".manifest"))
+        len -= 9;
+    else
+        return NULL;
+    if (!(dir = malloc((len + 1) * sizeof(WCHAR)))) return NULL;
+    memcpy(dir, fname, len * sizeof(WCHAR));
+    dir[len] = 0;
+    return dir;
+}
+
 static HRESULT parse_component_manifest(const WCHAR *manifest_path, struct cbs_package_data *pkg)
 {
     WCHAR *xml = read_text_file_wide(manifest_path);
+    WCHAR *comp_dir = manifest_component_dir(manifest_path);
     struct xml_cursor cur;
     const WCHAR *tag, *aname, *aval;
     SIZE_T tlen, nlen, vlen;
     BOOL is_close, self_close, err;
+    BOOL seen_identity = FALSE, reg_key_had_values = FALSE;
+    WCHAR *comp_arch = NULL, *comp_name = NULL, *comp_lang = NULL, *comp_pubkey = NULL;
     WCHAR *current_reg_key = NULL;
+    struct cbs_file_op *current_file_op = NULL;
     HRESULT hr = S_OK;
 
-    if (!xml) return S_OK;
+    if (!xml)
+    {
+        free(comp_dir);
+        return S_OK;
+    }
     cur.ptr = xml;
     cur.end = xml + wcslen(xml);
 
@@ -635,25 +678,56 @@ static HRESULT parse_component_manifest(const WCHAR *manifest_path, struct cbs_p
         {
             if (wtok_eq(tag, tlen, L"registryKey"))
             {
+                if (current_reg_key && !reg_key_had_values)
+                {
+                    struct cbs_reg_op *op = calloc(1, sizeof(*op));
+                    if (op)
+                    {
+                        op->arch = comp_arch ? wcsdup(comp_arch) : NULL;
+                        op->key_name = current_reg_key;
+                        current_reg_key = NULL;
+                        list_add_tail(&pkg->reg_ops, &op->entry);
+                    }
+                }
                 free(current_reg_key);
                 current_reg_key = NULL;
+                reg_key_had_values = FALSE;
+            }
+            else if (wtok_eq(tag, tlen, L"file"))
+            {
+                current_file_op = NULL;
             }
             while (cur.ptr < cur.end && *cur.ptr != '>') cur.ptr++;
             if (cur.ptr < cur.end) cur.ptr++;
             continue;
         }
-        if (wtok_eq(tag, tlen, L"file"))
+        if (wtok_eq(tag, tlen, L"assemblyIdentity") && !seen_identity)
         {
-            WCHAR *src = NULL, *dst = NULL;
+            seen_identity = TRUE;
             while (xml_next_attr(&cur, &aname, &nlen, &aval, &vlen, &self_close, &err))
             {
-                if (wtok_eq(aname, nlen, L"sourceName")) { free(src); src = xml_unescape_dup(aval, vlen); }
+                if (wtok_eq(aname, nlen, L"name")) { free(comp_name); comp_name = xml_unescape_dup(aval, vlen); }
+                else if (wtok_eq(aname, nlen, L"processorArchitecture")) { free(comp_arch); comp_arch = xml_unescape_dup(aval, vlen); }
+                else if (wtok_eq(aname, nlen, L"language")) { free(comp_lang); comp_lang = xml_unescape_dup(aval, vlen); }
+                else if (wtok_eq(aname, nlen, L"publicKeyToken")) { free(comp_pubkey); comp_pubkey = xml_unescape_dup(aval, vlen); }
+            }
+        }
+        else if (wtok_eq(tag, tlen, L"file"))
+        {
+            WCHAR *fname = NULL, *src = NULL, *dst = NULL;
+            current_file_op = NULL;
+            while (xml_next_attr(&cur, &aname, &nlen, &aval, &vlen, &self_close, &err))
+            {
+                if (wtok_eq(aname, nlen, L"name")) { free(fname); fname = xml_unescape_dup(aval, vlen); }
+                else if (wtok_eq(aname, nlen, L"sourceName")) { free(src); src = xml_unescape_dup(aval, vlen); }
                 else if (wtok_eq(aname, nlen, L"destinationPath")) { free(dst); dst = xml_unescape_dup(aval, vlen); }
             }
-            if (!err && src && dst)
+            if (!err && dst && (fname || src))
             {
-                if (!is_safe_relative_cab_entry(src))
+                if ((src && !is_safe_relative_cab_entry(src)) ||
+                    (fname && !is_safe_relative_cab_entry(fname)))
                 {
+                    free(fname);
                     free(src);
                     free(dst);
                     hr = CBS_E_INVALID_PACKAGE;
@@ -663,20 +737,72 @@ static HRESULT parse_component_manifest(const WCHAR *manifest_path, struct cbs_p
                     struct cbs_file_op *op = calloc(1, sizeof(*op));
                     if (op)
                     {
+                        list_init(&op->links);
+                        op->component_dir = comp_dir ? wcsdup(comp_dir) : NULL;
+                        op->arch = comp_arch ? wcsdup(comp_arch) : NULL;
+                        op->asm_name = comp_name ? wcsdup(comp_name) : NULL;
+                        op->asm_lang = comp_lang ? wcsdup(comp_lang) : NULL;
+                        op->asm_pubkey = comp_pubkey ? wcsdup(comp_pubkey) : NULL;
+                        op->name = fname;
                         op->source_name = src;
                         op->dest_path = dst;
                         list_add_tail(&pkg->file_ops, &op->entry);
-                        src = dst = NULL;
+                        if (!self_close) current_file_op = op;
+                        fname = src = dst = NULL;
                     }
                 }
             }
+            free(fname);
             free(src);
             free(dst);
+        }
+        else if (wtok_eq(tag, tlen, L"link") && current_file_op)
+        {
+            WCHAR *link_dst = NULL;
+            while (xml_next_attr(&cur, &aname, &nlen, &aval, &vlen, &self_close, &err))
+            {
+                if (wtok_eq(aname, nlen, L"destination")) { free(link_dst); link_dst = xml_unescape_dup(aval, vlen); }
+            }
+            if (!err && link_dst && link_dst[0])
+            {
+                struct cbs_link_op *lop = calloc(1, sizeof(*lop));
+                if (lop)
+                {
+                    lop->destination = link_dst;
+                    list_add_tail(&current_file_op->links, &lop->entry);
+                    link_dst = NULL;
+                }
+            }
+            free(link_dst);
+        }
+        else if (wtok_eq(tag, tlen, L"gac") && current_file_op)
+        {
+            WCHAR *clrarch = NULL, *clrver = NULL, *mver = NULL, *fcopy = NULL;
+            while (xml_next_attr(&cur, &aname, &nlen, &aval, &vlen, &self_close, &err))
+            {
+                if (wtok_eq(aname, nlen, L"clrarch")) { free(clrarch); clrarch = xml_unescape_dup(aval, vlen); }
+                else if (wtok_eq(aname, nlen, L"clrversion")) { free(clrver); clrver = xml_unescape_dup(aval, vlen); }
+                else if (wtok_eq(aname, nlen, L"managedversion")) { free(mver); mver = xml_unescape_dup(aval, vlen); }
+                else if (wtok_eq(aname, nlen, L"fileCopy")) { free(fcopy); fcopy = xml_unescape_dup(aval, vlen); }
+            }
+            if (!err && (!fcopy || wcsicmp(fcopy, L"false")))
+            {
+                free(current_file_op->gac_clrarch);
+                free(current_file_op->gac_clrversion);
+                free(current_file_op->gac_managedver);
+                current_file_op->has_gac = TRUE;
+                current_file_op->gac_clrarch = clrarch;
+                current_file_op->gac_clrversion = clrver;
+                current_file_op->gac_managedver = mver;
+                clrarch = clrver = mver = NULL;
+            }
+            free(clrarch); free(clrver); free(mver); free(fcopy);
         }
         else if (wtok_eq(tag, tlen, L"registryKey"))
         {
             free(current_reg_key);
             current_reg_key = NULL;
+            reg_key_had_values = FALSE;
             while (xml_next_attr(&cur, &aname, &nlen, &aval, &vlen, &self_close, &err))
             {
                 if (wtok_eq(aname, nlen, L"keyName"))
@@ -687,6 +813,17 @@ static HRESULT parse_component_manifest(const WCHAR *manifest_path, struct cbs_p
             }
             if (self_close)
             {
+                if (current_reg_key)
+                {
+                    struct cbs_reg_op *op = calloc(1, sizeof(*op));
+                    if (op)
+                    {
+                        op->arch = comp_arch ? wcsdup(comp_arch) : NULL;
+                        op->key_name = current_reg_key;
+                        current_reg_key = NULL;
+                        list_add_tail(&pkg->reg_ops, &op->entry);
+                    }
+                }
                 free(current_reg_key);
                 current_reg_key = NULL;
             }
@@ -694,6 +831,7 @@ static HRESULT parse_component_manifest(const WCHAR *manifest_path, struct cbs_p
         else if (wtok_eq(tag, tlen, L"registryValue") && current_reg_key)
         {
             WCHAR *vname = NULL, *vtype = NULL, *vdata = NULL;
+            reg_key_had_values = TRUE;
             while (xml_next_attr(&cur, &aname, &nlen, &aval, &vlen, &self_close, &err))
             {
                 if (wtok_eq(aname, nlen, L"name")) { free(vname); vname = xml_unescape_dup(aval, vlen); }
@@ -705,6 +843,7 @@ static HRESULT parse_component_manifest(const WCHAR *manifest_path, struct cbs_p
                 struct cbs_reg_op *op = calloc(1, sizeof(*op));
                 if (op)
                 {
+                    op->arch = comp_arch ? wcsdup(comp_arch) : NULL;
                     op->key_name = wcsdup(current_reg_key);
                     op->value_name = vname ? vname : wcsdup(L"");
                     op->value_type = vtype;
@@ -716,6 +855,7 @@ static HRESULT parse_component_manifest(const WCHAR *manifest_path, struct cbs_p
                     }
                     else
                     {
+                        free(op->arch);
                         free(op->key_name);
                         if (!vname) free(op->value_name);
                         if (!vdata) free(op->value_data);
@@ -731,6 +871,11 @@ static HRESULT parse_component_manifest(const WCHAR *manifest_path, struct cbs_p
         }
     }
     free(current_reg_key);
+    free(comp_arch);
+    free(comp_name);
+    free(comp_lang);
+    free(comp_pubkey);
+    free(comp_dir);
     free(xml);
     return hr;
 }
@@ -1421,70 +1566,572 @@ static HKEY parse_root_hkey(const WCHAR *key_name, const WCHAR **subkey)
     return NULL;
 }
 
+static BOOL arch_is_wow64(const WCHAR *arch)
+{
+#ifdef __x86_64__
+    return arch && (!wcsicmp(arch, L"x86") || !wcsicmp(arch, L"wow64"));
+#else
+    return FALSE;
+#endif
+}
+
+static BOOL get_reg_cv_path(const WCHAR *val_name, WCHAR *buf, DWORD cch)
+{
+    HKEY hkey;
+    DWORD type = 0, sz = cch * sizeof(WCHAR);
+    REGSAM sam = KEY_READ;
+#ifdef __x86_64__
+    sam |= KEY_WOW64_64KEY;
+#endif
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion",
+                      0, sam, &hkey))
+        return FALSE;
+    if (RegQueryValueExW(hkey, val_name, NULL, &type, (BYTE *)buf, &sz) ||
+        (type != REG_SZ && type != REG_EXPAND_SZ) || sz < sizeof(WCHAR))
+    {
+        RegCloseKey(hkey);
+        return FALSE;
+    }
+    RegCloseKey(hkey);
+    buf[min(cch - 1, sz / sizeof(WCHAR))] = 0;
+    return buf[0] != 0;
+}
+
+static BOOL resolve_cbs_variable(const WCHAR *arch, const WCHAR *var, SIZE_T var_len,
+                                 WCHAR *out, DWORD cch_out)
+{
+    WCHAR win_dir[MAX_PATH], sys_dir[MAX_PATH];
+    BOOL wow64 = arch_is_wow64(arch);
+
+    if (wtok_eq(var, var_len, L"assembly.empty"))
+    {
+        out[0] = 0;
+        return TRUE;
+    }
+
+    if (!GetWindowsDirectoryW(win_dir, ARRAY_SIZE(win_dir)))
+        return FALSE;
+
+    if (wtok_eq(var, var_len, L"runtime.windows"))
+    {
+        wcsncpy(out, win_dir, cch_out - 1);
+        out[cch_out - 1] = 0;
+        return TRUE;
+    }
+    if (wtok_eq(var, var_len, L"runtime.bootdrive"))
+    {
+        if (wcslen(win_dir) >= 2 && win_dir[1] == ':' && cch_out >= 3)
+        {
+            out[0] = win_dir[0];
+            out[1] = ':';
+            out[2] = 0;
+            return TRUE;
+        }
+        return FALSE;
+    }
+    if (wtok_eq(var, var_len, L"runtime.inf"))
+    {
+        swprintf(out, cch_out, L"%s\\inf", win_dir);
+        return TRUE;
+    }
+    if (wtok_eq(var, var_len, L"runtime.fonts"))
+    {
+        swprintf(out, cch_out, L"%s\\Fonts", win_dir);
+        return TRUE;
+    }
+    if (wtok_eq(var, var_len, L"runtime.system32") ||
+        wtok_eq(var, var_len, L"runtime.drivers") ||
+        wtok_eq(var, var_len, L"runtime.wbem"))
+    {
+        DWORD n = 0;
+        if (wow64) n = GetSystemWow64DirectoryW(sys_dir, ARRAY_SIZE(sys_dir));
+        if (!n || n >= ARRAY_SIZE(sys_dir))
+            n = GetSystemDirectoryW(sys_dir, ARRAY_SIZE(sys_dir));
+        if (!n || n >= ARRAY_SIZE(sys_dir)) return FALSE;
+        if (wtok_eq(var, var_len, L"runtime.drivers"))
+            swprintf(out, cch_out, L"%s\\drivers", sys_dir);
+        else if (wtok_eq(var, var_len, L"runtime.wbem"))
+            swprintf(out, cch_out, L"%s\\wbem", sys_dir);
+        else
+        {
+            wcsncpy(out, sys_dir, cch_out - 1);
+            out[cch_out - 1] = 0;
+        }
+        return TRUE;
+    }
+    if (wtok_eq(var, var_len, L"runtime.syswow64"))
+    {
+        DWORD n = GetSystemWow64DirectoryW(sys_dir, ARRAY_SIZE(sys_dir));
+        if (!n || n >= ARRAY_SIZE(sys_dir))
+            n = GetSystemDirectoryW(sys_dir, ARRAY_SIZE(sys_dir));
+        if (!n || n >= ARRAY_SIZE(sys_dir)) return FALSE;
+        wcsncpy(out, sys_dir, cch_out - 1);
+        out[cch_out - 1] = 0;
+        return TRUE;
+    }
+    if (wtok_eq(var, var_len, L"runtime.programfiles") ||
+        wtok_eq(var, var_len, L"runtime.programfilesx86"))
+    {
+        BOOL x86 = wow64 || wtok_eq(var, var_len, L"runtime.programfilesx86");
+        if (x86 && get_reg_cv_path(L"ProgramFilesDir (x86)", out, cch_out)) return TRUE;
+        if (!x86 && get_reg_cv_path(L"ProgramFilesDir", out, cch_out)) return TRUE;
+        swprintf(out, cch_out, L"%c%c\\%s", win_dir[0], win_dir[1],
+                 x86 ? L"Program Files (x86)" : L"Program Files");
+        return TRUE;
+    }
+    if (wtok_eq(var, var_len, L"runtime.commonfiles") ||
+        wtok_eq(var, var_len, L"runtime.commonfilesx86"))
+    {
+        BOOL x86 = wow64 || wtok_eq(var, var_len, L"runtime.commonfilesx86");
+        if (x86 && get_reg_cv_path(L"CommonFilesDir (x86)", out, cch_out)) return TRUE;
+        if (!x86 && get_reg_cv_path(L"CommonFilesDir", out, cch_out)) return TRUE;
+        swprintf(out, cch_out, L"%c%c\\%s\\Common Files", win_dir[0], win_dir[1],
+                 x86 ? L"Program Files (x86)" : L"Program Files");
+        return TRUE;
+    }
+    if (wtok_eq(var, var_len, L"runtime.programdata"))
+    {
+        DWORD n = ExpandEnvironmentStringsW(L"%ProgramData%", out, cch_out);
+        if (n > 0 && n < cch_out && out[0] != '%') return TRUE;
+        swprintf(out, cch_out, L"%c%c\\ProgramData", win_dir[0], win_dir[1]);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static BOOL append_wstr(WCHAR **buf, SIZE_T *len, SIZE_T *cap, const WCHAR *src, SIZE_T slen)
+{
+    if (*len + slen + 1 > *cap)
+    {
+        SIZE_T ncap = max(*cap ? *cap * 2 : 128, *len + slen + 1);
+        WCHAR *nbuf = realloc(*buf, ncap * sizeof(WCHAR));
+        if (!nbuf) return FALSE;
+        *buf = nbuf;
+        *cap = ncap;
+    }
+    if (slen) memcpy(*buf + *len, src, slen * sizeof(WCHAR));
+    *len += slen;
+    (*buf)[*len] = 0;
+    return TRUE;
+}
+
+static WCHAR *expand_cbs_string(const WCHAR *arch, const WCHAR *input, BOOL expand_env)
+{
+    WCHAR *out = NULL;
+    SIZE_T len = 0, cap = 0;
+    const WCHAR *p = input;
+
+    if (!input) return NULL;
+    if (!append_wstr(&out, &len, &cap, L"", 0)) return NULL;
+
+    while (*p)
+    {
+        const WCHAR *tok = wcsstr(p, L"$(");
+        const WCHAR *end;
+        WCHAR val[MAX_PATH + 32];
+
+        if (!tok)
+        {
+            if (!append_wstr(&out, &len, &cap, p, wcslen(p))) { free(out); return NULL; }
+            break;
+        }
+        if (tok > p)
+        {
+            if (!append_wstr(&out, &len, &cap, p, (SIZE_T)(tok - p))) { free(out); return NULL; }
+        }
+        end = wcschr(tok + 2, ')');
+        if (!end)
+        {
+            if (!append_wstr(&out, &len, &cap, tok, wcslen(tok))) { free(out); return NULL; }
+            break;
+        }
+        if (resolve_cbs_variable(arch, tok + 2, (SIZE_T)(end - (tok + 2)), val, ARRAY_SIZE(val)))
+        {
+            if (!append_wstr(&out, &len, &cap, val, wcslen(val))) { free(out); return NULL; }
+        }
+        else
+        {
+            if (!append_wstr(&out, &len, &cap, tok, (SIZE_T)(end - tok + 1))) { free(out); return NULL; }
+        }
+        p = end + 1;
+    }
+
+    if (expand_env && wcschr(out, '%'))
+    {
+        DWORD need = ExpandEnvironmentStringsW(out, NULL, 0);
+        if (need > 0)
+        {
+            WCHAR *env_out = malloc((need + 1) * sizeof(WCHAR));
+            if (env_out)
+            {
+                DWORD got = ExpandEnvironmentStringsW(out, env_out, need + 1);
+                if (got > 0 && got <= need + 1)
+                {
+                    free(out);
+                    out = env_out;
+                }
+                else
+                    free(env_out);
+            }
+        }
+    }
+
+    return out;
+}
+
+static WCHAR *find_file_op_source(const WCHAR *sandbox_dir, const struct cbs_file_op *f)
+{
+    WCHAR *comp_path = NULL, *cand;
+    const WCHAR *names[2] = { f->name, f->source_name };
+    int i;
+
+    if (f->component_dir && f->component_dir[0])
+        comp_path = join_path(sandbox_dir, f->component_dir);
+
+    for (i = 0; i < 2; i++)
+    {
+        DWORD attrs;
+        if (!names[i] || !names[i][0]) continue;
+        if (comp_path && (cand = join_path(comp_path, names[i])))
+        {
+            attrs = GetFileAttributesW(cand);
+            if (attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY))
+            {
+                free(comp_path);
+                return cand;
+            }
+            free(cand);
+        }
+    }
+    free(comp_path);
+
+    for (i = 0; i < 2; i++)
+    {
+        DWORD attrs;
+        if (!names[i] || !names[i][0]) continue;
+        if ((cand = join_path(sandbox_dir, names[i])))
+        {
+            attrs = GetFileAttributesW(cand);
+            if (attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY))
+                return cand;
+            free(cand);
+        }
+    }
+    return NULL;
+}
+
+static const WCHAR *file_basename(const WCHAR *path)
+{
+    const WCHAR *p, *last = path;
+    if (!path) return NULL;
+    for (p = path; *p; p++)
+    {
+        if (*p == '\\' || *p == '/') last = p + 1;
+    }
+    return last;
+}
+
+static UINT64 parse_cbs_uint64(const WCHAR *s)
+{
+    const WCHAR *p;
+    int base = 10;
+
+    if (!s) return 0;
+    while (*s == ' ' || *s == '\t') s++;
+    if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X'))
+        return wcstoull(s, NULL, 16);
+    for (p = s; *p; p++)
+    {
+        if ((*p >= 'a' && *p <= 'f') || (*p >= 'A' && *p <= 'F'))
+        {
+            base = 16;
+            break;
+        }
+    }
+    return wcstoull(s, NULL, base);
+}
+
+static WCHAR *parse_cbs_multisz(const WCHAR *arch, const WCHAR *input, DWORD *out_bytes)
+{
+    WCHAR *expanded = expand_cbs_string(arch, input, FALSE);
+    const WCHAR *p;
+    WCHAR *out = NULL;
+    SIZE_T len = 0, cap = 0;
+
+    *out_bytes = 0;
+    if (!expanded || !expanded[0])
+    {
+        free(expanded);
+        return NULL;
+    }
+
+    p = expanded;
+    while (*p == '"')
+    {
+        const WCHAR *start = ++p;
+        const WCHAR *end = wcschr(start, '"');
+        if (!end) { free(out); free(expanded); return NULL; }
+        if (!append_wstr(&out, &len, &cap, start, (SIZE_T)(end - start)) ||
+            !append_wstr(&out, &len, &cap, L"", 1))
+        {
+            free(out);
+            free(expanded);
+            return NULL;
+        }
+        p = end + 1;
+        if (!*p) break;
+        if (*p != ',') { free(out); free(expanded); return NULL; }
+        p++;
+    }
+    free(expanded);
+    if (!out || !append_wstr(&out, &len, &cap, L"", 1))
+    {
+        free(out);
+        return NULL;
+    }
+    *out_bytes = (DWORD)(len * sizeof(WCHAR));
+    return out;
+}
+
+static BYTE *parse_cbs_hex(const WCHAR *input, DWORD *out_bytes)
+{
+    SIZE_T slen, blen, i;
+    BYTE *out;
+
+    *out_bytes = 0;
+    if (!input) return NULL;
+    slen = wcslen(input);
+    if (!slen || (slen & 1)) return NULL;
+    blen = slen / 2;
+    if (!(out = malloc(blen))) return NULL;
+    for (i = 0; i < blen; i++)
+    {
+        WCHAR hex[3] = { input[i * 2], input[i * 2 + 1], 0 };
+        out[i] = (BYTE)wcstoul(hex, NULL, 16);
+    }
+    *out_bytes = (DWORD)blen;
+    return out;
+}
+
+static void ensure_dotnet_install_root(BOOL have_x64, BOOL have_x86)
+{
+    WCHAR win_dir[MAX_PATH], root_path[MAX_PATH + 64];
+    HKEY hkey;
+    DWORD type = 0, sz = 0;
+
+    if (!GetWindowsDirectoryW(win_dir, ARRAY_SIZE(win_dir))) return;
+
+    if (have_x64)
+    {
+        REGSAM sam = KEY_ALL_ACCESS;
+#ifdef __x86_64__
+        sam |= KEY_WOW64_64KEY;
+#endif
+        if (!RegCreateKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\.NETFramework",
+                             0, NULL, 0, sam, NULL, &hkey, NULL))
+        {
+            if (RegQueryValueExW(hkey, L"InstallRoot", NULL, &type, NULL, &sz))
+            {
+                swprintf(root_path, ARRAY_SIZE(root_path), L"%s\\Microsoft.NET\\Framework64\\", win_dir);
+                write_reg_str(hkey, L"InstallRoot", root_path);
+            }
+            if (RegQueryValueExW(hkey, L"Enable64Bit", NULL, &type, NULL, &sz))
+                write_reg_dword(hkey, L"Enable64Bit", 1);
+            RegCloseKey(hkey);
+        }
+    }
+
+    if (have_x86)
+    {
+        REGSAM sam = KEY_ALL_ACCESS;
+#ifdef __x86_64__
+        sam |= KEY_WOW64_32KEY;
+#endif
+        if (!RegCreateKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\.NETFramework",
+                             0, NULL, 0, sam, NULL, &hkey, NULL))
+        {
+            if (RegQueryValueExW(hkey, L"InstallRoot", NULL, &type, NULL, &sz))
+            {
+                swprintf(root_path, ARRAY_SIZE(root_path), L"%s\\Microsoft.NET\\Framework\\", win_dir);
+                write_reg_str(hkey, L"InstallRoot", root_path);
+            }
+            RegCloseKey(hkey);
+        }
+    }
+}
+
 HRESULT cbs_apply_package_payload(const struct cbs_package_data *data)
 {
     struct cbs_file_op *f;
     struct cbs_reg_op *r;
+    BOOL installed_dotnet_x64 = FALSE, installed_dotnet_x86 = FALSE;
 
     if (!data) return S_OK;
 
     if (data->sandbox_dir)
     {
+        WCHAR win_dir[MAX_PATH];
         WCHAR *last_dir = NULL;
+        BOOL have_win_dir = GetWindowsDirectoryW(win_dir, ARRAY_SIZE(win_dir)) != 0;
 
         LIST_FOR_EACH_ENTRY(f, &data->file_ops, struct cbs_file_op, entry)
         {
-            WCHAR expanded[MAX_PATH], *safe_src, *src, *dst;
-            DWORD exp_len;
+            const WCHAR *dest_fname;
+            WCHAR *src, *expanded_dest, *dst;
+            struct cbs_link_op *lop;
 
-            if (!f->source_name || !f->dest_path) continue;
-            if (!(safe_src = wcsdup(f->source_name)))
+            if (!f->dest_path || (!f->name && !f->source_name)) continue;
+            if (f->source_name)
             {
-                free(last_dir);
-                return E_OUTOFMEMORY;
+                WCHAR *check = wcsdup(f->source_name);
+                BOOL ok = check && is_safe_relative_cab_entry(check);
+                free(check);
+                if (!ok) { free(last_dir); return CBS_E_INVALID_PACKAGE; }
             }
-            if (!is_safe_relative_cab_entry(safe_src))
+            if (f->name)
             {
-                free(safe_src);
-                free(last_dir);
-                return CBS_E_INVALID_PACKAGE;
+                WCHAR *check = wcsdup(f->name);
+                BOOL ok = check && is_safe_relative_cab_entry(check);
+                free(check);
+                if (!ok) { free(last_dir); return CBS_E_INVALID_PACKAGE; }
             }
-            exp_len = ExpandEnvironmentStringsW(f->dest_path, expanded, ARRAY_SIZE(expanded));
-            if (!exp_len || exp_len > ARRAY_SIZE(expanded))
+
+            if (!(src = find_file_op_source(data->sandbox_dir, f))) continue;
+            if (!(expanded_dest = expand_cbs_string(f->arch, f->dest_path, TRUE)))
             {
-                free(safe_src);
+                free(src);
                 continue;
             }
-            src = join_path(data->sandbox_dir, safe_src);
-            dst = join_path(expanded, safe_src);
-            free(safe_src);
-            if (src && dst && GetFileAttributesW(src) != INVALID_FILE_ATTRIBUTES)
+            dest_fname = file_basename(f->name ? f->name : f->source_name);
+            dst = dest_fname ? join_path(expanded_dest, dest_fname) : NULL;
+            free(expanded_dest);
+            if (dst)
             {
                 if (ensure_parent_dirs(dst, &last_dir))
+                {
                     CopyFileW(src, dst, FALSE);
+                    if (wcsstr(dst, L"\\Microsoft.NET\\Framework64\\"))
+                        installed_dotnet_x64 = TRUE;
+                    else if (wcsstr(dst, L"\\Microsoft.NET\\Framework\\"))
+                        installed_dotnet_x86 = TRUE;
+                }
+                free(dst);
             }
+
+            LIST_FOR_EACH_ENTRY(lop, &f->links, struct cbs_link_op, entry)
+            {
+                WCHAR *link_dst = expand_cbs_string(f->arch, lop->destination, TRUE);
+                if (link_dst)
+                {
+                    if (ensure_parent_dirs(link_dst, &last_dir))
+                        CopyFileW(src, link_dst, FALSE);
+                    free(link_dst);
+                }
+            }
+
+            if (f->has_gac && have_win_dir && dest_fname && f->gac_clrarch &&
+                f->gac_managedver && f->asm_name && f->asm_pubkey)
+            {
+                const WCHAR *gac_arch = NULL;
+                const WCHAR *culture = (!f->asm_lang || !f->asm_lang[0] || !wcsicmp(f->asm_lang, L"neutral"))
+                                           ? L"" : f->asm_lang;
+                const WCHAR *ver_prefix = (f->gac_clrversion && f->gac_clrversion[0] == '4') ? L"v4.0_" : L"";
+                if (!wcsicmp(f->gac_clrarch, L"amd64")) gac_arch = L"GAC_64";
+                else if (!wcsicmp(f->gac_clrarch, L"x86")) gac_arch = L"GAC_32";
+                else if (!wcsicmp(f->gac_clrarch, L"msil")) gac_arch = L"GAC_MSIL";
+                if (gac_arch)
+                {
+                    SIZE_T need = wcslen(win_dir) + wcslen(gac_arch) + wcslen(f->asm_name) +
+                                  wcslen(ver_prefix) + wcslen(f->gac_managedver) +
+                                  wcslen(culture) + wcslen(f->asm_pubkey) + wcslen(dest_fname) + 48;
+                    WCHAR *gac_dst = malloc(need * sizeof(WCHAR));
+                    if (gac_dst)
+                    {
+                        swprintf(gac_dst, need,
+                                 L"%s\\Microsoft.NET\\assembly\\%s\\%s\\%s%s_%s_%s\\%s",
+                                 win_dir, gac_arch, f->asm_name, ver_prefix,
+                                 f->gac_managedver, culture, f->asm_pubkey, dest_fname);
+                        if (ensure_parent_dirs(gac_dst, &last_dir))
+                            CopyFileW(src, gac_dst, FALSE);
+                        free(gac_dst);
+                    }
+                }
+            }
+
             free(src);
-            free(dst);
         }
         free(last_dir);
     }
 
+    if (installed_dotnet_x64 || installed_dotnet_x86)
+        ensure_dotnet_install_root(installed_dotnet_x64, installed_dotnet_x86);
+
     LIST_FOR_EACH_ENTRY(r, &data->reg_ops, struct cbs_reg_op, entry)
     {
+        WCHAR *exp_key = expand_cbs_string(r->arch, r->key_name, FALSE);
+        WCHAR *exp_vname = r->value_name ? expand_cbs_string(r->arch, r->value_name, FALSE) : NULL;
+        const WCHAR *key_str = exp_key ? exp_key : r->key_name;
+        const WCHAR *vname = exp_vname ? exp_vname : r->value_name;
         const WCHAR *sub = NULL;
-        HKEY root = parse_root_hkey(r->key_name, &sub), hkey;
-        if (!root || !sub) continue;
-        if (!RegCreateKeyExW(root, sub, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &hkey, NULL))
+        HKEY root = parse_root_hkey(key_str, &sub), hkey;
+        REGSAM sam = KEY_ALL_ACCESS;
+        if (!root || !sub) { free(exp_key); free(exp_vname); continue; }
+#ifdef __x86_64__
+        if (arch_is_wow64(r->arch)) sam |= KEY_WOW64_32KEY;
+#endif
+        if (!RegCreateKeyExW(root, sub, 0, NULL, 0, sam, NULL, &hkey, NULL))
         {
-            if (!wcsicmp(r->value_type, L"REG_SZ"))
-                write_reg_str(hkey, r->value_name, r->value_data);
+            if (!r->value_type)
+            {
+                /* empty key creation only */
+            }
+            else if (!wcsicmp(r->value_type, L"REG_SZ"))
+            {
+                WCHAR *val = expand_cbs_string(r->arch, r->value_data, FALSE);
+                write_reg_str(hkey, vname, val ? val : r->value_data);
+                free(val);
+            }
             else if (!wcsicmp(r->value_type, L"REG_EXPAND_SZ"))
-                RegSetValueExW(hkey, r->value_name, 0, REG_EXPAND_SZ, (const BYTE *)r->value_data,
-                               (DWORD)((wcslen(r->value_data) + 1) * sizeof(WCHAR)));
+            {
+                WCHAR *val = expand_cbs_string(r->arch, r->value_data, FALSE);
+                const WCHAR *s = val ? val : r->value_data;
+                RegSetValueExW(hkey, vname, 0, REG_EXPAND_SZ, (const BYTE *)s,
+                               (DWORD)((wcslen(s) + 1) * sizeof(WCHAR)));
+                free(val);
+            }
             else if (!wcsicmp(r->value_type, L"REG_DWORD"))
-                write_reg_dword(hkey, r->value_name, wcstoul(r->value_data, NULL, 16));
+            {
+                write_reg_dword(hkey, vname, (DWORD)parse_cbs_uint64(r->value_data));
+            }
+            else if (!wcsicmp(r->value_type, L"REG_QWORD"))
+            {
+                UINT64 qv = parse_cbs_uint64(r->value_data);
+                RegSetValueExW(hkey, vname, 0, REG_QWORD, (const BYTE *)&qv, sizeof(qv));
+            }
+            else if (!wcsicmp(r->value_type, L"REG_MULTI_SZ"))
+            {
+                DWORD bytes = 0;
+                WCHAR *msz = parse_cbs_multisz(r->arch, r->value_data, &bytes);
+                if (msz)
+                {
+                    RegSetValueExW(hkey, vname, 0, REG_MULTI_SZ, (const BYTE *)msz, bytes);
+                    free(msz);
+                }
+            }
+            else if (!wcsicmp(r->value_type, L"REG_BINARY"))
+            {
+                DWORD bytes = 0;
+                BYTE *bin = parse_cbs_hex(r->value_data, &bytes);
+                if (bin)
+                {
+                    RegSetValueExW(hkey, vname, 0, REG_BINARY, bin, bytes);
+                    free(bin);
+                }
+            }
             RegCloseKey(hkey);
         }
+        free(exp_key);
+        free(exp_vname);
     }
 
     return S_OK;
