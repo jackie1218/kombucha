@@ -53,22 +53,26 @@ WINE_DEFAULT_DEBUG_CHANNEL(portal);
 
 #ifdef SONAME_LIBDBUS_1
 
-#define PORTAL_BUS_NAME            "org.freedesktop.portal.Desktop"
-#define PORTAL_OBJECT_PATH         "/org/freedesktop/portal/desktop"
-#define PORTAL_OPEN_URI_IFACE      "org.freedesktop.portal.OpenURI"
-#define PORTAL_FILE_CHOOSER_IFACE  "org.freedesktop.portal.FileChooser"
-#define PORTAL_REQUEST_IFACE       "org.freedesktop.portal.Request"
-#define PORTAL_OPEN_URI_TIMEOUT_MS 30000
+#define PORTAL_BUS_NAME              "org.freedesktop.portal.Desktop"
+#define PORTAL_OBJECT_PATH           "/org/freedesktop/portal/desktop"
+#define PORTAL_OPEN_URI_IFACE        "org.freedesktop.portal.OpenURI"
+#define PORTAL_FILE_CHOOSER_IFACE    "org.freedesktop.portal.FileChooser"
+#define PORTAL_REQUEST_IFACE         "org.freedesktop.portal.Request"
+#define PORTAL_OPEN_URI_TIMEOUT_MS   30000
+#define PORTAL_CALL_REPLY_TIMEOUT_MS 25000
 
 #define DBUS_FUNCS \
+    DO_FUNC(dbus_address_escape_value); \
     DO_FUNC(dbus_bus_add_match); \
     DO_FUNC(dbus_bus_get_private); \
     DO_FUNC(dbus_bus_get_unique_name); \
+    DO_FUNC(dbus_bus_register); \
     DO_FUNC(dbus_bus_remove_match); \
     DO_FUNC(dbus_connection_can_send_type); \
     DO_FUNC(dbus_connection_close); \
     DO_FUNC(dbus_connection_flush); \
     DO_FUNC(dbus_connection_get_is_connected); \
+    DO_FUNC(dbus_connection_open_private); \
     DO_FUNC(dbus_connection_pop_message); \
     DO_FUNC(dbus_connection_read_write); \
     DO_FUNC(dbus_connection_send); \
@@ -78,6 +82,7 @@ WINE_DEFAULT_DEBUG_CHANNEL(portal);
     DO_FUNC(dbus_error_free); \
     DO_FUNC(dbus_error_init); \
     DO_FUNC(dbus_error_is_set); \
+    DO_FUNC(dbus_free); \
     DO_FUNC(dbus_message_get_args); \
     DO_FUNC(dbus_message_get_path); \
     DO_FUNC(dbus_message_is_signal); \
@@ -162,57 +167,106 @@ static BOOL ensure_dbus_loaded(void)
     return dbus_available;
 }
 
-static BOOL session_bus_exists(void)
-{
-    const char *addr;
-    const char *runtime_dir;
-    char bus_path[512];
-    int len;
-
-    addr = getenv( "DBUS_SESSION_BUS_ADDRESS" );
-    if (addr && addr[0]) return TRUE;
-
-    runtime_dir = getenv( "XDG_RUNTIME_DIR" );
-    if (runtime_dir && runtime_dir[0])
-    {
-        len = snprintf( bus_path, sizeof(bus_path), "%s/bus", runtime_dir );
-        if (len > 0 && (size_t)len < sizeof(bus_path) && access( bus_path, F_OK ) == 0)
-            return TRUE;
-    }
-
-    return FALSE;
-}
-
-static DBusConnection *open_session_bus(void)
-{
-    DBusConnection *conn;
-    DBusError error;
-
-    if (!ensure_dbus_loaded()) return NULL;
-    if (!session_bus_exists())
-    {
-        TRACE( "no D-Bus session bus available\n" );
-        return NULL;
-    }
-
-    p_dbus_error_init( &error );
-    conn = p_dbus_bus_get_private( DBUS_BUS_SESSION, &error );
-    if (!conn)
-    {
-        WARN( "failed to connect to session bus: %s\n", error.message ? error.message : "(unknown)" );
-        p_dbus_error_free( &error );
-        return NULL;
-    }
-
-    p_dbus_connection_set_exit_on_disconnect( conn, FALSE );
-    return conn;
-}
-
 static void close_session_bus( DBusConnection *conn )
 {
     if (!conn) return;
     p_dbus_connection_close( conn );
     p_dbus_connection_unref( conn );
+}
+
+static DBusConnection *open_unix_bus_path( const char *bus_path )
+{
+    char *escaped, *bus_addr;
+    size_t addr_len;
+    DBusConnection *conn;
+    DBusError error;
+
+    escaped = p_dbus_address_escape_value( bus_path );
+    if (!escaped) return NULL;
+
+    addr_len = sizeof("unix:path=") + strlen( escaped );
+    bus_addr = malloc( addr_len );
+    if (!bus_addr)
+    {
+        p_dbus_free( escaped );
+        return NULL;
+    }
+    snprintf( bus_addr, addr_len, "unix:path=%s", escaped );
+    p_dbus_free( escaped );
+
+    p_dbus_error_init( &error );
+    conn = p_dbus_connection_open_private( bus_addr, &error );
+    if (!conn)
+    {
+        WARN( "failed to open session bus %s: %s\n",
+              debugstr_a(bus_addr), error.message ? error.message : "(unknown)" );
+        p_dbus_error_free( &error );
+        free( bus_addr );
+        return NULL;
+    }
+
+    p_dbus_connection_set_exit_on_disconnect( conn, FALSE );
+    if (!p_dbus_bus_register( conn, &error ))
+    {
+        WARN( "failed to register on session bus %s: %s\n",
+              debugstr_a(bus_addr), error.message ? error.message : "(unknown)" );
+        p_dbus_error_free( &error );
+        free( bus_addr );
+        close_session_bus( conn );
+        return NULL;
+    }
+
+    free( bus_addr );
+    return conn;
+}
+
+static DBusConnection *open_session_bus(void)
+{
+    const char *addr, *runtime_dir;
+    char bus_path[512];
+    DBusConnection *conn;
+    DBusError error;
+    int len;
+
+    if (!ensure_dbus_loaded()) return NULL;
+
+    addr = getenv( "DBUS_SESSION_BUS_ADDRESS" );
+    if (addr && addr[0])
+    {
+        p_dbus_error_init( &error );
+        conn = p_dbus_bus_get_private( DBUS_BUS_SESSION, &error );
+        if (!conn)
+        {
+            WARN( "failed to connect to session bus (%s): %s\n",
+                  debugstr_a(addr), error.message ? error.message : "(unknown)" );
+            p_dbus_error_free( &error );
+            return NULL;
+        }
+        p_dbus_connection_set_exit_on_disconnect( conn, FALSE );
+        return conn;
+    }
+
+    runtime_dir = getenv( "XDG_RUNTIME_DIR" );
+    if (runtime_dir && runtime_dir[0])
+    {
+        len = snprintf( bus_path, sizeof(bus_path), "%s/bus", runtime_dir );
+        if (len <= 0 || (size_t)len >= sizeof(bus_path) || access( bus_path, F_OK ) != 0)
+        {
+            WARN( "no D-Bus session bus socket at %s/bus\n", debugstr_a(runtime_dir) );
+            return NULL;
+        }
+        return open_unix_bus_path( bus_path );
+    }
+
+    /* Both DBUS_SESSION_BUS_ADDRESS and XDG_RUNTIME_DIR are unset/empty:
+     * probe the standard systemd user session bus path directly. */
+    len = snprintf( bus_path, sizeof(bus_path), "/run/user/%u/bus", (unsigned int)geteuid() );
+    if (len > 0 && (size_t)len < sizeof(bus_path) && access( bus_path, F_OK ) == 0)
+        return open_unix_bus_path( bus_path );
+
+    WARN( "no D-Bus session bus available (DBUS_SESSION_BUS_ADDRESS and XDG_RUNTIME_DIR unset, %s missing)\n",
+          debugstr_a(bus_path) );
+    return NULL;
 }
 
 static void register_active_request( struct active_portal_request *req, UINT64 cookie )
@@ -450,12 +504,12 @@ static NTSTATUS portal_send_and_wait( DBusConnection *conn, DBusMessage *call,
     }
     active_match = pred_match;
 
-    reply = p_dbus_connection_send_with_reply_and_block( conn, call, 5000, &error );
+    reply = p_dbus_connection_send_with_reply_and_block( conn, call, PORTAL_CALL_REPLY_TIMEOUT_MS, &error );
     if (!reply)
     {
-        TRACE( "portal call failed: %s: %s\n",
-               error.name ? error.name : "(null)",
-               error.message ? error.message : "(null)" );
+        WARN( "portal call failed: %s: %s\n",
+              error.name ? error.name : "(null)",
+              error.message ? error.message : "(null)" );
         p_dbus_error_free( &error );
         status = STATUS_NOT_SUPPORTED;
         goto cleanup;
@@ -866,7 +920,6 @@ static char *convert_win_glob( const char *pat )
 {
     size_t len, i;
     char *out, *dst;
-    BOOL in_bracket = FALSE;
 
     while (*pat == ' ' || *pat == '\t') pat++;
     len = strlen( pat );
@@ -883,17 +936,25 @@ static char *convert_win_glob( const char *pat )
     for (i = 0; i < len; i++)
     {
         unsigned char c = (unsigned char)pat[i];
-        if (c == '[')
+        if (c == '/' || c == '\\')
         {
-            in_bracket = TRUE;
-            *dst++ = (char)c;
+            /* Windows filename globs cannot contain path separators;
+             * xdg-desktop-portal rejects '/' in glob patterns. */
+            continue;
         }
-        else if (c == ']' && in_bracket)
+        else if (c == '[')
         {
-            in_bracket = FALSE;
-            *dst++ = (char)c;
+            *dst++ = '[';
+            *dst++ = '[';
+            *dst++ = ']';
         }
-        else if (!in_bracket && ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')))
+        else if (c == ']')
+        {
+            *dst++ = '[';
+            *dst++ = ']';
+            *dst++ = ']';
+        }
+        else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))
         {
             char lo = (char)((c >= 'A' && c <= 'Z') ? (c - 'A' + 'a') : c);
             char hi = (char)((c >= 'a' && c <= 'z') ? (c - 'a' + 'A') : c);
@@ -908,7 +969,186 @@ static char *convert_win_glob( const char *pat )
         }
     }
     *dst = '\0';
+
+    if (dst == out)
+    {
+        free( out );
+        return NULL;
+    }
+    if (!strcmp( out, "*.*" ))
+        strcpy( out, "*" );
     return out;
+}
+
+static char ascii_tolower( char c )
+{
+    return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+}
+
+static BOOL is_ascii_alpha( char c )
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+static char *normalize_portal_glob( const char *pat )
+{
+    char *out, *dst;
+    const char *src;
+
+    if (!pat) return NULL;
+    out = malloc( strlen( pat ) + 1 );
+    if (!out) return NULL;
+
+    src = pat;
+    dst = out;
+    while (*src)
+    {
+        if (src[0] == '[' && src[1] && src[2] && src[3] == ']' &&
+            is_ascii_alpha( src[1] ) && is_ascii_alpha( src[2] ) &&
+            ascii_tolower( src[1] ) == ascii_tolower( src[2] ))
+        {
+            *dst++ = ascii_tolower( src[1] );
+            src += 4;
+        }
+        else if (src[0] == '[' && src[1] == '[' && src[2] == ']')
+        {
+            *dst++ = '[';
+            src += 3;
+        }
+        else if (src[0] == '[' && src[1] == ']' && src[2] == ']')
+        {
+            *dst++ = ']';
+            src += 3;
+        }
+        else
+        {
+            *dst++ = ascii_tolower( *src++ );
+        }
+    }
+    *dst = '\0';
+    return out;
+}
+
+static BOOL filter_patterns_match( const struct parsed_filter *flt,
+                                   char *const *resp_pats, UINT32 resp_count )
+{
+    UINT32 i, j;
+    BOOL *used;
+    BOOL matched = TRUE;
+
+    if (!resp_count || flt->pattern_count != resp_count)
+        return FALSE;
+
+    used = calloc( resp_count, sizeof(*used) );
+    if (!used) return FALSE;
+
+    for (i = 0; i < flt->pattern_count; i++)
+    {
+        char *norm_a = normalize_portal_glob( flt->patterns[i] );
+        BOOL found = FALSE;
+
+        if (!norm_a)
+        {
+            matched = FALSE;
+            break;
+        }
+
+        for (j = 0; j < resp_count; j++)
+        {
+            if (!used[j] && !strcmp( norm_a, resp_pats[j] ))
+            {
+                used[j] = TRUE;
+                found = TRUE;
+                break;
+            }
+        }
+        free( norm_a );
+        if (!found)
+        {
+            matched = FALSE;
+            break;
+        }
+    }
+
+    free( used );
+    return matched;
+}
+
+static NTSTATUS unix_path_to_dos( const char *unix_path, WCHAR **dos_out )
+{
+    WCHAR *dos_path = NULL;
+    NTSTATUS st;
+    char *copy, *slash;
+
+    *dos_out = NULL;
+    st = ntdll_get_dos_file_name( unix_path, &dos_path, FILE_OPEN_IF );
+    if ((st == STATUS_SUCCESS || st == STATUS_NO_SUCH_FILE) && dos_path)
+    {
+        *dos_out = dos_path;
+        return STATUS_SUCCESS;
+    }
+    free( dos_path );
+
+    if (st != STATUS_OBJECT_PATH_NOT_FOUND)
+        return st ? st : STATUS_UNSUCCESSFUL;
+
+    copy = strdup( unix_path );
+    if (!copy) return STATUS_NO_MEMORY;
+
+    slash = strrchr( copy, '/' );
+    while (slash)
+    {
+        const char *probe;
+        const char *rem = unix_path + (slash - copy) + 1;
+
+        if (slash == copy)
+            probe = "/";
+        else
+        {
+            *slash = '\0';
+            probe = copy;
+        }
+
+        dos_path = NULL;
+        st = ntdll_get_dos_file_name( probe, &dos_path, FILE_OPEN );
+        if (st == STATUS_SUCCESS && dos_path)
+        {
+            size_t base_len = wcslen( dos_path );
+            size_t rem_bytes = strlen( rem );
+            BOOL need_sep = (base_len > 0 && dos_path[base_len - 1] != '\\' && rem_bytes > 0);
+            WCHAR *combined = malloc( (base_len + (need_sep ? 1 : 0) + rem_bytes + 1) * sizeof(WCHAR) );
+            if (combined)
+            {
+                size_t pos = base_len;
+                DWORD rem_wlen = 0, k;
+
+                memcpy( combined, dos_path, base_len * sizeof(WCHAR) );
+                if (need_sep) combined[pos++] = '\\';
+                if (rem_bytes)
+                {
+                    rem_wlen = ntdll_umbstowcs( rem, (DWORD)rem_bytes, combined + pos, (DWORD)rem_bytes );
+                    for (k = 0; k < rem_wlen; k++)
+                    {
+                        if (combined[pos + k] == '/') combined[pos + k] = '\\';
+                    }
+                }
+                combined[pos + rem_wlen] = 0;
+                free( dos_path );
+                free( copy );
+                *dos_out = combined;
+                return STATUS_SUCCESS;
+            }
+            free( dos_path );
+            free( copy );
+            return STATUS_NO_MEMORY;
+        }
+        free( dos_path );
+        if (slash == copy) break;
+        slash = strrchr( copy, '/' );
+    }
+
+    free( copy );
+    return STATUS_OBJECT_PATH_NOT_FOUND;
 }
 
 static void free_parsed_filters( struct parsed_filter *filters, UINT32 count )
@@ -1195,8 +1435,7 @@ static NTSTATUS parse_file_chooser_results( DBusMessageIter *results_dict, void 
     struct portal_file_chooser_params *params = ctx->params;
     DBusMessageIter dict_iter;
     WCHAR *out_buf = NULL;
-    UINT32 out_len = 0, out_cap = 0, count = 0;
-    UINT disposition = (params->flags & WINE_PORTAL_CHOOSER_SAVE) ? FILE_OPEN_IF : FILE_OPEN;
+    UINT32 out_len = 0, out_cap = 0, count = 0, seen_uris = 0;
 
     p_dbus_message_iter_recurse( results_dict, &dict_iter );
     while (p_dbus_message_iter_get_arg_type( &dict_iter ) == DBUS_TYPE_DICT_ENTRY)
@@ -1223,13 +1462,14 @@ static NTSTATUS parse_file_chooser_results( DBusMessageIter *results_dict, void 
                         const char *uri = NULL;
                         char *unix_path;
 
+                        seen_uris++;
                         p_dbus_message_iter_get_basic( &uri_iter, &uri );
                         unix_path = decode_file_uri( uri );
                         if (unix_path)
                         {
                             WCHAR *dos_path = NULL;
-                            NTSTATUS st = ntdll_get_dos_file_name( unix_path, &dos_path, disposition );
-                            if ((st == STATUS_SUCCESS || st == STATUS_NO_SUCH_FILE) && dos_path)
+                            NTSTATUS st = unix_path_to_dos( unix_path, &dos_path );
+                            if (st == STATUS_SUCCESS && dos_path)
                             {
                                 UINT32 dlen = (UINT32)wcslen( dos_path ) + 1;
                                 if (out_len + dlen + 1 > out_cap)
@@ -1260,6 +1500,10 @@ static NTSTATUS parse_file_chooser_results( DBusMessageIter *results_dict, void 
                             free( dos_path );
                             free( unix_path );
                         }
+                        else
+                        {
+                            WARN( "ignoring non-file URI from portal: %s\n", debugstr_a(uri) );
+                        }
                         p_dbus_message_iter_next( &uri_iter );
                     }
                 }
@@ -1268,24 +1512,108 @@ static NTSTATUS parse_file_chooser_results( DBusMessageIter *results_dict, void 
                 {
                     DBusMessageIter fstruct;
                     const char *fname = NULL;
+                    char **resp_pats = NULL;
+                    UINT32 resp_pat_count = 0, resp_pat_cap = 0;
                     UINT32 i;
+                    BOOL matched = FALSE;
 
                     p_dbus_message_iter_recurse( &variant, &fstruct );
                     if (p_dbus_message_iter_get_arg_type( &fstruct ) == DBUS_TYPE_STRING)
                     {
                         p_dbus_message_iter_get_basic( &fstruct, &fname );
-                        if (fname && ctx->filters)
+                        if (p_dbus_message_iter_next( &fstruct ) &&
+                            p_dbus_message_iter_get_arg_type( &fstruct ) == DBUS_TYPE_ARRAY)
                         {
-                            for (i = 0; i < ctx->filter_count; i++)
+                            DBusMessageIter pat_arr;
+                            p_dbus_message_iter_recurse( &fstruct, &pat_arr );
+                            while (p_dbus_message_iter_get_arg_type( &pat_arr ) == DBUS_TYPE_STRUCT)
                             {
-                                if (!strcmp( ctx->filters[i].name, fname ))
+                                DBusMessageIter pstruct;
+                                dbus_uint32_t kind = ~0u;
+                                const char *pat = NULL;
+
+                                p_dbus_message_iter_recurse( &pat_arr, &pstruct );
+                                if (p_dbus_message_iter_get_arg_type( &pstruct ) == DBUS_TYPE_UINT32)
                                 {
-                                    params->current_filter = i;
-                                    break;
+                                    p_dbus_message_iter_get_basic( &pstruct, &kind );
+                                    if (kind == 0 && p_dbus_message_iter_next( &pstruct ) &&
+                                        p_dbus_message_iter_get_arg_type( &pstruct ) == DBUS_TYPE_STRING)
+                                    {
+                                        p_dbus_message_iter_get_basic( &pstruct, &pat );
+                                        if (pat && pat[0])
+                                        {
+                                            char *norm = normalize_portal_glob( pat );
+                                            if (norm)
+                                            {
+                                                if (resp_pat_count == resp_pat_cap)
+                                                {
+                                                    UINT32 new_cap = resp_pat_cap ? resp_pat_cap * 2 : 4;
+                                                    char **tmp = realloc( resp_pats, new_cap * sizeof(*tmp) );
+                                                    if (tmp)
+                                                    {
+                                                        resp_pats = tmp;
+                                                        resp_pat_cap = new_cap;
+                                                    }
+                                                }
+                                                if (resp_pat_count < resp_pat_cap)
+                                                    resp_pats[resp_pat_count++] = norm;
+                                                else
+                                                    free( norm );
+                                            }
+                                        }
+                                    }
+                                }
+                                p_dbus_message_iter_next( &pat_arr );
+                            }
+                        }
+
+                        if (ctx->filters)
+                        {
+                            /* Pass 1: exact name + normalized patterns match (disambiguates duplicate names). */
+                            if (fname && resp_pat_count > 0)
+                            {
+                                for (i = 0; i < ctx->filter_count; i++)
+                                {
+                                    if (!strcmp( ctx->filters[i].name, fname ) &&
+                                        filter_patterns_match( &ctx->filters[i], resp_pats, resp_pat_count ))
+                                    {
+                                        params->current_filter = i;
+                                        matched = TRUE;
+                                        break;
+                                    }
+                                }
+                            }
+                            /* Pass 2: exact display name match. */
+                            if (!matched && fname)
+                            {
+                                for (i = 0; i < ctx->filter_count; i++)
+                                {
+                                    if (!strcmp( ctx->filters[i].name, fname ))
+                                    {
+                                        params->current_filter = i;
+                                        matched = TRUE;
+                                        break;
+                                    }
+                                }
+                            }
+                            /* Pass 3: normalized pattern list match (handles backends that modify filter labels). */
+                            if (!matched && resp_pat_count > 0)
+                            {
+                                for (i = 0; i < ctx->filter_count; i++)
+                                {
+                                    if (filter_patterns_match( &ctx->filters[i], resp_pats, resp_pat_count ))
+                                    {
+                                        params->current_filter = i;
+                                        break;
+                                    }
                                 }
                             }
                         }
                     }
+
+                    for (i = 0; i < resp_pat_count; i++)
+                        free( resp_pats[i] );
+                    free( resp_pats );
                 }
             }
         }
@@ -1295,6 +1623,11 @@ static NTSTATUS parse_file_chooser_results( DBusMessageIter *results_dict, void 
     if (!count)
     {
         free( out_buf );
+        if (seen_uris)
+        {
+            WARN( "portal returned %u URI(s) but none could be converted to DOS paths\n", seen_uris );
+            return STATUS_UNSUCCESSFUL;
+        }
         return STATUS_CANCELLED;
     }
 
@@ -1334,6 +1667,7 @@ static NTSTATUS portal_file_chooser( void *args )
     struct active_portal_request active_req;
     struct file_chooser_parse_ctx parse_ctx;
     BOOL req_registered = FALSE;
+    BOOL is_dir, is_save;
     NTSTATUS status;
 
     if (!params) return STATUS_INVALID_PARAMETER;
@@ -1350,9 +1684,19 @@ static NTSTATUS portal_file_chooser( void *args )
         goto cleanup;
     }
 
+    is_dir = !!(params->flags & WINE_PORTAL_CHOOSER_DIRECTORY);
+    is_save = !is_dir && !!(params->flags & WINE_PORTAL_CHOOSER_SAVE);
+
     parent_window = params->parent_window ? params->parent_window : "";
-    title = params->title ? params->title : "";
-    method = (params->flags & WINE_PORTAL_CHOOSER_SAVE) ? "SaveFile" : "OpenFile";
+    if (params->title && params->title[0])
+        title = params->title;
+    else if (is_dir)
+        title = "Select Folder";
+    else if (is_save)
+        title = "Save File";
+    else
+        title = "Open File";
+    method = is_save ? "SaveFile" : "OpenFile";
 
     conn = open_session_bus();
     if (!conn)
@@ -1361,28 +1705,14 @@ static NTSTATUS portal_file_chooser( void *args )
         goto cleanup;
     }
 
-    if (!parse_filters_blob( params->filters_blob, params->filters_blob_size,
-                             &filters, &filter_count ))
+    if (!is_dir && !parse_filters_blob( params->filters_blob, params->filters_blob_size,
+                                        &filters, &filter_count ))
     {
         status = STATUS_NO_MEMORY;
         goto cleanup;
     }
 
-    if (params->initial_folder && params->initial_folder[0])
-    {
-        char *tmp_unix = NULL;
-        struct stat st;
-        if (!ntdll_get_unix_file_name( params->initial_folder, &tmp_unix, FILE_OPEN ) &&
-            tmp_unix && !stat( tmp_unix, &st ) && S_ISDIR( st.st_mode ))
-        {
-            unix_folder = tmp_unix;
-        }
-        else
-            free( tmp_unix );
-    }
-
-    if ((params->flags & WINE_PORTAL_CHOOSER_SAVE) &&
-        params->initial_file && params->initial_file[0])
+    if (is_save && params->initial_file && params->initial_file[0])
     {
         char *tmp_unix = NULL;
         struct stat st;
@@ -1390,6 +1720,19 @@ static NTSTATUS portal_file_chooser( void *args )
             tmp_unix && !stat( tmp_unix, &st ) && !S_ISDIR( st.st_mode ))
         {
             unix_file = tmp_unix;
+        }
+        else
+            free( tmp_unix );
+    }
+
+    if (!(is_save && unix_file) && params->initial_folder && params->initial_folder[0])
+    {
+        char *tmp_unix = NULL;
+        struct stat st;
+        if (!ntdll_get_unix_file_name( params->initial_folder, &tmp_unix, FILE_OPEN ) &&
+            tmp_unix && !stat( tmp_unix, &st ) && S_ISDIR( st.st_mode ))
+        {
+            unix_folder = tmp_unix;
         }
         else
             free( tmp_unix );
@@ -1432,25 +1775,34 @@ static NTSTATUS portal_file_chooser( void *args )
         !append_dict_string( &dict, "accept_label", params->accept_label ))
         goto fail_dict;
 
-    if (params->flags & WINE_PORTAL_CHOOSER_SAVE)
+    if (is_save)
     {
-        if (params->initial_name && params->initial_name[0] &&
-            !append_dict_string( &dict, "current_name", params->initial_name ))
-            goto fail_dict;
-        if (unix_file && !append_dict_byte_array( &dict, "current_file", unix_file ))
-            goto fail_dict;
+        if (unix_file)
+        {
+            /* Per FileChooser portal backends (KDE/GTK/GNOME), current_file
+             * conflicts with current_folder/current_name; send exclusively. */
+            if (!append_dict_byte_array( &dict, "current_file", unix_file ))
+                goto fail_dict;
+        }
+        else
+        {
+            if (params->initial_name && params->initial_name[0] &&
+                !append_dict_string( &dict, "current_name", params->initial_name ))
+                goto fail_dict;
+            if (unix_folder && !append_dict_byte_array( &dict, "current_folder", unix_folder ))
+                goto fail_dict;
+        }
     }
     else
     {
         if (!append_dict_bool( &dict, "multiple", !!(params->flags & WINE_PORTAL_CHOOSER_MULTIPLE) ) ||
-            !append_dict_bool( &dict, "directory", !!(params->flags & WINE_PORTAL_CHOOSER_DIRECTORY) ))
+            !append_dict_bool( &dict, "directory", is_dir ))
+            goto fail_dict;
+        if (unix_folder && !append_dict_byte_array( &dict, "current_folder", unix_folder ))
             goto fail_dict;
     }
 
-    if (unix_folder && !append_dict_byte_array( &dict, "current_folder", unix_folder ))
-        goto fail_dict;
-
-    if (filter_count > 0)
+    if (!is_dir && filter_count > 0)
     {
         if (!append_dict_filters( &dict, filters, filter_count ))
             goto fail_dict;

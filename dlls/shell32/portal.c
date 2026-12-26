@@ -115,6 +115,7 @@ static void get_parent_window_id( HWND hwnd, char *buf, size_t len )
     if (!hwnd || !IsWindow( hwnd )) return;
     root = GetAncestor( hwnd, GA_ROOT );
     if (!root || root == GetDesktopWindow()) return;
+    if (!IsWindowVisible( root ) || IsIconic( root )) return;
 
     xid = GetPropW( root, L"__wine_x11_whole_window" );
     if (xid)
@@ -156,6 +157,88 @@ static char *strdup_wu( const WCHAR *str )
         return NULL;
     }
     return ret;
+}
+
+static BOOL is_blank_str( const char *str )
+{
+    if (!str) return TRUE;
+    while (*str == ' ' || *str == '\t' || *str == '\r' || *str == '\n') str++;
+    return !*str;
+}
+
+static const char *default_chooser_title( DWORD flags )
+{
+    if (flags & WINE_PORTAL_CHOOSER_DIRECTORY) return "Select Folder";
+    if (flags & WINE_PORTAL_CHOOSER_SAVE) return "Save File";
+    return "Open File";
+}
+
+static BOOL format_portal_accept_label( const WCHAR *label, char **out_utf8 )
+{
+    char *raw, *out, *dst;
+    const char *src;
+
+    *out_utf8 = NULL;
+    if (!label || !label[0]) return TRUE;
+
+    raw = strdup_wu( label );
+    if (!raw) return FALSE;
+    if (is_blank_str( raw ))
+    {
+        free( raw );
+        return TRUE;
+    }
+
+    out = malloc( strlen( raw ) * 2 + 1 );
+    if (!out)
+    {
+        free( raw );
+        return FALSE;
+    }
+
+    src = raw;
+    dst = out;
+    while (*src)
+    {
+        if (src[0] == '&')
+        {
+            if (src[1] == '&')
+            {
+                *dst++ = '&';
+                src += 2;
+            }
+            else if (src[1])
+            {
+                *dst++ = '_';
+                src++;
+            }
+            else
+            {
+                src++;
+            }
+        }
+        else if (src[0] == '_')
+        {
+            *dst++ = '_';
+            *dst++ = '_';
+            src++;
+        }
+        else
+        {
+            *dst++ = *src++;
+        }
+    }
+    *dst = '\0';
+    free( raw );
+
+    if (is_blank_str( out ))
+    {
+        free( out );
+        return TRUE;
+    }
+
+    *out_utf8 = out;
+    return TRUE;
 }
 
 static BOOL blob_append( char **buf, UINT32 *len, UINT32 *cap, const char *data, UINT32 size )
@@ -203,7 +286,8 @@ static BOOL serialize_filters( const struct wine_portal_filter *filters, UINT co
             return FALSE;
         }
 
-        display_name = name_utf8[0] ? name_utf8 : (spec_utf8[0] ? spec_utf8 : "*");
+        display_name = !is_blank_str( name_utf8 ) ? name_utf8
+                     : (!is_blank_str( spec_utf8 ) ? spec_utf8 : "*");
         if (!blob_append( &blob, &len, &cap, display_name, (UINT32)strlen(display_name) + 1 ))
         {
             free( name_utf8 );
@@ -381,7 +465,9 @@ NTSTATUS CDECL __wine_portal_file_chooser( struct wine_portal_file_chooser_args 
     UINT32 result_count = 0;
     UINT64 cancel_cookie;
     HANDLE thread;
-    BOOL valid_owner, was_enabled = FALSE;
+    HWND owner_root = NULL;
+    BOOL valid_owner = FALSE, was_enabled = FALSE;
+    BOOL is_dir;
     NTSTATUS status;
 
     TRACE( "(%p)\n", args );
@@ -390,23 +476,32 @@ NTSTATUS CDECL __wine_portal_file_chooser( struct wine_portal_file_chooser_args 
     args->results = NULL;
     args->result_count = 0;
 
-    if (!portal_is_enabled( PORTAL_FEATURE_FILE_CHOOSER )) return STATUS_NOT_SUPPORTED;
-    if (!ensure_unixlib()) return STATUS_NOT_SUPPORTED;
+    if (!portal_is_enabled( PORTAL_FEATURE_FILE_CHOOSER ))
+    {
+        WARN( "XDG Desktop Portal file chooser is disabled by configuration\n" );
+        return STATUS_NOT_SUPPORTED;
+    }
+    if (!ensure_unixlib())
+    {
+        WARN( "shell32 unixlib is unavailable; cannot invoke XDG Desktop Portal\n" );
+        return STATUS_NOT_SUPPORTED;
+    }
 
-    if (!serialize_filters( args->filters, args->filter_count, &filters_blob, &filters_blob_size ))
+    is_dir = !!(args->flags & WINE_PORTAL_CHOOSER_DIRECTORY);
+    if (!is_dir && !serialize_filters( args->filters, args->filter_count, &filters_blob, &filters_blob_size ))
         return STATUS_NO_MEMORY;
 
-    if (args->title && !(title_utf8 = strdup_wu( args->title )))
+    if (args->title && args->title[0] && !(title_utf8 = strdup_wu( args->title )))
     {
         status = STATUS_NO_MEMORY;
         goto cleanup;
     }
-    if (args->accept_label && !(accept_utf8 = strdup_wu( args->accept_label )))
+    if (!format_portal_accept_label( args->accept_label, &accept_utf8 ))
     {
         status = STATUS_NO_MEMORY;
         goto cleanup;
     }
-    if (args->initial_name && !(init_name_utf8 = strdup_wu( args->initial_name )))
+    if (args->initial_name && args->initial_name[0] && !(init_name_utf8 = strdup_wu( args->initial_name )))
     {
         status = STATUS_NO_MEMORY;
         goto cleanup;
@@ -429,14 +524,14 @@ NTSTATUS CDECL __wine_portal_file_chooser( struct wine_portal_file_chooser_args 
     memset( &ctx, 0, sizeof(ctx) );
     ctx.params.cancel_cookie = cancel_cookie;
     ctx.params.parent_window = parent_window;
-    ctx.params.title = title_utf8 ? title_utf8 : "";
+    ctx.params.title = !is_blank_str( title_utf8 ) ? title_utf8 : default_chooser_title( args->flags );
     ctx.params.accept_label = accept_utf8;
     ctx.params.initial_folder = init_folder;
     ctx.params.initial_name = init_name_utf8;
     ctx.params.initial_file = init_file;
     ctx.params.filters_blob = filters_blob;
     ctx.params.filters_blob_size = filters_blob_size;
-    ctx.params.current_filter = (args->filter_count > 0 && args->current_filter < args->filter_count)
+    ctx.params.current_filter = (!is_dir && args->filter_count > 0 && args->current_filter < args->filter_count)
                                 ? args->current_filter : ~0u;
     ctx.params.flags = args->flags;
     ctx.params.results_buf = results_buf;
@@ -444,11 +539,17 @@ NTSTATUS CDECL __wine_portal_file_chooser( struct wine_portal_file_chooser_args 
     ctx.params.result_count = &result_count;
     ctx.status = STATUS_UNSUCCESSFUL;
 
-    valid_owner = args->hwnd_owner && IsWindow( args->hwnd_owner );
+    if (args->hwnd_owner && IsWindow( args->hwnd_owner ))
+    {
+        owner_root = GetAncestor( args->hwnd_owner, GA_ROOT );
+        if (!owner_root) owner_root = args->hwnd_owner;
+        if (owner_root != GetDesktopWindow() && IsWindow( owner_root ))
+            valid_owner = TRUE;
+    }
     if (valid_owner && (args->flags & WINE_PORTAL_CHOOSER_MODAL))
     {
-        was_enabled = IsWindowEnabled( args->hwnd_owner );
-        if (was_enabled) EnableWindow( args->hwnd_owner, FALSE );
+        was_enabled = IsWindowEnabled( owner_root );
+        if (was_enabled) EnableWindow( owner_root, FALSE );
     }
 
     thread = CreateThread( NULL, 0, file_chooser_thread_proc, &ctx, 0, NULL );
@@ -492,7 +593,7 @@ NTSTATUS CDECL __wine_portal_file_chooser( struct wine_portal_file_chooser_args 
                     TranslateMessage( &msg );
                     DispatchMessageW( &msg );
                 }
-                if (valid_owner && !IsWindow( args->hwnd_owner ) && !cancel_sent)
+                if (valid_owner && (!IsWindow( owner_root ) || !IsWindow( args->hwnd_owner )) && !cancel_sent)
                 {
                     struct portal_cancel_params cp = { cancel_cookie };
                     SHELL32_CALL( portal_cancel, &cp );
@@ -513,10 +614,10 @@ NTSTATUS CDECL __wine_portal_file_chooser( struct wine_portal_file_chooser_args 
         ctx.status = SHELL32_CALL( portal_file_chooser, &ctx.params );
     }
 
-    if (was_enabled && IsWindow( args->hwnd_owner ))
+    if (was_enabled && IsWindow( owner_root ))
     {
-        EnableWindow( args->hwnd_owner, TRUE );
-        SetForegroundWindow( args->hwnd_owner );
+        EnableWindow( owner_root, TRUE );
+        SetForegroundWindow( owner_root );
     }
 
     status = ctx.status;

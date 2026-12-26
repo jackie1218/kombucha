@@ -336,6 +336,9 @@ static void filedlg_collect_places_pidls(FileOpenDlgInfos *fodInfos)
  * OUT : TRUE on success
  *       FALSE on cancel, error, close or filename-does-not-fit-in-buffer.
  */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((unused))
+#endif
 static BOOL GetFileName95(FileOpenDlgInfos *fodInfos)
 {
     LRESULT lRes;
@@ -451,10 +454,11 @@ static void init_filedlg_infoW(OPENFILENAMEW *ofn, FileOpenDlgInfos *info)
     info->filter = ofn->lpstrFilter;
     info->customfilter = ofn->lpstrCustomFilter;
 
-    if (ofn->lpstrFile)
+    if (ofn->lpstrFile && ofn->nMaxFile)
     {
         info->filename = malloc(ofn->nMaxFile * sizeof(WCHAR));
-        lstrcpynW(info->filename, ofn->lpstrFile, ofn->nMaxFile);
+        if (info->filename)
+            lstrcpynW(info->filename, ofn->lpstrFile, ofn->nMaxFile);
     }
 
     if (ofn->lpstrInitialDir)
@@ -463,7 +467,8 @@ static void init_filedlg_infoW(OPENFILENAMEW *ofn, FileOpenDlgInfos *info)
         if (len)
         {
             info->initdir = malloc(len * sizeof(WCHAR));
-            ExpandEnvironmentStringsW(ofn->lpstrInitialDir, info->initdir, len);
+            if (info->initdir)
+                ExpandEnvironmentStringsW(ofn->lpstrInitialDir, info->initdir, len);
         }
     }
 
@@ -481,12 +486,27 @@ static void init_filedlg_infoA(OPENFILENAMEA *ofn, FileOpenDlgInfos *info)
     ofnW.lpstrDefExt = heap_strdupAtoW(ofn->lpstrDefExt);
     ofnW.lpstrTitle = heap_strdupAtoW(ofn->lpstrTitle);
 
-    if (ofn->lpstrFile)
+    if (ofn->lpstrFile && ofn->nMaxFile)
     {
-        len = MultiByteToWideChar(CP_ACP, 0, ofn->lpstrFile, ofn->nMaxFile, NULL, 0);
-        ofnW.lpstrFile = malloc(len * sizeof(WCHAR));
-        MultiByteToWideChar(CP_ACP, 0, ofn->lpstrFile, ofn->nMaxFile, ofnW.lpstrFile, len);
-        ofnW.nMaxFile = len;
+        DWORD slen = 0;
+        while (slen < ofn->nMaxFile && ofn->lpstrFile[slen])
+            slen++;
+        len = slen ? MultiByteToWideChar(CP_ACP, 0, ofn->lpstrFile, slen, NULL, 0) : 0;
+        ofnW.lpstrFile = malloc((len + 1) * sizeof(WCHAR));
+        if (ofnW.lpstrFile)
+        {
+            if (len > 0)
+                MultiByteToWideChar(CP_ACP, 0, ofn->lpstrFile, slen, ofnW.lpstrFile, len);
+            ofnW.lpstrFile[len] = 0;
+            ofnW.nMaxFile = len + 1;
+        }
+        else
+            ofnW.nMaxFile = 0;
+    }
+    else
+    {
+        ofnW.lpstrFile = NULL;
+        ofnW.nMaxFile = 0;
     }
 
     if (ofn->lpstrFilter)
@@ -500,25 +520,46 @@ static void init_filedlg_infoA(OPENFILENAMEA *ofn, FileOpenDlgInfos *info)
         s++;
         n = s - ofn->lpstrFilter;
         len = MultiByteToWideChar(CP_ACP, 0, ofn->lpstrFilter, n, NULL, 0);
-        ofnW.lpstrFilter = malloc(len * sizeof(WCHAR));
-        MultiByteToWideChar(CP_ACP, 0, ofn->lpstrFilter, n, (WCHAR *)ofnW.lpstrFilter, len);
+        if (len > 0)
+        {
+            ofnW.lpstrFilter = malloc((len + 1) * sizeof(WCHAR));
+            if (ofnW.lpstrFilter)
+            {
+                MultiByteToWideChar(CP_ACP, 0, ofn->lpstrFilter, n, (WCHAR *)ofnW.lpstrFilter, len);
+                ((WCHAR *)ofnW.lpstrFilter)[len] = 0;
+            }
+        }
+        else
+            ofnW.lpstrFilter = NULL;
     }
 
     /* convert lpstrCustomFilter */
-    if (ofn->lpstrCustomFilter)
+    if (ofn->lpstrCustomFilter && ofn->lpstrCustomFilter[0])
     {
-        int n, len;
+        int n;
         LPCSTR s;
 
         /* customfilter contains a pair of strings...  title\0ext\0 */
         s = ofn->lpstrCustomFilter;
-        if (*s) s = s+strlen(s)+1;
-        if (*s) s = s+strlen(s)+1;
+        s += strlen(s) + 1;
+        if (*s) s += strlen(s) + 1;
+        else s++;
         n = s - ofn->lpstrCustomFilter;
         len = MultiByteToWideChar(CP_ACP, 0, ofn->lpstrCustomFilter, n, NULL, 0);
-        ofnW.lpstrCustomFilter = malloc(len * sizeof(WCHAR));
-        MultiByteToWideChar(CP_ACP, 0, ofn->lpstrCustomFilter, n, ofnW.lpstrCustomFilter, len);
+        if (len > 0)
+        {
+            ofnW.lpstrCustomFilter = malloc((len + 1) * sizeof(WCHAR));
+            if (ofnW.lpstrCustomFilter)
+            {
+                MultiByteToWideChar(CP_ACP, 0, ofn->lpstrCustomFilter, n, ofnW.lpstrCustomFilter, len);
+                ofnW.lpstrCustomFilter[len] = 0;
+            }
+        }
+        else
+            ofnW.lpstrCustomFilter = NULL;
     }
+    else
+        ofnW.lpstrCustomFilter = NULL;
 
     init_filedlg_infoW(&ofnW, info);
 
@@ -531,23 +572,317 @@ static void init_filedlg_infoA(OPENFILENAMEA *ofn, FileOpenDlgInfos *info)
     free(ofnW.lpstrFile);
 }
 
-static BOOL try_filedlg_portal(FileOpenDlgInfos *info, UINT dlg_type, BOOL *ret_out)
+static WCHAR *portal_dup_parent_dir(const WCHAR *path)
+{
+    SIZE_T len, pos;
+    WCHAR *dir;
+
+    if (!path)
+        return NULL;
+    len = lstrlenW(path);
+    pos = len;
+    while (pos > 0 && path[pos - 1] != '\\' && path[pos - 1] != '/')
+        pos--;
+
+    if (pos == 0)
+    {
+        dir = malloc(sizeof(WCHAR));
+        if (dir) dir[0] = 0;
+        return dir;
+    }
+
+    /* Keep trailing slash for drive root "C:\" or root "\" */
+    if ((pos == 3 && path[1] == ':') || pos == 1)
+    {
+        dir = malloc((pos + 1) * sizeof(WCHAR));
+        if (!dir) return NULL;
+        memcpy(dir, path, pos * sizeof(WCHAR));
+        dir[pos] = 0;
+        return dir;
+    }
+
+    dir = malloc(pos * sizeof(WCHAR));
+    if (!dir) return NULL;
+    memcpy(dir, path, (pos - 1) * sizeof(WCHAR));
+    dir[pos - 1] = 0;
+    return dir;
+}
+
+static BOOL portal_shrink_common_dir(WCHAR *common, const WCHAR *other)
+{
+    SIZE_T i = 0, last_sep = 0;
+    BOOL has_sep = FALSE;
+
+    if (!common[0] || !other[0])
+        return FALSE;
+
+    while (common[i] && other[i])
+    {
+        WCHAR c1 = towlower(common[i]);
+        WCHAR c2 = towlower(other[i]);
+        if (c1 == '/') c1 = '\\';
+        if (c2 == '/') c2 = '\\';
+        if (c1 != c2)
+            break;
+        if (c1 == '\\')
+        {
+            last_sep = i;
+            has_sep = TRUE;
+        }
+        i++;
+    }
+
+    if (!common[i] && !other[i])
+        return TRUE;
+    if (!common[i] && (other[i] == '\\' || other[i] == '/' || (i > 0 && common[i - 1] == '\\')))
+        return TRUE;
+    if (!other[i] && (common[i] == '\\' || common[i] == '/' || (i > 0 && other[i - 1] == '\\')))
+    {
+        common[i] = 0;
+        return TRUE;
+    }
+
+    if (!has_sep)
+        return FALSE;
+
+    if (last_sep == 2 && common[1] == ':')
+    {
+        common[3] = 0;
+        return TRUE;
+    }
+
+    if (common[0] == '\\' && common[1] == '\\')
+    {
+        SIZE_T sep_count = 0, j;
+        if (last_sep < 2)
+            return FALSE;
+        for (j = 2; j < last_sep; j++)
+            if (common[j] == '\\') sep_count++;
+        if (sep_count == 0)
+            return FALSE;
+    }
+
+    if (last_sep == 0)
+        return FALSE;
+
+    common[last_sep] = 0;
+    return TRUE;
+}
+
+static const WCHAR *portal_relative_to_dir(const WCHAR *path, const WCHAR *dir)
+{
+    SIZE_T dlen = lstrlenW(dir);
+
+    if (!dlen)
+        return path;
+    if (dir[dlen - 1] == '\\' || dir[dlen - 1] == '/')
+        return path + dlen;
+    if (path[dlen] == '\\' || path[dlen] == '/')
+        return path + dlen + 1;
+    return PathFindFileNameW(path);
+}
+
+static WCHAR *portal_try_short_path(const WCHAR *path)
+{
+    DWORD len;
+    WCHAR *buf;
+
+    if (!path || !wcschr(path, ' '))
+        return NULL;
+    len = GetShortPathNameW(path, NULL, 0);
+    if (!len)
+        return NULL;
+    buf = malloc(len * sizeof(WCHAR));
+    if (!buf)
+        return NULL;
+    if (!GetShortPathNameW(path, buf, len) || wcschr(buf, ' '))
+    {
+        free(buf);
+        return NULL;
+    }
+    return buf;
+}
+
+static BOOL portal_extract_filter_ext(const WCHAR *spec, WCHAR **ext_out)
+{
+    const WCHAR *semi, *dot = NULL, *p;
+    SIZE_T tok_len, ext_len;
+    WCHAR *ext;
+
+    *ext_out = NULL;
+    if (!spec || !spec[0])
+        return FALSE;
+
+    semi = wcschr(spec, ';');
+    tok_len = semi ? (SIZE_T)(semi - spec) : (SIZE_T)lstrlenW(spec);
+
+    while (tok_len && (*spec == ' ' || *spec == '\t'))
+    {
+        spec++;
+        tok_len--;
+    }
+    while (tok_len && (spec[tok_len - 1] == ' ' || spec[tok_len - 1] == '\t'))
+        tok_len--;
+
+    for (p = spec; p < spec + tok_len; p++)
+    {
+        if (*p == '.')
+        {
+            dot = p;
+            break;
+        }
+    }
+    if (!dot)
+        return FALSE;
+
+    dot++;
+    ext_len = (spec + tok_len) - dot;
+    for (p = dot; p < dot + ext_len; p++)
+    {
+        if (*p == '*' || *p == '?')
+            return FALSE;
+    }
+
+    /* Empty extension after '.' (e.g. "*.") intentionally returns TRUE with ""
+     * to suppress lpstrDefExt fallback, matching Windows / Wine test_extension. */
+    ext = malloc((ext_len + 1) * sizeof(WCHAR));
+    if (!ext)
+        return FALSE;
+    memcpy(ext, dot, ext_len * sizeof(WCHAR));
+    ext[ext_len] = 0;
+    *ext_out = ext;
+    return TRUE;
+}
+
+static void portal_update_custom_filter(const FileOpenDlgInfos *info, const WCHAR *selected_spec)
+{
+    OPENFILENAMEW *ofn = info->ofnInfos;
+
+    if (!selected_spec || !selected_spec[0])
+        return;
+
+    if (info->unicode)
+    {
+        DWORD len1 = 0, spec_len;
+
+        if (!ofn->lpstrCustomFilter || !ofn->nMaxCustFilter)
+            return;
+        while (len1 < ofn->nMaxCustFilter && ofn->lpstrCustomFilter[len1])
+            len1++;
+        if (len1 >= ofn->nMaxCustFilter)
+            return;
+        spec_len = lstrlenW(selected_spec);
+        if (len1 + 1 + spec_len + 1 <= ofn->nMaxCustFilter)
+        {
+            WCHAR *dst = ofn->lpstrCustomFilter + len1 + 1;
+            if (dst != selected_spec)
+                memmove(dst, selected_spec, (spec_len + 1) * sizeof(WCHAR));
+            if (len1 + 1 + spec_len + 2 <= ofn->nMaxCustFilter)
+                dst[spec_len + 1] = 0;
+        }
+    }
+    else
+    {
+        OPENFILENAMEA *ofnA = (OPENFILENAMEA *)ofn;
+        DWORD len1 = 0;
+        int alen;
+
+        if (!ofnA->lpstrCustomFilter || !ofnA->nMaxCustFilter)
+            return;
+        while (len1 < ofnA->nMaxCustFilter && ofnA->lpstrCustomFilter[len1])
+            len1++;
+        if (len1 >= ofnA->nMaxCustFilter)
+            return;
+        alen = WideCharToMultiByte(CP_ACP, 0, selected_spec, -1, NULL, 0, NULL, NULL);
+        if (alen > 0 && len1 + 1 + (DWORD)alen <= ofnA->nMaxCustFilter)
+        {
+            char *dst = ofnA->lpstrCustomFilter + len1 + 1;
+            WideCharToMultiByte(CP_ACP, 0, selected_spec, -1, dst, alen, NULL, NULL);
+            if (len1 + 1 + (DWORD)alen + 1 <= ofnA->nMaxCustFilter)
+                dst[alen] = 0;
+        }
+    }
+}
+
+static BOOL portal_validate_path(const WCHAR *path, DWORD flags, BOOL is_save)
+{
+    if (flags & OFN_NOVALIDATE)
+        return TRUE;
+
+    if (flags & OFN_PATHMUSTEXIST)
+    {
+        WCHAR *dir = portal_dup_parent_dir(path);
+        BOOL ok = (!dir || !dir[0] || PathIsDirectoryW(dir));
+        if (!ok)
+            WARN("Selected path directory %s does not exist (OFN_PATHMUSTEXIST)\n", debugstr_w(dir));
+        free(dir);
+        if (!ok)
+            return FALSE;
+    }
+
+    if (!is_save && (flags & OFN_FILEMUSTEXIST))
+    {
+        DWORD attrs = GetFileAttributesW(path);
+        if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY))
+        {
+            WARN("Selected file %s does not exist (OFN_FILEMUSTEXIST)\n", debugstr_w(path));
+            return FALSE;
+        }
+    }
+
+    return TRUE;
+}
+
+static BOOL portal_append_filter(struct wine_portal_filter **filters, UINT *count, UINT *cap,
+                                 const WCHAR *name, const WCHAR *spec)
+{
+    if (*count == *cap)
+    {
+        UINT new_cap = *cap ? *cap * 2 : 4;
+        struct wine_portal_filter *tmp = realloc(*filters, new_cap * sizeof(*tmp));
+        if (!tmp)
+            return FALSE;
+        *filters = tmp;
+        *cap = new_cap;
+    }
+    (*filters)[*count].name = name;
+    (*filters)[*count].spec = spec;
+    (*count)++;
+    return TRUE;
+}
+
+static BOOL run_filedlg_portal(FileOpenDlgInfos *info, UINT dlg_type)
 {
     OPENFILENAMEW *ofn = info->ofnInfos;
     struct wine_portal_file_chooser_args args;
     struct wine_portal_filter *filters = NULL;
     UINT filter_count = 0, filter_cap = 0;
-    WCHAR init_dir_buf[MAX_PATH];
-    const WCHAR *init_dir = NULL, *init_name = NULL;
+    BOOL has_custom_filter = FALSE;
+    WCHAR *init_dir_buf = NULL, *init_file_buf = NULL;
+    const WCHAR *init_dir = NULL, *init_name = NULL, *init_file = NULL;
+    const WCHAR *selected_spec = NULL;
+    const WCHAR *title;
+    WCHAR default_title[64];
     NTSTATUS status;
     BOOL is_save = (dlg_type == SAVE_DIALOG);
 
     if (ofn->Flags & (OFN_ENABLEHOOK | OFN_ENABLETEMPLATE | OFN_ENABLETEMPLATEHANDLE))
-        return FALSE;
-    if ((ofn->Flags & OFN_ALLOWMULTISELECT) && !(ofn->Flags & OFN_EXPLORER))
-        return FALSE;
+        WARN("Ignoring OFN_ENABLEHOOK/OFN_ENABLETEMPLATE* flags (%#lx) in XDG portal mode\n",
+             ofn->Flags & (OFN_ENABLEHOOK | OFN_ENABLETEMPLATE | OFN_ENABLETEMPLATEHANDLE));
+
     if (info->customfilter && info->customfilter[0])
-        return FALSE;
+    {
+        const WCHAR *cust_spec = info->customfilter + lstrlenW(info->customfilter) + 1;
+        if (*cust_spec)
+        {
+            if (!portal_append_filter(&filters, &filter_count, &filter_cap, info->customfilter, cust_spec))
+            {
+                COMDLG32_SetCommDlgExtendedError(0);
+                return FALSE;
+            }
+            has_custom_filter = TRUE;
+        }
+    }
 
     if (info->filter)
     {
@@ -561,31 +896,20 @@ static BOOL try_filedlg_portal(FileOpenDlgInfos *info, UINT dlg_type, BOOL *ret_
             spec = p;
             p += lstrlenW(p) + 1;
 
-            if (filter_count == filter_cap)
+            if (!portal_append_filter(&filters, &filter_count, &filter_cap, name, spec))
             {
-                UINT new_cap = filter_cap ? filter_cap * 2 : 4;
-                struct wine_portal_filter *tmp = realloc(filters, new_cap * sizeof(*tmp));
-                if (!tmp)
-                {
-                    free(filters);
-                    return FALSE;
-                }
-                filters = tmp;
-                filter_cap = new_cap;
+                free(filters);
+                COMDLG32_SetCommDlgExtendedError(0);
+                return FALSE;
             }
-            filters[filter_count].name = name;
-            filters[filter_count].spec = spec;
-            filter_count++;
         }
     }
 
-    init_dir_buf[0] = 0;
     if (info->filename && info->filename[0])
     {
         if (PathIsDirectoryW(info->filename))
         {
-            lstrcpynW(init_dir_buf, info->filename, ARRAY_SIZE(init_dir_buf));
-            init_dir = init_dir_buf;
+            init_dir = info->filename;
         }
         else
         {
@@ -593,7 +917,8 @@ static BOOL try_filedlg_portal(FileOpenDlgInfos *info, UINT dlg_type, BOOL *ret_
             if (fname > info->filename)
             {
                 SIZE_T dlen = fname - info->filename;
-                if (dlen < ARRAY_SIZE(init_dir_buf))
+                init_dir_buf = malloc((dlen + 1) * sizeof(WCHAR));
+                if (init_dir_buf)
                 {
                     memcpy(init_dir_buf, info->filename, dlen * sizeof(WCHAR));
                     init_dir_buf[dlen] = 0;
@@ -608,6 +933,46 @@ static BOOL try_filedlg_portal(FileOpenDlgInfos *info, UINT dlg_type, BOOL *ret_
     if (!init_dir && info->initdir && info->initdir[0] && PathIsDirectoryW(info->initdir))
         init_dir = info->initdir;
 
+    if (is_save && info->filename && info->filename[0] &&
+        !PathIsDirectoryW(info->filename) && !wcspbrk(info->filename, L"*?"))
+    {
+        const WCHAR *fname = PathFindFileNameW(info->filename);
+        if (fname > info->filename)
+        {
+            if (PathFileExistsW(info->filename))
+                init_file = info->filename;
+        }
+        else if (init_dir)
+        {
+            SIZE_T dlen = lstrlenW(init_dir);
+            SIZE_T nlen = lstrlenW(info->filename);
+            BOOL need_sep = (dlen > 0 && init_dir[dlen - 1] != '\\' && init_dir[dlen - 1] != '/');
+            init_file_buf = malloc((dlen + (need_sep ? 1 : 0) + nlen + 1) * sizeof(WCHAR));
+            if (init_file_buf)
+            {
+                memcpy(init_file_buf, init_dir, dlen * sizeof(WCHAR));
+                if (need_sep) init_file_buf[dlen++] = '\\';
+                memcpy(init_file_buf + dlen, info->filename, (nlen + 1) * sizeof(WCHAR));
+                if (PathFileExistsW(init_file_buf) && !PathIsDirectoryW(init_file_buf))
+                    init_file = init_file_buf;
+            }
+        }
+        else if (PathFileExistsW(info->filename))
+        {
+            init_file = info->filename;
+        }
+    }
+
+    title = (info->title && info->title[0]) ? info->title : NULL;
+    if (!title)
+    {
+        if (LoadStringW(COMDLG32_hInstance, is_save ? IDS_SAVE_AS : IDS_OPEN_FILE,
+                        default_title, ARRAY_SIZE(default_title)))
+            title = default_title;
+        else
+            title = is_save ? L"Save As" : L"Open";
+    }
+
     memset(&args, 0, sizeof(args));
     args.hwnd_owner = ofn->hwndOwner;
     args.flags = WINE_PORTAL_CHOOSER_MODAL;
@@ -615,62 +980,153 @@ static BOOL try_filedlg_portal(FileOpenDlgInfos *info, UINT dlg_type, BOOL *ret_
         args.flags |= WINE_PORTAL_CHOOSER_SAVE;
     if (!is_save && (ofn->Flags & OFN_ALLOWMULTISELECT))
         args.flags |= WINE_PORTAL_CHOOSER_MULTIPLE;
-    args.title = info->title;
+    args.title = title;
     args.initial_folder = init_dir;
     args.initial_name = init_name;
-    if (is_save && info->filename && info->filename[0] &&
-        !PathIsDirectoryW(info->filename) && PathFileExistsW(info->filename))
-        args.initial_file = info->filename;
+    args.initial_file = init_file;
     args.filters = filters;
     args.filter_count = filter_count;
     if (filter_count > 0)
     {
-        if (ofn->nFilterIndex >= 1 && ofn->nFilterIndex <= filter_count)
+        if (has_custom_filter)
+        {
+            UINT regular_count = filter_count - 1;
+            if (ofn->nFilterIndex <= regular_count)
+                args.current_filter = ofn->nFilterIndex;
+            else
+                args.current_filter = 0;
+        }
+        else if (ofn->nFilterIndex >= 1 && ofn->nFilterIndex <= filter_count)
             args.current_filter = ofn->nFilterIndex - 1;
         else
             args.current_filter = 0;
     }
 
     status = __wine_portal_file_chooser(&args);
-    free(filters);
+    free(init_dir_buf);
+    free(init_file_buf);
 
     if (status == STATUS_CANCELLED)
     {
+        free(filters);
+        if (args.results)
+            HeapFree(GetProcessHeap(), 0, args.results);
         COMDLG32_SetCommDlgExtendedError(0);
-        *ret_out = FALSE;
-        return TRUE;
+        return FALSE;
     }
 
     if (status != STATUS_SUCCESS || !args.results || !args.result_count)
     {
+        WARN("XDG portal file chooser failed (status %#lx, count %u); returning FALSE without Win32 fallback\n",
+             status, args.result_count);
+        free(filters);
         if (args.results)
             HeapFree(GetProcessHeap(), 0, args.results);
+        COMDLG32_SetCommDlgExtendedError(0);
         return FALSE;
     }
 
     if (filter_count > 0 && args.current_filter < filter_count)
-        ofn->nFilterIndex = args.current_filter + 1;
-
-    if (args.result_count == 1)
     {
-        WCHAR path_buf[MAX_PATH];
+        ofn->nFilterIndex = has_custom_filter ? args.current_filter : (args.current_filter + 1);
+        selected_spec = filters[args.current_filter].spec;
+    }
+    else if (filter_count > 0)
+    {
+        UINT idx = has_custom_filter ? ofn->nFilterIndex
+                                     : (ofn->nFilterIndex >= 1 ? ofn->nFilterIndex - 1 : 0);
+        if (idx < filter_count)
+            selected_spec = filters[idx].spec;
+    }
+    free(filters);
+
+    if (args.result_count == 1 || !(ofn->Flags & OFN_ALLOWMULTISELECT))
+    {
+        WCHAR *path_buf = NULL, *dir_buf = NULL;
+        SIZE_T base_len = lstrlenW(args.results);
         const WCHAR *ext;
-        WCHAR dir_buf[MAX_PATH];
 
-        lstrcpynW(path_buf, args.results, ARRAY_SIZE(path_buf));
+        if (is_save && info->defext)
+        {
+            ext = PathFindExtensionW(args.results);
+            if (!*ext)
+            {
+                WCHAR *filter_ext = NULL;
+                const WCHAR *append_ext = NULL;
 
-        if (is_save && info->defext && info->defext[0])
+                if (portal_extract_filter_ext(selected_spec, &filter_ext))
+                    append_ext = filter_ext;
+                else
+                {
+                    append_ext = info->defext;
+                    if (*append_ext == '.') append_ext++;
+                }
+
+                if (append_ext && append_ext[0])
+                {
+                    SIZE_T ext_len = lstrlenW(append_ext);
+                    path_buf = malloc((base_len + 1 + ext_len + 1) * sizeof(WCHAR));
+                    if (path_buf)
+                    {
+                        memcpy(path_buf, args.results, base_len * sizeof(WCHAR));
+                        path_buf[base_len] = '.';
+                        memcpy(path_buf + base_len + 1, append_ext, (ext_len + 1) * sizeof(WCHAR));
+                    }
+                }
+                free(filter_ext);
+            }
+        }
+        else if (!is_save && info->defext && info->defext[0] && !PathFileExistsW(args.results))
+        {
+            ext = PathFindExtensionW(args.results);
+            if (!*ext)
+            {
+                const WCHAR *defext = info->defext;
+                if (*defext == '.') defext++;
+                if (*defext)
+                {
+                    SIZE_T ext_len = lstrlenW(defext);
+                    WCHAR *candidate = malloc((base_len + 1 + ext_len + 1) * sizeof(WCHAR));
+                    if (candidate)
+                    {
+                        memcpy(candidate, args.results, base_len * sizeof(WCHAR));
+                        candidate[base_len] = '.';
+                        memcpy(candidate + base_len + 1, defext, (ext_len + 1) * sizeof(WCHAR));
+                        if (PathFileExistsW(candidate))
+                            path_buf = candidate;
+                        else
+                            free(candidate);
+                    }
+                }
+            }
+        }
+
+        if (!path_buf)
+        {
+            path_buf = malloc((base_len + 1) * sizeof(WCHAR));
+            if (!path_buf)
+            {
+                HeapFree(GetProcessHeap(), 0, args.results);
+                COMDLG32_SetCommDlgExtendedError(0);
+                return FALSE;
+            }
+            memcpy(path_buf, args.results, (base_len + 1) * sizeof(WCHAR));
+        }
+
+        if (!portal_validate_path(path_buf, ofn->Flags, is_save))
+        {
+            free(path_buf);
+            HeapFree(GetProcessHeap(), 0, args.results);
+            COMDLG32_SetCommDlgExtendedError(0);
+            return FALSE;
+        }
+
+        if (info->defext)
         {
             const WCHAR *defext = info->defext;
             if (*defext == '.') defext++;
             ext = PathFindExtensionW(path_buf);
-            if (*defext && !*ext && lstrlenW(path_buf) + 1 + lstrlenW(defext) < ARRAY_SIZE(path_buf))
-            {
-                lstrcatW(path_buf, L".");
-                lstrcatW(path_buf, defext);
-                ext = PathFindExtensionW(path_buf);
-            }
-            if (*ext) ext++;
+            if (*ext == '.') ext++;
             if (!lstrcmpiW(defext, ext))
                 ofn->Flags &= ~OFN_EXTENSIONDIFFERENT;
             else
@@ -680,21 +1136,24 @@ static BOOL try_filedlg_portal(FileOpenDlgInfos *info, UINT dlg_type, BOOL *ret_
         if (info->unicode)
         {
             DWORD len = lstrlenW(path_buf);
-            DWORD needed = len + 1 + ((ofn->Flags & OFN_ALLOWMULTISELECT) ? 1 : 0);
+            BOOL multi = !!(ofn->Flags & OFN_ALLOWMULTISELECT);
+            BOOL explorer = !!(ofn->Flags & OFN_EXPLORER);
+            DWORD needed = len + 1 + ((multi && explorer) ? 1 : 0);
             const WCHAR *fname, *fext;
 
             if (ofn->lpstrFile && needed > ofn->nMaxFile)
             {
-                if (ofn->nMaxFile >= 1) ofn->lpstrFile[0] = (WCHAR)needed;
+                if (ofn->nMaxFile >= 1)
+                    ofn->lpstrFile[0] = (WCHAR)(needed > 0xffff ? 0xffff : needed);
                 COMDLG32_SetCommDlgExtendedError(FNERR_BUFFERTOOSMALL);
+                free(path_buf);
                 HeapFree(GetProcessHeap(), 0, args.results);
-                *ret_out = FALSE;
-                return TRUE;
+                return FALSE;
             }
             if (ofn->lpstrFile)
             {
                 memcpy(ofn->lpstrFile, path_buf, (len + 1) * sizeof(WCHAR));
-                if (ofn->Flags & OFN_ALLOWMULTISELECT)
+                if (multi && len + 2 <= ofn->nMaxFile)
                     ofn->lpstrFile[len + 1] = 0;
             }
             fname = PathFindFileNameW(path_buf);
@@ -708,34 +1167,45 @@ static BOOL try_filedlg_portal(FileOpenDlgInfos *info, UINT dlg_type, BOOL *ret_
         {
             OPENFILENAMEA *ofnA = (OPENFILENAMEA *)ofn;
             int alen = WideCharToMultiByte(CP_ACP, 0, path_buf, -1, NULL, 0, NULL, NULL);
+            BOOL multi = !!(ofnA->Flags & OFN_ALLOWMULTISELECT);
+            BOOL explorer = !!(ofnA->Flags & OFN_EXPLORER);
             DWORD needed;
             char *abuf;
             const char *fname, *fext;
 
             if (alen <= 0)
             {
+                free(path_buf);
                 HeapFree(GetProcessHeap(), 0, args.results);
+                COMDLG32_SetCommDlgExtendedError(0);
                 return FALSE;
             }
-            needed = (DWORD)alen + ((ofnA->Flags & OFN_ALLOWMULTISELECT) ? 1 : 0);
+            needed = (DWORD)alen + ((multi && explorer) ? 1 : 0);
 
             if (ofnA->lpstrFile && needed > ofnA->nMaxFile)
             {
-                if (ofnA->nMaxFile >= 2) *(WORD *)ofnA->lpstrFile = (WORD)needed;
+                if (ofnA->nMaxFile >= 2)
+                    *(WORD *)ofnA->lpstrFile = (WORD)(needed > 0xffff ? 0xffff : needed);
                 COMDLG32_SetCommDlgExtendedError(FNERR_BUFFERTOOSMALL);
-                HeapFree(GetProcessHeap(), 0, args.results);
-                *ret_out = FALSE;
-                return TRUE;
-            }
-            abuf = malloc(needed);
-            if (!abuf)
-            {
+                free(path_buf);
                 HeapFree(GetProcessHeap(), 0, args.results);
                 return FALSE;
             }
+            abuf = malloc((DWORD)alen + (multi ? 1 : 0));
+            if (!abuf)
+            {
+                free(path_buf);
+                HeapFree(GetProcessHeap(), 0, args.results);
+                COMDLG32_SetCommDlgExtendedError(0);
+                return FALSE;
+            }
             WideCharToMultiByte(CP_ACP, 0, path_buf, -1, abuf, alen, NULL, NULL);
-            if (ofnA->Flags & OFN_ALLOWMULTISELECT) abuf[alen] = 0;
-            if (ofnA->lpstrFile) memcpy(ofnA->lpstrFile, abuf, needed);
+            if (ofnA->lpstrFile)
+            {
+                memcpy(ofnA->lpstrFile, abuf, (DWORD)alen);
+                if (multi && (DWORD)alen + 1 <= ofnA->nMaxFile)
+                    ofnA->lpstrFile[alen] = 0;
+            }
             fname = PathFindFileNameA(abuf);
             ofnA->nFileOffset = (WORD)(fname - abuf);
             fext = PathFindExtensionA(abuf);
@@ -745,62 +1215,163 @@ static BOOL try_filedlg_portal(FileOpenDlgInfos *info, UINT dlg_type, BOOL *ret_
             free(abuf);
         }
 
+        portal_update_custom_filter(info, selected_spec);
+
         if (!(ofn->Flags & OFN_NOCHANGEDIR))
         {
-            lstrcpynW(dir_buf, path_buf, ARRAY_SIZE(dir_buf));
-            PathRemoveFileSpecW(dir_buf);
-            if (dir_buf[0]) SetCurrentDirectoryW(dir_buf);
+            dir_buf = portal_dup_parent_dir(path_buf);
+            if (dir_buf && dir_buf[0])
+                SetCurrentDirectoryW(dir_buf);
+            free(dir_buf);
         }
+        free(path_buf);
     }
     else
     {
-        /* Multiple files selected (OFN_ALLOWMULTISELECT | OFN_EXPLORER): "dir\0file1\0file2\0\0" */
-        WCHAR dir_buf[MAX_PATH];
+        /* Multiple files selected:
+         * Explorer (OFN_EXPLORER): "dir\0file1\0file2\0\0"
+         * Legacy (!OFN_EXPLORER):  "dir file1 file2\0"
+         */
+        BOOL explorer = !!(ofn->Flags & OFN_EXPLORER);
+        const WCHAR **kept = NULL;
+        WCHAR **short_owned = NULL;
+        UINT kept_count = 0, i;
+        WCHAR *common_dir = NULL, *wbuf = NULL, *dst;
+        WCHAR *p;
         DWORD dir_len, total_w = 0;
-        WCHAR *p, *wbuf, *dst;
-
-        lstrcpynW(dir_buf, args.results, ARRAY_SIZE(dir_buf));
-        PathRemoveFileSpecW(dir_buf);
-        dir_len = lstrlenW(dir_buf);
-        total_w = dir_len + 1;
 
         for (p = args.results; *p; p += lstrlenW(p) + 1)
         {
-            const WCHAR *fname = PathFindFileNameW(p);
-            total_w += lstrlenW(fname) + 1;
+            if (!portal_validate_path(p, ofn->Flags, is_save))
+            {
+                HeapFree(GetProcessHeap(), 0, args.results);
+                COMDLG32_SetCommDlgExtendedError(0);
+                return FALSE;
+            }
         }
-        total_w += 1; /* trailing double-NUL */
+
+        kept = calloc(args.result_count, sizeof(*kept));
+        short_owned = calloc(args.result_count, sizeof(*short_owned));
+        if (!kept || !short_owned)
+        {
+            free(kept);
+            free(short_owned);
+            HeapFree(GetProcessHeap(), 0, args.results);
+            COMDLG32_SetCommDlgExtendedError(0);
+            return FALSE;
+        }
+
+        for (p = args.results; *p && kept_count < args.result_count; p += lstrlenW(p) + 1)
+        {
+            const WCHAR *use_path = p;
+            WCHAR *short_path = NULL;
+            WCHAR *pdir;
+
+            if (!explorer)
+            {
+                short_path = portal_try_short_path(p);
+                if (short_path)
+                    use_path = short_path;
+            }
+
+            pdir = portal_dup_parent_dir(use_path);
+            if (!pdir)
+            {
+                free(short_path);
+                continue;
+            }
+
+            if (!common_dir)
+            {
+                common_dir = pdir;
+                kept[kept_count] = use_path;
+                short_owned[kept_count] = short_path;
+                kept_count++;
+            }
+            else if (portal_shrink_common_dir(common_dir, pdir))
+            {
+                free(pdir);
+                kept[kept_count] = use_path;
+                short_owned[kept_count] = short_path;
+                kept_count++;
+            }
+            else
+            {
+                WARN("Skipping multi-select file %s on different drive/root from %s\n",
+                     debugstr_w(use_path), debugstr_w(common_dir));
+                free(pdir);
+                free(short_path);
+            }
+        }
+
+        if (!kept_count || !common_dir)
+        {
+            for (i = 0; i < kept_count; i++) free(short_owned[i]);
+            free(kept);
+            free(short_owned);
+            free(common_dir);
+            HeapFree(GetProcessHeap(), 0, args.results);
+            COMDLG32_SetCommDlgExtendedError(0);
+            return FALSE;
+        }
+
+        dir_len = lstrlenW(common_dir);
+        total_w = dir_len + 1; /* dir + ('\0' or ' ') */
+        for (i = 0; i < kept_count; i++)
+        {
+            const WCHAR *rel = portal_relative_to_dir(kept[i], common_dir);
+            total_w += lstrlenW(rel) + 1; /* rel + ('\0' or ' ' / final '\0') */
+        }
+        if (explorer)
+            total_w += 1; /* trailing double-NUL */
 
         wbuf = malloc(total_w * sizeof(WCHAR));
         if (!wbuf)
         {
+            for (i = 0; i < kept_count; i++) free(short_owned[i]);
+            free(kept);
+            free(short_owned);
+            free(common_dir);
             HeapFree(GetProcessHeap(), 0, args.results);
+            COMDLG32_SetCommDlgExtendedError(0);
             return FALSE;
         }
+
         dst = wbuf;
-        memcpy(dst, dir_buf, (dir_len + 1) * sizeof(WCHAR));
-        dst += dir_len + 1;
-        for (p = args.results; *p; p += lstrlenW(p) + 1)
+        memcpy(dst, common_dir, dir_len * sizeof(WCHAR));
+        dst += dir_len;
+        *dst++ = explorer ? 0 : ' ';
+        for (i = 0; i < kept_count; i++)
         {
-            const WCHAR *fname = PathFindFileNameW(p);
-            DWORD flen = lstrlenW(fname) + 1;
-            memcpy(dst, fname, flen * sizeof(WCHAR));
-            dst += flen;
+            const WCHAR *rel = portal_relative_to_dir(kept[i], common_dir);
+            DWORD rlen = lstrlenW(rel);
+            memcpy(dst, rel, rlen * sizeof(WCHAR));
+            dst += rlen;
+            if (explorer)
+                *dst++ = 0;
+            else
+                *dst++ = (i + 1 < kept_count) ? ' ' : 0;
         }
-        *dst = 0;
+        if (explorer)
+            *dst = 0;
 
         if (info->unicode)
         {
             if (ofn->lpstrFile && total_w > ofn->nMaxFile)
             {
-                if (ofn->nMaxFile >= 1) ofn->lpstrFile[0] = (WCHAR)total_w;
+                if (ofn->nMaxFile >= 1)
+                    ofn->lpstrFile[0] = (WCHAR)(total_w > 0xffff ? 0xffff : total_w);
                 COMDLG32_SetCommDlgExtendedError(FNERR_BUFFERTOOSMALL);
+                for (i = 0; i < kept_count; i++) free(short_owned[i]);
+                free(kept);
+                free(short_owned);
+                free(common_dir);
                 free(wbuf);
                 HeapFree(GetProcessHeap(), 0, args.results);
-                *ret_out = FALSE;
-                return TRUE;
+                return FALSE;
             }
-            if (ofn->lpstrFile) memcpy(ofn->lpstrFile, wbuf, total_w * sizeof(WCHAR));
+            if (ofn->lpstrFile)
+                memcpy(ofn->lpstrFile, wbuf, total_w * sizeof(WCHAR));
             ofn->nFileOffset = (WORD)(dir_len + 1);
             ofn->nFileExtension = 0;
         }
@@ -808,23 +1379,32 @@ static BOOL try_filedlg_portal(FileOpenDlgInfos *info, UINT dlg_type, BOOL *ret_
         {
             OPENFILENAMEA *ofnA = (OPENFILENAMEA *)ofn;
             int alen = WideCharToMultiByte(CP_ACP, 0, wbuf, total_w, NULL, 0, NULL, NULL);
-            int adir_len = WideCharToMultiByte(CP_ACP, 0, dir_buf, -1, NULL, 0, NULL, NULL);
+            int adir_len = WideCharToMultiByte(CP_ACP, 0, common_dir, -1, NULL, 0, NULL, NULL);
 
             if (alen <= 0 || adir_len <= 0)
             {
+                for (i = 0; i < kept_count; i++) free(short_owned[i]);
+                free(kept);
+                free(short_owned);
+                free(common_dir);
                 free(wbuf);
                 HeapFree(GetProcessHeap(), 0, args.results);
+                COMDLG32_SetCommDlgExtendedError(0);
                 return FALSE;
             }
 
             if (ofnA->lpstrFile && (DWORD)alen > ofnA->nMaxFile)
             {
-                if (ofnA->nMaxFile >= 2) *(WORD *)ofnA->lpstrFile = (WORD)alen;
+                if (ofnA->nMaxFile >= 2)
+                    *(WORD *)ofnA->lpstrFile = (WORD)(alen > 0xffff ? 0xffff : alen);
                 COMDLG32_SetCommDlgExtendedError(FNERR_BUFFERTOOSMALL);
+                for (i = 0; i < kept_count; i++) free(short_owned[i]);
+                free(kept);
+                free(short_owned);
+                free(common_dir);
                 free(wbuf);
                 HeapFree(GetProcessHeap(), 0, args.results);
-                *ret_out = FALSE;
-                return TRUE;
+                return FALSE;
             }
             if (ofnA->lpstrFile)
                 WideCharToMultiByte(CP_ACP, 0, wbuf, total_w, ofnA->lpstrFile, ofnA->nMaxFile, NULL, NULL);
@@ -832,20 +1412,26 @@ static BOOL try_filedlg_portal(FileOpenDlgInfos *info, UINT dlg_type, BOOL *ret_
             ofnA->nFileExtension = 0;
         }
 
+        portal_update_custom_filter(info, selected_spec);
+
+        if (!(ofn->Flags & OFN_NOCHANGEDIR) && common_dir[0])
+            SetCurrentDirectoryW(common_dir);
+
+        for (i = 0; i < kept_count; i++) free(short_owned[i]);
+        free(kept);
+        free(short_owned);
+        free(common_dir);
         free(wbuf);
-        if (!(ofn->Flags & OFN_NOCHANGEDIR) && dir_buf[0])
-            SetCurrentDirectoryW(dir_buf);
     }
 
     HeapFree(GetProcessHeap(), 0, args.results);
-    *ret_out = TRUE;
     return TRUE;
 }
 
 /***********************************************************************
  *      GetFileDialog95
  *
- * Call GetFileName95 with this structure and clean the memory.
+ * Run the XDG Desktop Portal file chooser and clean the memory.
  */
 static BOOL GetFileDialog95(FileOpenDlgInfos *info, UINT dlg_type)
 {
@@ -856,25 +1442,16 @@ static BOOL GetFileDialog95(FileOpenDlgInfos *info, UINT dlg_type)
     /* save current directory */
     if (info->ofnInfos->Flags & OFN_NOCHANGEDIR)
     {
-        current_dir = malloc(MAX_PATH * sizeof(WCHAR));
-        GetCurrentDirectoryW(MAX_PATH, current_dir);
-    }
-
-    if (!try_filedlg_portal(info, dlg_type, &ret))
-    {
-        switch (dlg_type)
+        DWORD dir_len = GetCurrentDirectoryW(0, NULL);
+        if (dir_len)
         {
-        case OPEN_DIALOG:
-            ret = GetFileName95(info);
-            break;
-        case SAVE_DIALOG:
-            info->DlgInfos.dwDlgProp |= FODPROP_SAVEDLG;
-            ret = GetFileName95(info);
-            break;
-        default:
-            ret = FALSE;
+            current_dir = malloc(dir_len * sizeof(WCHAR));
+            if (current_dir)
+                GetCurrentDirectoryW(dir_len, current_dir);
         }
     }
+
+    ret = run_filedlg_portal(info, dlg_type);
 
     if (current_dir)
     {
@@ -4618,6 +5195,9 @@ static inline BOOL valid_struct_size( DWORD size )
         (size == sizeof( OPENFILENAMEW ));
 }
 
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((unused))
+#endif
 static inline BOOL is_win16_looks(DWORD flags)
 {
     return (flags & (OFN_ALLOWMULTISELECT|OFN_ENABLEHOOK|OFN_ENABLETEMPLATE) &&
@@ -4638,6 +5218,14 @@ static inline BOOL is_win16_looks(DWORD flags)
  */
 BOOL WINAPI GetOpenFileNameA(OPENFILENAMEA *ofn)
 {
+    FileOpenDlgInfos info;
+
+    if (!ofn)
+    {
+        COMDLG32_SetCommDlgExtendedError( CDERR_INITIALIZATION );
+        return FALSE;
+    }
+
     TRACE("flags 0x%08lx\n", ofn->Flags);
 
     if (!valid_struct_size( ofn->lStructSize ))
@@ -4650,15 +5238,8 @@ BOOL WINAPI GetOpenFileNameA(OPENFILENAMEA *ofn)
     if (ofn->Flags & OFN_FILEMUSTEXIST)
         ofn->Flags |= OFN_PATHMUSTEXIST;
 
-    if (is_win16_looks(ofn->Flags))
-        return GetFileName31A(ofn, OPEN_DIALOG);
-    else
-    {
-        FileOpenDlgInfos info;
-
-        init_filedlg_infoA(ofn, &info);
-        return GetFileDialog95(&info, OPEN_DIALOG);
-    }
+    init_filedlg_infoA(ofn, &info);
+    return GetFileDialog95(&info, OPEN_DIALOG);
 }
 
 /***********************************************************************
@@ -4673,6 +5254,14 @@ BOOL WINAPI GetOpenFileNameA(OPENFILENAMEA *ofn)
  */
 BOOL WINAPI GetOpenFileNameW(OPENFILENAMEW *ofn)
 {
+    FileOpenDlgInfos info;
+
+    if (!ofn)
+    {
+        COMDLG32_SetCommDlgExtendedError( CDERR_INITIALIZATION );
+        return FALSE;
+    }
+
     TRACE("flags 0x%08lx\n", ofn->Flags);
 
     if (!valid_struct_size( ofn->lStructSize ))
@@ -4685,15 +5274,8 @@ BOOL WINAPI GetOpenFileNameW(OPENFILENAMEW *ofn)
     if (ofn->Flags & OFN_FILEMUSTEXIST)
         ofn->Flags |= OFN_PATHMUSTEXIST;
 
-    if (is_win16_looks(ofn->Flags))
-        return GetFileName31W(ofn, OPEN_DIALOG);
-    else
-    {
-        FileOpenDlgInfos info;
-
-        init_filedlg_infoW(ofn, &info);
-        return GetFileDialog95(&info, OPEN_DIALOG);
-    }
+    init_filedlg_infoW(ofn, &info);
+    return GetFileDialog95(&info, OPEN_DIALOG);
 }
 
 
@@ -4709,21 +5291,22 @@ BOOL WINAPI GetOpenFileNameW(OPENFILENAMEW *ofn)
  */
 BOOL WINAPI GetSaveFileNameA(OPENFILENAMEA *ofn)
 {
+    FileOpenDlgInfos info;
+
+    if (!ofn)
+    {
+        COMDLG32_SetCommDlgExtendedError( CDERR_INITIALIZATION );
+        return FALSE;
+    }
+
     if (!valid_struct_size( ofn->lStructSize ))
     {
         COMDLG32_SetCommDlgExtendedError( CDERR_STRUCTSIZE );
         return FALSE;
     }
 
-    if (is_win16_looks(ofn->Flags))
-        return GetFileName31A(ofn, SAVE_DIALOG);
-    else
-    {
-        FileOpenDlgInfos info;
-
-        init_filedlg_infoA(ofn, &info);
-        return GetFileDialog95(&info, SAVE_DIALOG);
-    }
+    init_filedlg_infoA(ofn, &info);
+    return GetFileDialog95(&info, SAVE_DIALOG);
 }
 
 /***********************************************************************
@@ -4739,21 +5322,22 @@ BOOL WINAPI GetSaveFileNameA(OPENFILENAMEA *ofn)
 BOOL WINAPI GetSaveFileNameW(
 	LPOPENFILENAMEW ofn) /* [in/out] address of init structure */
 {
+    FileOpenDlgInfos info;
+
+    if (!ofn)
+    {
+        COMDLG32_SetCommDlgExtendedError( CDERR_INITIALIZATION );
+        return FALSE;
+    }
+
     if (!valid_struct_size( ofn->lStructSize ))
     {
         COMDLG32_SetCommDlgExtendedError( CDERR_STRUCTSIZE );
         return FALSE;
     }
 
-    if (is_win16_looks(ofn->Flags))
-        return GetFileName31W(ofn, SAVE_DIALOG);
-    else
-    {
-        FileOpenDlgInfos info;
-
-        init_filedlg_infoW(ofn, &info);
-        return GetFileDialog95(&info, SAVE_DIALOG);
-    }
+    init_filedlg_infoW(ofn, &info);
+    return GetFileDialog95(&info, SAVE_DIALOG);
 }
 
 /***********************************************************************

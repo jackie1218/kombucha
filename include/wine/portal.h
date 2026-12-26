@@ -59,9 +59,9 @@ struct wine_portal_file_chooser_args
 
 /* Return values:
  *   STATUS_SUCCESS               - Portal succeeded
- *   STATUS_CANCELLED             - User explicitly cancelled portal UI (do NOT fall back)
- *   STATUS_NOT_SUPPORTED         - Portal/D-Bus unavailable or disabled (fall back)
- *   STATUS_UNSUCCESSFUL          - Portal returned error response=2 or failed (fall back)
+ *   STATUS_CANCELLED             - User explicitly cancelled portal UI
+ *   STATUS_NOT_SUPPORTED         - Portal/D-Bus unavailable or disabled
+ *   STATUS_UNSUCCESSFUL          - Portal returned error response=2 or failed
  *   STATUS_OBJECT_NAME_NOT_FOUND - Path does not exist / cannot map to Unix path
  */
 NTSTATUS CDECL __wine_portal_open_file( HWND hwnd, const WCHAR *dos_path, DWORD flags );
